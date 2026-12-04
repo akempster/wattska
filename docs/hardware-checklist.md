@@ -38,11 +38,14 @@ On the phone, go to the **Devices** tab and work through these steps in order.
 | 9 | Sprint for 10 s | Peak power and cadence readings |
 | 10 | Tap **Stop & send to server** | The log shows `trace uploaded as …` |
 
+If the trainer pairs but **ERG or grade changes do nothing** (or the log shows control-point errors), tap **Disconnect**, then **Pair (Tacx FE-C)** and repeat steps 5–7. That path drives the Neo over Tacx's own FE-C-over-Bluetooth channel instead of FTMS. Note which of the two worked better.
+
 Then try a real ride:
 1. Go to **Ride**, pick **Rolling hills**, mode **Route**, and tap **Go to start line**, then **Start**.
 2. Ride for 10–20 minutes.
 3. Tap **End**, then **Save & end**, then **Download FIT**.
 4. Optionally upload the FIT file to Strava by hand to check it's accepted.
+5. If there's time: mode **Workout**, pick **Recovery spin** and ride 5 minutes. Check that the trainer follows the targets, and that **Skip**, **+5% / −5%** (or a Bluetooth remote's volume or page keys) work. Settings → *Controls & remotes* shows which key a remote sends.
 
 ## What to report back
 

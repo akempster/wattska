@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BUILTIN_WORKOUTS,
+  DEFAULT_PROFILE,
+  DEFAULT_STANDUP,
+  decodeFit,
+  encodeFit,
+  parseZwo,
+  powerCurve,
+  rampTestFtp,
+  RideEngine,
+  StandUpCoach,
+  stepTarget,
+  syntheticRoutes,
+  workoutAt,
+  workoutDuration,
+} from '../src/index.ts';
+
+const ZWO = `<workout_file>
+  <author>someone</author>
+  <name>Test &amp; intervals</name>
+  <description><![CDATA[A short test]]></description>
+  <sportType>bike</sportType>
+  <workout>
+    <Warmup Duration="300" PowerLow="0.4" PowerHigh="0.7"/>
+    <IntervalsT Repeat="3" OnDuration="60" OffDuration="30" OnPower="1.2" OffPower="0.5" Cadence="100"/>
+    <SteadyState Duration="120" Power="0.8"><textevent timeoffset="10" message="hi"/></SteadyState>
+    <FreeRide Duration="60"/>
+    <Cooldown Duration="180" PowerLow="0.6" PowerHigh="0.4"/>
+  </workout>
+</workout_file>`;
+
+describe('workouts', () => {
+  it('parses .zwo files including repeats', () => {
+    const w = parseZwo(ZWO, 'z1');
+    expect(w.name).toBe('Test &amp; intervals');
+    expect(w.description).toBe('A short test');
+    expect(w.steps).toHaveLength(1 + 6 + 1 + 1 + 1);
+    expect(workoutDuration(w)).toBe(300 + 3 * 90 + 120 + 60 + 180);
+    expect(w.steps[1]).toMatchObject({ kind: 'steady', durationS: 60, start: 1.2, cadenceRpm: 100 });
+    expect(w.steps[8]!.kind).toBe('free');
+  });
+
+  it('rejects files without steps', () => {
+    expect(() => parseZwo('<workout_file><workout></workout></workout_file>', 'x')).toThrow();
+  });
+
+  it('interpolates ramps and resolves FTP targets', () => {
+    const w = parseZwo(ZWO, 'z1');
+    const p = workoutAt(w, 150);
+    expect(p.index).toBe(0);
+    expect(stepTarget(p.step!, p.stepElapsedS, 200)).toBeCloseTo((0.4 + 0.3 * 0.5) * 200);
+    expect(workoutAt(w, 10_000).done).toBe(true);
+  });
+
+  it('drives ERG targets through the ride engine, with laps per step', () => {
+    const w = BUILTIN_WORKOUTS.find((x) => x.id === 'sweetspot-3x10')!;
+    const eng = new RideEngine({ route: syntheticRoutes()[0]!, profile: { ...DEFAULT_PROFILE, ftpW: 250 }, workout: w });
+    expect(eng.mode).toBe('workout');
+    let now = Date.UTC(2026, 11, 5);
+    eng.start(now);
+    for (let i = 0; i < 11 * 60 * 10; i++) {
+      now += 100;
+      eng.pushTelemetry({ powerW: 220, cadenceRpm: 90, heartRateBpm: 140 }, now);
+      eng.tick(now);
+    }
+    // 11 min in: first sweet-spot interval at 89 % of 250 W.
+    expect(eng.command()).toEqual({ kind: 'erg', watts: 223 });
+    eng.intensityPct = 90;
+    expect(eng.command()).toEqual({ kind: 'erg', watts: 200 });
+    const s = eng.snapshot(now).workout!;
+    expect(s.index).toBe(1);
+    expect(s.nextTargetW).toBe(Math.round(0.55 * 250 * 0.9));
+    eng.skipStep();
+    expect(eng.snapshot(now).workout!.index).toBe(2);
+    const rec = eng.finish(now);
+    expect(rec.laps.length).toBeGreaterThanOrEqual(2);
+    expect(rec.workout).toMatchObject({ id: 'sweetspot-3x10', completed: false, ftpW: 250 });
+    expect(decodeFit(encodeFit(rec)).ok).toBe(true);
+  });
+
+  it('eases off when heart rate is over the cap', () => {
+    const w = BUILTIN_WORKOUTS.find((x) => x.id === 'endurance-45')!;
+    const eng = new RideEngine({ route: syntheticRoutes()[0]!, profile: { ...DEFAULT_PROFILE, ftpW: 200 }, workout: w, hrCapBpm: 120 });
+    let now = 0;
+    eng.start(now);
+    for (let i = 0; i < 600; i++) {
+      now += 100;
+      eng.pushTelemetry({ powerW: 100, heartRateBpm: 150 }, now);
+      eng.tick(now);
+    }
+    const s = eng.snapshot(now).workout!;
+    expect(s.hrCapped).toBe(true);
+    const uncapped = Math.round((0.45 + (0.2 * 60) / 480) * 200);
+    expect(s.targetW!).toBeLessThan(uncapped);
+  });
+
+  it('uses free-ride steps as simulation', () => {
+    const w = parseZwo(ZWO, 'z');
+    const eng = new RideEngine({ route: syntheticRoutes()[0]!, profile: DEFAULT_PROFILE, workout: w });
+    eng.skipStep();
+    for (let i = 0; i < 7; i++) eng.skipStep(); // land on the free ride
+    expect(eng.snapshot(0).workout!.kind).toBe('free');
+    expect(eng.command().kind).toBe('sim');
+  });
+});
+
+describe('power curve', () => {
+  it('finds mean-maximal power', () => {
+    const p = [...Array(100).fill(100), ...Array(60).fill(400), ...Array(100).fill(150)];
+    const c = powerCurve(p);
+    expect(c[1]).toBe(400);
+    expect(c[60]).toBe(400);
+    expect(c[120]).toBe(Math.round((60 * 400 + 60 * 150) / 120));
+    expect(c[300]).toBeUndefined();
+    expect(rampTestFtp(p)).toBe(300);
+  });
+});
+
+describe('stand-up coach', () => {
+  it('prompts on a timer and at climbs, counting completions and skips', () => {
+    const c = new StandUpCoach({ ...DEFAULT_STANDUP, enabled: true, everyMin: 5 });
+    expect(c.update(100, 0, true)).toBeNull();
+    const p = c.update(300, 0, true)!;
+    expect(p.reason).toBe('timer');
+    expect(c.update(310, 0, true)!.remainingS).toBe(10);
+    expect(c.update(320, 0, true)).toBeNull();
+    expect(c.completed).toBe(1);
+    expect(c.update(400, 0.06, true)).toBeNull(); // too soon after the last one
+    expect(c.update(450, 0.06, true)!.reason).toBe('climb');
+    c.skip(455);
+    expect(c.stats).toEqual({ prompted: 2, completed: 1 });
+    expect(c.streak).toBe(0);
+  });
+
+  it('does nothing when disabled', () => {
+    const c = new StandUpCoach(DEFAULT_STANDUP);
+    expect(c.update(10_000, 0.1, true)).toBeNull();
+  });
+});

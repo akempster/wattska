@@ -105,7 +105,7 @@ export function encodeFit(ride: RideRecord): Uint8Array {
     ? ride.laps
     : [{ startT: ride.startedAt, endT: ride.endedAt, startIdx: 0, endIdx: ride.samples.length, trigger: 'session_end' }];
   laps.forEach((lap, i) => {
-    const triggers = { manual: 'manual', distance: 'distance', session_end: 'sessionEnd' } as const;
+    const triggers = { manual: 'manual', distance: 'distance', step: 'time', session_end: 'sessionEnd' } as const;
     enc.onMesg(Profile.MesgNum.LAP, {
       messageIndex: i,
       timestamp: new Date(lap.endT),
@@ -198,4 +198,77 @@ export function decodeFit(bytes: Uint8Array): FitSummary {
     totalAscentM: s?.totalAscent,
     hasGps: records.some((r: { positionLat?: number }) => r.positionLat != null),
   };
+}
+
+export interface FitLap {
+  startS: number;
+  durationS: number;
+  distanceM: number | null;
+  avgPowerW: number | null;
+  maxPowerW: number | null;
+  normalizedPowerW: number | null;
+  avgHeartRate: number | null;
+  avgCadence: number | null;
+}
+
+/** Column-oriented 1 Hz-ish series from a FIT file, for charts and analysis. */
+export interface FitDetail {
+  summary: FitSummary;
+  startMs: number | null;
+  /** Seconds since the first record. */
+  t: number[];
+  power: (number | null)[];
+  heartRate: (number | null)[];
+  cadence: (number | null)[];
+  speedMs: (number | null)[];
+  distanceM: (number | null)[];
+  altitudeM: (number | null)[];
+  laps: FitLap[];
+}
+
+export function decodeFitDetail(bytes: Uint8Array): FitDetail {
+  const summary = decodeFit(bytes);
+  const stream = Stream.fromByteArray(Array.from(bytes));
+  const { messages } = new Decoder(stream).read({ convertTypesToStrings: true });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const m = messages as any;
+  const recs: Record<string, unknown>[] = m.recordMesgs ?? [];
+  const startMs = recs[0]?.timestamp ? new Date(recs[0].timestamp as Date).getTime() : null;
+  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const out: FitDetail = {
+    summary,
+    startMs,
+    t: [],
+    power: [],
+    heartRate: [],
+    cadence: [],
+    speedMs: [],
+    distanceM: [],
+    altitudeM: [],
+    laps: [],
+  };
+  for (const r of recs) {
+    const ts = r.timestamp ? new Date(r.timestamp as Date).getTime() : null;
+    out.t.push(ts != null && startMs != null ? (ts - startMs) / 1000 : out.t.length);
+    out.power.push(n(r.power));
+    out.heartRate.push(n(r.heartRate));
+    out.cadence.push(n(r.cadence));
+    out.speedMs.push(n(r.enhancedSpeed) ?? n(r.speed));
+    out.distanceM.push(n(r.distance));
+    out.altitudeM.push(n(r.enhancedAltitude) ?? n(r.altitude));
+  }
+  for (const l of m.lapMesgs ?? []) {
+    const st = l.startTime ? new Date(l.startTime).getTime() : null;
+    out.laps.push({
+      startS: st != null && startMs != null ? (st - startMs) / 1000 : 0,
+      durationS: n(l.totalTimerTime) ?? 0,
+      distanceM: n(l.totalDistance),
+      avgPowerW: n(l.avgPower),
+      maxPowerW: n(l.maxPower),
+      normalizedPowerW: n(l.normalizedPower),
+      avgHeartRate: n(l.avgHeartRate),
+      avgCadence: n(l.avgCadence),
+    });
+  }
+  return out;
 }

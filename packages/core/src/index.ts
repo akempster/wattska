@@ -7,3 +7,5 @@ export * from './snapshot.ts';
 export * from './stats.ts';
 export * from './fit.ts';
 export * from './format.ts';
+export * from './workout.ts';
+export * from './standup.ts';

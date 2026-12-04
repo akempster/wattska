@@ -6,7 +6,14 @@ A self-hosted indoor-cycling trainer game: no accounts, no cloud, no subscriptio
 - **Client:** a PWA in Chrome on whatever device is next to the bike. It talks to the smart trainer and sensors over Web Bluetooth (FTMS, heart rate, cadence).
 - Rides are saved as FIT files (`cycling / virtual_activity`) that Strava and Garmin Connect accept.
 
-Status: **M0 in progress.** Working so far: device test page, simulator, trace recorder and replay, ride screen (profile view), physics, sim and ERG modes, FIT recording, ride list, GPX import. See [docs/PLAN.md](docs/PLAN.md).
+Status: **M0 in progress.** Working so far:
+- Trainers: Bluetooth FTMS, plus a Tacx FE-C-over-BLE fallback for the Neo range; HR and cadence sensors; simulator, trace recorder and replay.
+- Ride modes: route (gradient sim), fixed-watt ERG, and structured ERG workouts (built-ins, ramp test with FTP estimate, Zwift `.zwo` import, intensity ±, optional heart-rate cap).
+- Optional stand-up prompts, scored per ride.
+- Remote controls: keyboard-style Bluetooth remotes and gamepads.
+- FIT recording with laps, crash recovery, ride list, ride detail charts (power, HR, cadence, speed, elevation, power curve, zones, laps), power curve and personal bests, GPX route import.
+
+See [docs/PLAN.md](docs/PLAN.md).
 
 ## Quick start (development)
 
@@ -17,6 +24,7 @@ npm install
 npm run dev     # API on :8787, app on :5173 (LAN-visible)
 npm test        # unit tests (Vitest)
 npm run typecheck
+npm run e2e      # browser tests (Playwright, uses the installed Chrome)
 ```
 
 Open http://localhost:5173. On the **Devices** tab, choose **Simulator** to ride without hardware. To use a phone with real hardware, see [docs/hardware-checklist.md](docs/hardware-checklist.md).

@@ -14,7 +14,7 @@ The ride client is authoritative. It produces about 10 snapshots a second.
 | `rideId` | string | Ride identifier |
 | `state` | `ready \| riding \| paused \| finished` | Ride state |
 | `autoPaused` | boolean | Paused because the rider stopped pedalling |
-| `mode` | `sim \| erg \| resistance` | Trainer mode |
+| `mode` | `sim \| erg \| resistance \| workout` | Ride mode. `workout` sends ERG at the step target, or sim on free-ride steps |
 | `ergWatts` | number | ERG target |
 | `difficultyPct` | number | Trainer difficulty setting |
 | `routeId` | string | `GET /api/routes/:id` returns the route geometry |
@@ -26,6 +26,7 @@ The ride client is authoritative. It produces about 10 snapshots a second.
 | `powerW`, `power3sW`, `cadenceRpm`, `heartRateBpm` | number \| null | null = no fresh data |
 | `trainerSpeedKmh` | number \| null | The trainer's own speed reading (informational) |
 | `position` | `{lat, lon}` \| null | Virtual GPS position on real-world routes |
+| `workout` | `WorkoutStatus` \| null | Present in workout mode: `{id, name, index, count, label, kind, stepElapsedS, stepRemainingS, elapsedS, totalS, targetW, nextTargetW, cadenceRpm, intensityPct, hrCapped, ftpW, done}`. `targetW` is null on free-ride steps |
 | `ghosts` | `GhostState[]` | `{id, label, distanceM, gapS, kind}`. Empty until M2 |
 
 ## Route geometry

@@ -14,6 +14,28 @@ export interface GhostState {
   kind: 'self' | 'pr' | 'bot';
 }
 
+export interface WorkoutStatus {
+  id: string;
+  name: string;
+  index: number;
+  count: number;
+  label: string | null;
+  kind: 'steady' | 'ramp' | 'free' | null;
+  stepElapsedS: number;
+  stepRemainingS: number;
+  elapsedS: number;
+  totalS: number;
+  /** Current ERG target after intensity and HR cap; null on free-ride steps. */
+  targetW: number | null;
+  nextTargetW: number | null;
+  cadenceRpm: number | null;
+  intensityPct: number;
+  /** True while the heart-rate cap is reducing the target. */
+  hrCapped: boolean;
+  ftpW: number;
+  done: boolean;
+}
+
 export interface RideSnapshot {
   v: 1;
   /** Epoch ms when the snapshot was taken. */
@@ -21,7 +43,7 @@ export interface RideSnapshot {
   rideId: string;
   state: 'ready' | 'riding' | 'paused' | 'finished';
   autoPaused: boolean;
-  mode: 'sim' | 'erg' | 'resistance';
+  mode: 'sim' | 'erg' | 'resistance' | 'workout';
   ergWatts: number;
   difficultyPct: number;
   routeId: string;
@@ -42,4 +64,6 @@ export interface RideSnapshot {
   trainerSpeedKmh: number | null;
   position: { lat: number; lon: number } | null;
   ghosts: GhostState[];
+  /** Present when riding a structured workout. */
+  workout: WorkoutStatus | null;
 }

@@ -67,3 +67,33 @@ export function computeStats(samples: Sample[], startedAt: number, endedAt: numb
     workKj: Math.round(powers.reduce((a, b) => a + b, 0) / 1000),
   };
 }
+
+/** Durations (s) used for power curves and personal bests. */
+export const CURVE_DURATIONS = [1, 5, 10, 15, 30, 60, 120, 180, 300, 600, 1200, 1800, 2700, 3600, 5400, 7200];
+
+/**
+ * Mean-maximal power for each duration that fits in the ride.
+ * Input is 1 Hz power (missing samples as 0).
+ */
+export function powerCurve(powers: number[], durations = CURVE_DURATIONS): Record<number, number> {
+  const n = powers.length;
+  const prefix = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) prefix[i + 1] = prefix[i]! + (powers[i] ?? 0);
+  const out: Record<number, number> = {};
+  for (const d of durations) {
+    if (d > n) break;
+    let best = 0;
+    for (let i = d; i <= n; i++) {
+      const s = prefix[i]! - prefix[i - d]!;
+      if (s > best) best = s;
+    }
+    out[d] = Math.round(best / d);
+  }
+  return out;
+}
+
+/** Ramp-test FTP estimate: 75 % of best 1-minute power. */
+export function rampTestFtp(powers: number[]): number | null {
+  const c = powerCurve(powers, [60]);
+  return c[60] ? Math.round(c[60] * 0.75) : null;
+}

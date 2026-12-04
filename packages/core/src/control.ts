@@ -3,7 +3,7 @@
  * they are sent so the trainer's control point is never flooded.
  */
 
-export type RideMode = 'sim' | 'erg' | 'resistance';
+export type RideMode = 'sim' | 'erg' | 'resistance' | 'workout';
 
 export interface TrainerFeel {
   /** Percentage of the real gradient sent to the trainer (0–100). */

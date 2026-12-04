@@ -17,13 +17,13 @@ afterAll(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-function fakeRideFit(): Uint8Array {
+function fakeRideFit(watts = 200, seconds = 60, startHour = 9): Uint8Array {
   const eng = new RideEngine({ route: syntheticRoutes()[1]!, profile: DEFAULT_PROFILE });
-  let now = Date.UTC(2026, 11, 5, 9);
+  let now = Date.UTC(2026, 11, 5, startHour);
   eng.start(now);
-  for (let i = 0; i < 600; i++) {
+  for (let i = 0; i < seconds * 10; i++) {
     now += 100;
-    eng.pushTelemetry({ powerW: 200, heartRateBpm: 130, cadenceRpm: 88 }, now);
+    eng.pushTelemetry({ powerW: watts, heartRateBpm: 130, cadenceRpm: 88 }, now);
     eng.tick(now);
   }
   return encodeFit(eng.finish(now));
@@ -90,5 +90,49 @@ describe('server API', () => {
       payload: { v: 1, startedAt: 0, entries: [{ t: 0, dev: 'x', dir: 'evt', msg: 'hi' }] },
     });
     expect(r.statusCode).toBe(201);
+  });
+});
+
+describe('power curve, bests and detail', () => {
+  const headers = { 'content-type': 'application/octet-stream' };
+  it('reports new personal bests and serves ride detail', async () => {
+    let r = await app.inject({ method: 'POST', url: '/api/rides?name=Easy', headers, payload: Buffer.from(fakeRideFit(150, 90, 10)) });
+    expect(r.statusCode).toBe(201);
+    const first = r.json();
+    expect(first.ride.curve['60']).toBe(150);
+    expect(first.pbs.some((p: { kind: string; durationS?: number }) => p.kind === 'power' && p.durationS === 60)).toBe(true);
+    r = await app.inject({ method: 'POST', url: '/api/rides', headers, payload: Buffer.from(fakeRideFit(250, 30, 11)) });
+    const second = r.json();
+    const p30 = second.pbs.find((p: { durationS?: number }) => p.durationS === 30);
+    expect(p30).toMatchObject({ value: 250, previous: 150 });
+    expect(second.pbs.some((p: { durationS?: number }) => p.durationS === 60)).toBe(false);
+    r = await app.inject({ method: 'GET', url: '/api/stats/curve' });
+    expect(r.json().curve['30'].watts).toBe(250);
+    r = await app.inject({ method: 'GET', url: `/api/rides/${second.ride.id}/detail` });
+    const d = r.json();
+    expect(d.detail.power.length).toBeGreaterThanOrEqual(30);
+    expect(d.detail.laps.length).toBe(1);
+    expect(d.allTime['60'].watts).toBe(150);
+    r = await app.inject({ method: 'GET', url: '/api/stats/bests' });
+    expect(r.json().distance.value).toBeGreaterThan(0);
+  });
+});
+
+describe('workouts API', () => {
+  it('lists built-ins and imports .zwo', async () => {
+    let r = await app.inject({ method: 'GET', url: '/api/workouts' });
+    expect(r.json().workouts.some((w: { id: string }) => w.id === 'ramp-test')).toBe(true);
+    r = await app.inject({
+      method: 'POST',
+      url: '/api/workouts',
+      headers: { 'content-type': 'text/xml' },
+      payload: '<workout_file><name>Mine</name><workout><SteadyState Duration="600" Power="0.7"/></workout></workout_file>',
+    });
+    expect(r.statusCode).toBe(201);
+    const id = r.json().workout.id;
+    r = await app.inject({ method: 'GET', url: `/api/workouts/${id}` });
+    expect(r.json().steps).toHaveLength(1);
+    r = await app.inject({ method: 'DELETE', url: `/api/workouts/${id}` });
+    expect(r.json().ok).toBe(true);
   });
 });

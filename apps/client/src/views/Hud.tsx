@@ -27,7 +27,14 @@ export function Hud({ s, ftp }: { s: RideSnapshot; ftp?: number }) {
   const powerTone = zone == null ? undefined : zone < 0.56 ? '#adb5bd' : zone < 0.76 ? '#74c0fc' : zone < 0.91 ? '#8ce99a' : zone < 1.06 ? '#ffd43b' : zone < 1.21 ? '#ffa94d' : '#ff6b8b';
   return (
     <div class="hud">
-      <Tile label={s.mode === 'erg' ? `Power · ERG ${s.ergWatts}` : 'Power 3s'} value={dash(s.power3sW)} unit="W" big tone={powerTone} />
+      <Tile
+        label={
+          s.mode === 'erg'
+            ? `Power · ERG ${s.ergWatts}`
+            : s.workout?.targetW != null && !s.workout.done
+              ? `Power · target ${s.workout.targetW}`
+              : 'Power 3s'
+        } value={dash(s.power3sW)} unit="W" big tone={powerTone} />
       <Tile label="Heart rate" value={dash(s.heartRateBpm)} unit="bpm" />
       <Tile label="Cadence" value={dash(s.cadenceRpm)} unit="rpm" />
       <Tile label="Speed" value={fmtKmh(s.speedMs)} unit="km/h" />

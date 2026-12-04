@@ -2,8 +2,16 @@ import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { existsSync } from 'node:fs';
 import {
+  BUILTIN_WORKOUTS,
   buildRoute,
+  CURVE_DURATIONS,
   decodeFit,
+  decodeFitDetail,
+  parseZwo,
+  powerCurve,
+  summariseWorkout,
+  type Workout,
+  type WorkoutSummary,
   normaliseProfile,
   parseGpx,
   summarise,
@@ -21,6 +29,51 @@ export interface RideIndexEntry {
   uploadedAt: string;
   name?: string;
   summary: FitSummary;
+  /** Mean-maximal power by duration (s → W). */
+  curve?: Record<string, number>;
+}
+
+export type PersonalBest =
+  | { kind: 'power'; durationS: number; value: number; previous: number | null }
+  | { kind: 'distance' | 'duration' | 'climb' | 'work'; value: number; previous: number | null };
+
+/** Best power per duration across rides, with where it came from. */
+export function bestCurve(rides: RideIndexEntry[]): Record<string, { watts: number; rideId: string; date?: string }> {
+  const best: Record<string, { watts: number; rideId: string; date?: string }> = {};
+  for (const r of rides) {
+    for (const [d, w] of Object.entries(r.curve ?? {})) {
+      if (!best[d] || w > best[d].watts) best[d] = { watts: w, rideId: r.id, date: r.summary.startTime };
+    }
+  }
+  return best;
+}
+
+const totals = (r: RideIndexEntry) => ({
+  distance: r.summary.totalDistanceM ?? 0,
+  duration: r.summary.totalTimerS ?? 0,
+  climb: r.summary.totalAscentM ?? 0,
+  work: Math.round(((r.summary.avgPowerW ?? 0) * (r.summary.totalTimerS ?? 0)) / 1000),
+});
+
+/** Personal bests the new ride sets against the earlier ones. */
+export function newBests(prev: RideIndexEntry[], ride: RideIndexEntry): PersonalBest[] {
+  const out: PersonalBest[] = [];
+  const curve = bestCurve(prev);
+  for (const [d, w] of Object.entries(ride.curve ?? {})) {
+    const p = curve[d]?.watts ?? null;
+    if (Number(d) >= 5 && (p == null || w > p)) out.push({ kind: 'power', durationS: Number(d), value: w, previous: p });
+  }
+  const t = totals(ride);
+  for (const k of ['distance', 'duration', 'climb', 'work'] as const) {
+    const p = prev.length ? Math.max(...prev.map((r) => totals(r)[k])) : null;
+    if (t[k] > 0 && (p == null || t[k] > p)) out.push({ kind: k, value: t[k], previous: p });
+  }
+  return out;
+}
+
+function curveFor(bytes: Uint8Array): Record<string, number> {
+  const d = decodeFitDetail(bytes);
+  return powerCurve(d.power.map((p) => p ?? 0), CURVE_DURATIONS);
 }
 
 export interface AppOptions {
@@ -71,7 +124,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     const hash = sha256(bytes);
     const rides = await loadRides();
     const dup = rides.find((r) => r.sha256 === hash);
-    if (dup) return { ride: dup, duplicate: true };
+    if (dup) return { ride: dup, duplicate: true, pbs: [] };
     const start = summary.startTime ? new Date(summary.startTime) : new Date();
     const stamp = start.toISOString().replace(/[:.]/g, '-').slice(0, 19);
     const id = `${stamp}-${hash.slice(0, 8)}`;
@@ -85,11 +138,13 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
       uploadedAt: new Date().toISOString(),
       name: typeof q.name === 'string' ? q.name.slice(0, 120) : undefined,
       summary,
+      curve: curveFor(bytes),
     };
+    const pbs = newBests(rides, entry);
     rides.unshift(entry);
     rides.sort((a, b) => (b.summary.startTime ?? '').localeCompare(a.summary.startTime ?? ''));
     await store.writeJson('rides.json', rides);
-    return reply.code(201).send({ ride: entry, duplicate: false });
+    return reply.code(201).send({ ride: entry, duplicate: false, pbs });
   });
 
   app.get('/api/rides', async () => ({ rides: await loadRides() }));
@@ -102,6 +157,46 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
       .header('content-type', 'application/vnd.ant.fit')
       .header('content-disposition', `attachment; filename="neutron-${ride.id}.fit"`)
       .send(await store.read(ride.file));
+  });
+
+  app.get('/api/rides/:id/detail', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const rides = await loadRides();
+    const ride = rides.find((r) => r.id === id);
+    if (!ride) return reply.code(404).send({ error: 'not found' });
+    const detail = decodeFitDetail(new Uint8Array(await store.read(ride.file)));
+    const others = rides.filter((r) => r.id !== id);
+    return { ride, detail, allTime: bestCurve(others) };
+  });
+
+  app.get('/api/stats/curve', async (req) => {
+    const days = Number((req.query as { days?: string }).days);
+    let rides = await loadRides();
+    if (Number.isFinite(days) && days > 0) {
+      const since = Date.now() - days * 86400_000;
+      rides = rides.filter((r) => r.summary.startTime && Date.parse(r.summary.startTime) >= since);
+    }
+    return { curve: bestCurve(rides), rides: rides.length };
+  });
+
+  app.get('/api/stats/bests', async () => {
+    const rides = await loadRides();
+    const best = (k: keyof ReturnType<typeof totals>) => {
+      let top: { value: number; rideId: string; date?: string } | null = null;
+      for (const r of rides) {
+        const v = totals(r)[k];
+        if (v > 0 && (!top || v > top.value)) top = { value: v, rideId: r.id, date: r.summary.startTime };
+      }
+      return top;
+    };
+    return {
+      curve: bestCurve(rides),
+      distance: best('distance'),
+      duration: best('duration'),
+      climb: best('climb'),
+      work: best('work'),
+      rides: rides.length,
+    };
   });
 
   app.delete('/api/rides/:id', async (req, reply) => {
@@ -179,6 +274,65 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     await store.writeJson('routes.json', index.filter((r) => r.id !== id));
     return { ok: true };
   });
+
+  // ---------------------------------------------------------- workouts
+  const loadWorkoutIndex = () => store.readJson<WorkoutSummary[]>('workouts.json', []);
+
+  app.get('/api/workouts', async () => ({
+    workouts: [...BUILTIN_WORKOUTS.map(summariseWorkout), ...(await loadWorkoutIndex())],
+  }));
+
+  app.get('/api/workouts/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    if (!ID_RE.test(id)) return reply.code(400).send({ error: 'bad id' });
+    const b = BUILTIN_WORKOUTS.find((w) => w.id === id);
+    if (b) return b;
+    const w = await store.readJson<Workout | null>(`workouts/${id}.json`, null);
+    return w ?? reply.code(404).send({ error: 'not found' });
+  });
+
+  app.post('/api/workouts', async (req, reply) => {
+    const text = req.body;
+    if (typeof text !== 'string') return reply.code(415).send({ error: 'send .zwo as text/xml' });
+    const id = `w-${sha256(new TextEncoder().encode(text)).slice(0, 12)}`;
+    let w: Workout;
+    try {
+      w = parseZwo(text, id);
+    } catch (e) {
+      return reply.code(422).send({ error: (e as Error).message });
+    }
+    await store.writeJson(`workouts/${id}.json`, w);
+    const index = (await loadWorkoutIndex()).filter((x) => x.id !== id);
+    index.unshift(summariseWorkout(w));
+    await store.writeJson('workouts.json', index);
+    return reply.code(201).send({ workout: summariseWorkout(w) });
+  });
+
+  app.delete('/api/workouts/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    if (!ID_RE.test(id) || BUILTIN_WORKOUTS.some((w) => w.id === id)) return reply.code(400).send({ error: 'bad id' });
+    const index = await loadWorkoutIndex();
+    if (!index.some((w) => w.id === id)) return reply.code(404).send({ error: 'not found' });
+    await store.moveToTrash(`workouts/${id}.json`);
+    await store.writeJson('workouts.json', index.filter((w) => w.id !== id));
+    return { ok: true };
+  });
+
+  // Backfill power curves for rides uploaded before curves existed.
+  {
+    const rides = await loadRides();
+    let changed = false;
+    for (const r of rides) {
+      if (r.curve) continue;
+      try {
+        r.curve = curveFor(new Uint8Array(await store.read(r.file)));
+        changed = true;
+      } catch {
+        /* unreadable file: skip */
+      }
+    }
+    if (changed) await store.writeJson('rides.json', rides);
+  }
 
   // ------------------------------------------------------------ client
   if (opts.clientDist && existsSync(opts.clientDist)) {

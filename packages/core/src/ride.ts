@@ -9,6 +9,7 @@ import { effectiveCdA, totalMassKg, type RiderProfile } from './profile.ts';
 import { elevationAt, gradeAt, positionAt, type Route } from './route.ts';
 import type { RideSnapshot } from './snapshot.ts';
 import { computeStats, type RideStats } from './stats.ts';
+import { guessFtp, stepTarget, workoutAt, workoutDuration, type Workout } from './workout.ts';
 
 export type RideState = 'ready' | 'riding' | 'paused' | 'finished';
 
@@ -39,7 +40,7 @@ export interface Lap {
   endT: number;
   startIdx: number;
   endIdx: number;
-  trigger: 'manual' | 'distance' | 'session_end';
+  trigger: 'manual' | 'distance' | 'step' | 'session_end';
 }
 
 export interface TimerEvent {
@@ -58,6 +59,8 @@ export interface RideRecord {
   laps: Lap[];
   events: TimerEvent[];
   stats: RideStats;
+  workout?: { id: string; name: string; completed: boolean; ftpW: number };
+  standUp?: { prompted: number; completed: number };
 }
 
 export interface RideOptions {
@@ -72,6 +75,11 @@ export interface RideOptions {
   /** Telemetry older than this is ignored (ms). */
   staleMs?: number;
   id?: string;
+  workout?: Workout;
+  /** Workout intensity, % of prescribed targets. */
+  intensityPct?: number;
+  /** Lower ERG targets while heart rate is above this. */
+  hrCapBpm?: number;
 }
 
 const STALE_MS = 3000;
@@ -107,6 +115,15 @@ export class RideEngine {
   private staleMs: number;
   private manualPause = false;
 
+  readonly workout: Workout | null;
+  intensityPct: number;
+  hrCapBpm: number | null;
+  /** Multiplier applied by the heart-rate cap (1 = no reduction). */
+  private capFactor = 1;
+  private lastStepIdx = -1;
+  private skipOffsetS = 0;
+  standUp = { prompted: 0, completed: 0 };
+
   constructor(opts: RideOptions) {
     this.route = opts.route;
     this.profile = opts.profile;
@@ -118,6 +135,35 @@ export class RideEngine {
     this.staleMs = opts.staleMs ?? STALE_MS;
     this.id = opts.id ?? `ride-${Date.now().toString(36)}`;
     this.phys = this.physicsFor(opts.profile);
+    this.workout = opts.workout ?? null;
+    this.intensityPct = opts.intensityPct ?? 100;
+    this.hrCapBpm = opts.hrCapBpm ?? null;
+    if (this.workout && !opts.mode) this.mode = 'workout';
+  }
+
+  get ftpW(): number {
+    return this.profile.ftpW ?? guessFtp(this.profile.riderMassKg);
+  }
+
+  /** Seconds into the workout (moving time plus skipped steps). */
+  get workoutTimeS(): number {
+    return this.movingMs / 1000 + this.skipOffsetS;
+  }
+
+  /** Jump to the start of the next workout step. */
+  skipStep(): void {
+    if (!this.workout) return;
+    const pos = workoutAt(this.workout, this.workoutTimeS);
+    if (!pos.done) this.skipOffsetS += pos.stepRemainingS + 0.001;
+  }
+
+  /** Current workout target in watts after intensity and HR cap; null if none. */
+  workoutTarget(): number | null {
+    if (!this.workout) return null;
+    const pos = workoutAt(this.workout, this.workoutTimeS);
+    if (pos.done || !pos.step) return null;
+    const t = stepTarget(pos.step, pos.stepElapsedS, this.ftpW);
+    return t == null ? null : Math.round(t * (this.intensityPct / 100) * this.capFactor);
   }
 
   private physicsFor(p: RiderProfile): PhysicsParams {
@@ -246,6 +292,20 @@ export class RideEngine {
 
     if (this.autoLapM > 0 && this.distanceM - this.lapStart.d >= this.autoLapM) this.lap(now, 'distance');
 
+    if (this.workout) {
+      const pos = workoutAt(this.workout, this.workoutTimeS);
+      if (pos.index !== this.lastStepIdx) {
+        if (this.lastStepIdx >= 0) this.lap(now, 'step');
+        this.lastStepIdx = pos.index;
+      }
+      // Heart-rate cap: ease the target off while HR is over the cap.
+      const hr = this.current(now).heartRateBpm;
+      if (this.hrCapBpm && hr != null) {
+        if (hr > this.hrCapBpm) this.capFactor = Math.max(0.5, this.capFactor - 0.02 * dt);
+        else if (hr < this.hrCapBpm - 3) this.capFactor = Math.min(1, this.capFactor + 0.01 * dt);
+      }
+    }
+
     while (now >= this.nextSampleAt) {
       this.record(this.nextSampleAt, now);
       this.nextSampleAt += 1000;
@@ -275,19 +335,56 @@ export class RideEngine {
         return { kind: 'erg', watts: Math.round(this.ergWatts) };
       case 'resistance':
         return { kind: 'resistance', pct: this.resistancePct };
-      case 'sim': {
-        const road = this.state === 'ready' ? gradeAt(this.route, 0) : gradeAt(this.route, this.distanceM);
-        return {
-          kind: 'sim',
-          params: {
-            grade: trainerGrade(road, this.feel),
-            crr: this.phys.crr,
-            cw: 0.5 * this.phys.rho * this.phys.cdaM2,
-            windMs: 0,
-          },
-        };
+      case 'workout': {
+        const w = this.workoutTarget();
+        if (w != null) return { kind: 'erg', watts: w };
+        return this.simCommand(); // free-ride step or finished workout
       }
+      case 'sim':
+        return this.simCommand();
     }
+  }
+
+  private simCommand(): TrainerCommand {
+    const road = this.state === 'ready' ? gradeAt(this.route, 0) : gradeAt(this.route, this.distanceM);
+    return {
+      kind: 'sim',
+      params: {
+        grade: trainerGrade(road, this.feel),
+        crr: this.phys.crr,
+        cw: 0.5 * this.phys.rho * this.phys.cdaM2,
+        windMs: 0,
+      },
+    };
+  }
+
+  private workoutStatus(): RideSnapshot['workout'] {
+    if (!this.workout) return null;
+    const w = this.workout;
+    const t = this.workoutTimeS;
+    const pos = workoutAt(w, t);
+    const next = pos.done ? null : w.steps[pos.index + 1] ?? null;
+    const scale = (this.intensityPct / 100) * this.capFactor;
+    const nextTarget = next ? stepTarget(next, 0, this.ftpW) : null;
+    return {
+      id: w.id,
+      name: w.name,
+      index: pos.index,
+      count: w.steps.length,
+      label: pos.step?.label ?? null,
+      kind: pos.step?.kind ?? null,
+      stepElapsedS: pos.stepElapsedS,
+      stepRemainingS: pos.stepRemainingS,
+      elapsedS: Math.min(t, workoutDuration(w)),
+      totalS: workoutDuration(w),
+      targetW: this.workoutTarget(),
+      nextTargetW: nextTarget == null ? null : Math.round(nextTarget * scale),
+      cadenceRpm: pos.step?.cadenceRpm ?? null,
+      intensityPct: this.intensityPct,
+      hrCapped: this.capFactor < 0.999,
+      ftpW: this.ftpW,
+      done: pos.done,
+    };
   }
 
   snapshot(now: number): RideSnapshot {
@@ -320,6 +417,7 @@ export class RideEngine {
       trainerSpeedKmh: this.tel.trainerSpeedKmh ?? null,
       position: positionAt(this.route, this.distanceM),
       ghosts: [],
+      workout: this.workoutStatus(),
     };
   }
 
@@ -354,6 +452,16 @@ export class RideEngine {
       laps,
       events,
       stats: computeStats(this.samples, this.startedAt, now),
+      ...this.extras(),
+    };
+  }
+
+  private extras(): Pick<RideRecord, 'workout' | 'standUp'> {
+    return {
+      workout: this.workout
+        ? { id: this.workout.id, name: this.workout.name, completed: workoutAt(this.workout, this.workoutTimeS).done, ftpW: this.ftpW }
+        : undefined,
+      standUp: this.standUp.prompted ? { ...this.standUp } : undefined,
     };
   }
 
@@ -376,6 +484,7 @@ export class RideEngine {
       laps: this.laps,
       events: this.events,
       stats: computeStats(this.samples, this.startedAt, now),
+      ...this.extras(),
     };
   }
 }

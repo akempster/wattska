@@ -1,6 +1,6 @@
 import { useSignal } from '@preact/signals';
 import { effectiveCdA, estimateCdA, steadySpeed, DEFAULT_PHYSICS, totalMassKg, type RiderProfile } from '@neutron/core';
-import { feel, profile, saveFeel, saveProfile, serverOnline } from '../store.ts';
+import { feel, lastInput, profile, saveFeel, saveProfile, saveStandUp, serverOnline, standUpSettings } from '../store.ts';
 
 function Num({
   label,
@@ -105,6 +105,8 @@ export function SettingsPage() {
         </label>
         <p class="hint">Saved on this device. Game speed always uses the full real gradient; this only changes what your legs feel.</p>
       </section>
+      <StandUpSettingsCard />
+      <ControlsCard />
     </div>
   );
 }
@@ -115,4 +117,89 @@ function parseTeeth(s: string): number[] | undefined {
     .filter(Boolean)
     .map(Number);
   return t.length && t.every((n) => Number.isInteger(n) && n >= 9 && n <= 60) ? t : undefined;
+}
+
+function StandUpSettingsCard() {
+  const s = standUpSettings.value;
+  return (
+    <section class="card">
+      <h3>Stand-up prompts</h3>
+      <p class="hint">
+        Short out-of-the-saddle efforts for comfort, scored as a mini-challenge. A prompt counts as done unless you skip it.
+      </p>
+      <label class="check">
+        <input type="checkbox" checked={s.enabled} onChange={(e) => saveStandUp({ ...s, enabled: (e.target as HTMLInputElement).checked })} />{' '}
+        Enable stand-up prompts
+      </label>
+      {s.enabled && (
+        <>
+          <label class="slider">
+            Every <b>{s.everyMin ? `${s.everyMin} min` : 'off (climbs only)'}</b>
+            <input type="range" min={0} max={30} step={1} value={s.everyMin} onInput={(e) => saveStandUp({ ...s, everyMin: +(e.target as HTMLInputElement).value })} />
+          </label>
+          <label class="slider">
+            For <b>{s.durationS} s</b>
+            <input type="range" min={10} max={90} step={5} value={s.durationS} onInput={(e) => saveStandUp({ ...s, durationS: +(e.target as HTMLInputElement).value })} />
+          </label>
+          <label class="check">
+            <input type="checkbox" checked={s.onClimbs} onChange={(e) => saveStandUp({ ...s, onClimbs: (e.target as HTMLInputElement).checked })} />{' '}
+            Also prompt at the foot of climbs steeper than {(s.climbGrade * 100).toFixed(0)}%
+          </label>
+        </>
+      )}
+    </section>
+  );
+}
+
+function ControlsCard() {
+  const li = lastInput.value;
+  return (
+    <section class="card">
+      <h3>Controls &amp; remotes</h3>
+      <p class="hint">
+        Bluetooth media/page-turner remotes pair with the phone or laptop as keyboards; game controllers work through the
+        browser's gamepad support. "Up/down" change ERG watts, workout intensity, or trainer difficulty depending on the ride
+        mode.
+      </p>
+      <table class="laps">
+        <thead>
+          <tr>
+            <th style={{ textAlign: 'left' }}>Action</th>
+            <th style={{ textAlign: 'left' }}>Keyboard / remote</th>
+            <th style={{ textAlign: 'left' }}>Gamepad</th>
+          </tr>
+        </thead>
+        <tbody>
+          {[
+            ['Up', '↑ → PgUp + Vol+ Next', 'RB, d-pad ↑/→'],
+            ['Down', '↓ ← PgDn − Vol− Prev', 'LB, d-pad ↓/←'],
+            ['Start / pause', 'Space, Enter, Play/Pause', 'A'],
+            ['Lap', 'L', 'B'],
+            ['Skip workout step', 'S', 'X'],
+            ['Skip stand-up prompt', 'X', 'Y'],
+          ].map(([a, k, g]) => (
+            <tr key={a}>
+              <td style={{ textAlign: 'left' }}>{a}</td>
+              <td style={{ textAlign: 'left' }}>{k}</td>
+              <td style={{ textAlign: 'left' }}>{g}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p>
+        Press a button to test:{' '}
+        {li ? (
+          <>
+            <span class="kbd">{li.code}</span> from {li.source} → {li.action ?? <i>not mapped</i>}
+          </>
+        ) : (
+          <span class="hint">nothing yet</span>
+        )}
+      </p>
+      <p class="hint">
+        Android may keep the volume keys for itself; the other keys work on every platform. Zwift Click support comes with
+        virtual shifting.
+      </p>
+    </section>
+  );
 }

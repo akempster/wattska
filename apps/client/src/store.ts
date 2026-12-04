@@ -4,7 +4,17 @@
  */
 import { computed, signal } from '@preact/signals';
 import {
+  BUILTIN_WORKOUTS,
   CommandThrottle,
+  DEFAULT_STANDUP,
+  gradeAt,
+  rampTestFtp,
+  StandUpCoach,
+  summariseWorkout,
+  type StandUpPrompt,
+  type StandUpSettings,
+  type Workout,
+  type WorkoutSummary,
   decodeFit,
   DEFAULT_FEEL,
   DEFAULT_PROFILE,
@@ -37,7 +47,7 @@ import {
   type Trace,
   type Trainer,
 } from '@neutron/devices';
-import { api } from './api.ts';
+import { api, type PersonalBest } from './api.ts';
 import { kv } from './idb.ts';
 
 // ------------------------------------------------------------- persistence
@@ -81,9 +91,19 @@ export const ride = signal<RideEngine | null>(null);
 export const snap = signal<RideSnapshot | null>(null);
 export const lastCommand = signal<TrainerCommand | null>(null);
 
+export const standUpSettings = signal<StandUpSettings>(loadLocal('standup', DEFAULT_STANDUP));
+export const standUpPrompt = signal<StandUpPrompt | null>(null);
+export const standUpScore = signal({ completed: 0, prompted: 0, streak: 0 });
+export const workouts = signal<WorkoutSummary[]>(BUILTIN_WORKOUTS.map(summariseWorkout));
+/** Last remote/gamepad/key action, for the controls test panel. */
+export const lastInput = signal<{ source: string; code: string; action: string | null; at: number } | null>(null);
+
 export interface FinishedRide {
   record: RideRecord;
   fit: Uint8Array;
+  pbs?: PersonalBest[];
+  /** Suggested FTP after a ramp test. */
+  ftpEstimate?: number | null;
   upload: 'pending' | 'ok' | 'error' | 'offline';
   error?: string;
   serverId?: string;
@@ -293,9 +313,61 @@ export async function loadRoute(id: string): Promise<Route> {
   }
 }
 
-export async function prepareRide(routeId: string, mode: RideMode, ergWatts: number): Promise<void> {
-  const route = await loadRoute(routeId);
-  const eng = new RideEngine({ route, profile: profile.value, feel: feel.value, mode, ergWatts });
+export function saveStandUp(s: StandUpSettings): void {
+  standUpSettings.value = s;
+  saveLocal('standup', s);
+  if (coach) coach.settings = s;
+}
+
+export async function loadWorkout(id: string): Promise<Workout> {
+  const b = BUILTIN_WORKOUTS.find((w) => w.id === id);
+  if (b) return b;
+  const cached = await kv.get<Workout>(`workout:${id}`);
+  try {
+    const w = await api.getWorkout(id);
+    await kv.set(`workout:${id}`, w);
+    return w;
+  } catch (e) {
+    if (cached) return cached;
+    throw e;
+  }
+}
+
+export async function refreshWorkouts(): Promise<void> {
+  try {
+    workouts.value = (await api.listWorkouts()).workouts;
+  } catch {
+    /* offline: built-ins only */
+  }
+}
+
+export interface RideSetup {
+  routeId: string;
+  mode: RideMode;
+  ergWatts: number;
+  workoutId?: string;
+  intensityPct?: number;
+  hrCapBpm?: number;
+}
+
+let coach: StandUpCoach | null = null;
+
+export async function prepareRide(setup: RideSetup): Promise<void> {
+  const route = await loadRoute(setup.routeId);
+  const workout = setup.mode === 'workout' && setup.workoutId ? await loadWorkout(setup.workoutId) : undefined;
+  const eng = new RideEngine({
+    route,
+    profile: profile.value,
+    feel: feel.value,
+    mode: setup.mode,
+    ergWatts: setup.ergWatts,
+    workout,
+    intensityPct: setup.intensityPct,
+    hrCapBpm: setup.hrCapBpm,
+  });
+  coach = new StandUpCoach(standUpSettings.value);
+  standUpPrompt.value = null;
+  standUpScore.value = { completed: 0, prompted: 0, streak: 0 };
   ride.value = eng;
   finished.value = null;
   throttle.reset();
@@ -312,7 +384,18 @@ function tickRide(): void {
   if (!eng) return;
   const now = Date.now();
   eng.tick(now);
-  snap.value = eng.snapshot(now);
+  const sn = eng.snapshot(now);
+  snap.value = sn;
+  pollGamepads();
+  if (coach) {
+    const ahead = gradeAt(eng.route, eng.distanceM + 60, 60, 0);
+    const prompt = coach.update(eng.movingMs / 1000, ahead, eng.state === 'riding');
+    if (prompt?.n !== standUpPrompt.value?.n || prompt?.remainingS !== standUpPrompt.value?.remainingS)
+      standUpPrompt.value = prompt ? { ...prompt } : null;
+    if (coach.completed !== standUpScore.value.completed || coach.prompted !== standUpScore.value.prompted)
+      standUpScore.value = { completed: coach.completed, prompted: coach.prompted, streak: coach.streak };
+    eng.standUp = coach.stats;
+  }
   const t = trainer.value;
   if (t && t.state === 'connected' && eng.state !== 'finished') {
     const cmd = eng.command();
@@ -381,7 +464,10 @@ async function saveRecord(record: RideRecord): Promise<void> {
   const fit = encodeFit(record);
   const check = decodeFit(fit);
   if (!check.ok) log(`warning: FIT self-check failed: ${check.errors.join('; ')}`);
-  const fin: FinishedRide = { record, fit, upload: 'pending' };
+  const ftpEstimate =
+    record.workout?.id === 'ramp-test' ? rampTestFtp(record.samples.map((s) => s.powerW ?? 0)) : undefined;
+  const fin: FinishedRide = { record, fit, upload: 'pending', ftpEstimate };
+  await kv.set(`pending-name:${record.id}`, rideName(record));
   finished.value = fin;
   await kv.set(`pending-upload:${record.id}`, fit);
   await uploadPending(record.id, fit);
@@ -389,10 +475,12 @@ async function saveRecord(record: RideRecord): Promise<void> {
 
 async function uploadPending(id: string, fit: Uint8Array): Promise<void> {
   try {
-    const res = await api.uploadRide(fit);
+    const name = await kv.get<string>(`pending-name:${id}`);
+    const res = await api.uploadRide(fit, name);
     await kv.del(`pending-upload:${id}`);
+    await kv.del(`pending-name:${id}`);
     if (finished.value?.record.id === id)
-      finished.value = { ...finished.value, upload: 'ok', serverId: res.ride.id };
+      finished.value = { ...finished.value, upload: 'ok', serverId: res.ride.id, pbs: res.pbs };
     log(`ride ${id} uploaded${res.duplicate ? ' (already on server)' : ''}`);
   } catch (e) {
     if (finished.value?.record.id === id)
@@ -400,6 +488,137 @@ async function uploadPending(id: string, fit: Uint8Array): Promise<void> {
     log(`upload failed for ${id}: ${(e as Error).message} — will retry`);
   }
 }
+
+function rideName(r: RideRecord): string {
+  return r.workout ? `${r.workout.name}` : r.routeName;
+}
+
+// ------------------------------------------------------- remote controls
+
+export type ControlAction = 'up' | 'down' | 'lap' | 'pause' | 'skip' | 'standup-skip' | 'start';
+
+/**
+ * Context-sensitive controls shared by keyboard, Bluetooth remotes (which
+ * appear as keyboards) and gamepads. "up"/"down" adjust ERG watts, workout
+ * intensity, or trainer difficulty depending on the ride mode.
+ */
+export function controlAction(a: ControlAction): void {
+  const eng = ride.value;
+  if (!eng) return;
+  const now = Date.now();
+  switch (a) {
+    case 'start':
+      if (eng.state === 'ready') startRide();
+      else togglePause();
+      break;
+    case 'pause':
+      if (eng.state === 'ready') startRide();
+      else togglePause();
+      break;
+    case 'lap':
+      eng.lap(now);
+      break;
+    case 'skip':
+      eng.skipStep();
+      break;
+    case 'standup-skip':
+      coach?.skip(eng.movingMs / 1000);
+      standUpPrompt.value = null;
+      break;
+    case 'up':
+    case 'down': {
+      const sign = a === 'up' ? 1 : -1;
+      if (eng.mode === 'workout') eng.intensityPct = Math.max(50, Math.min(150, eng.intensityPct + sign * 5));
+      else if (eng.mode === 'erg') adjustErg(sign * 10);
+      else saveFeel({ ...feel.value, difficultyPct: Math.max(0, Math.min(100, feel.value.difficultyPct + sign * 10)) });
+      break;
+    }
+  }
+}
+
+/** Key → action. Cheap Bluetooth remotes send media/volume/page/arrow keys. */
+const KEY_MAP: Record<string, ControlAction> = {
+  ArrowUp: 'up',
+  ArrowRight: 'up',
+  PageUp: 'up',
+  AudioVolumeUp: 'up',
+  MediaTrackNext: 'up',
+  '+': 'up',
+  '=': 'up',
+  ArrowDown: 'down',
+  ArrowLeft: 'down',
+  PageDown: 'down',
+  AudioVolumeDown: 'down',
+  MediaTrackPrevious: 'down',
+  '-': 'down',
+  ' ': 'pause',
+  Enter: 'pause',
+  MediaPlayPause: 'pause',
+  l: 'lap',
+  L: 'lap',
+  s: 'skip',
+  S: 'skip',
+  x: 'standup-skip',
+  X: 'standup-skip',
+};
+
+export function keyAction(e: KeyboardEvent): ControlAction | null {
+  return KEY_MAP[e.key] ?? null;
+}
+
+/** Only typing fields swallow keys; checkboxes, sliders and buttons keep remote keys working. */
+function isTextEntry(t: EventTarget | null): boolean {
+  const el = t as HTMLElement | null;
+  if (!el?.tagName) return false;
+  if (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable) return true;
+  if (el.tagName !== 'INPUT') return false;
+  return !['checkbox', 'radio', 'range', 'button', 'submit', 'file', 'color'].includes((el as HTMLInputElement).type);
+}
+
+window.addEventListener('keydown', (e) => {
+  if (isTextEntry(e.target)) return;
+  const action = keyAction(e);
+  lastInput.value = { source: 'key', code: e.key === ' ' ? 'Space' : e.key, action, at: Date.now() };
+  if (!action || !ride.value) return;
+  e.preventDefault();
+  controlAction(action);
+});
+
+/** Standard-mapping gamepad buttons → actions. */
+const PAD_MAP: Record<number, ControlAction> = {
+  0: 'pause', // A / cross
+  1: 'lap', // B / circle
+  2: 'skip', // X / square
+  3: 'standup-skip', // Y / triangle
+  4: 'down', // LB
+  5: 'up', // RB
+  12: 'up', // d-pad up
+  13: 'down', // d-pad down
+  14: 'down', // d-pad left
+  15: 'up', // d-pad right
+};
+const padDown = new Map<string, boolean>();
+
+export function pollGamepads(): void {
+  if (typeof navigator === 'undefined' || !navigator.getGamepads) return;
+  for (const gp of navigator.getGamepads()) {
+    if (!gp) continue;
+    gp.buttons.forEach((b, i) => {
+      const key = `${gp.index}:${i}`;
+      const was = padDown.get(key) ?? false;
+      if (b.pressed && !was) {
+        const action = PAD_MAP[i] ?? null;
+        lastInput.value = { source: `gamepad ${gp.id.slice(0, 40)}`, code: `button ${i}`, action, at: Date.now() };
+        if (action) controlAction(action);
+      }
+      padDown.set(key, b.pressed);
+    });
+  }
+}
+// Poll even outside rides so the Settings test panel works.
+setInterval(() => {
+  if (!ride.value) pollGamepads();
+}, 100);
 
 /** Save a ride recovered after a crash/reload. */
 export async function saveRecovered(): Promise<void> {
@@ -443,6 +662,7 @@ export async function init(): Promise<void> {
       log(`profile: ${(e as Error).message}`);
     }
     await refreshRoutes();
+    await refreshWorkouts();
     // Retry any uploads that failed earlier.
     for (const k of await kv.keys()) {
       if (!k.startsWith('pending-upload:')) continue;
