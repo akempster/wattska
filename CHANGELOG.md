@@ -4,6 +4,8 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-04
+
 ### Added
 - Version and build information in every build: semantic version plus commit, shown in Settings → About, `/api/health`, FIT files and traces.
 - App/server compatibility check with a banner and "Reload app".
