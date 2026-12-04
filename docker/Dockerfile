@@ -8,15 +8,21 @@ COPY apps/server/package.json apps/server/
 COPY apps/client/package.json apps/client/
 RUN npm ci --no-audit --no-fund
 COPY . .
-RUN npm run build && npm prune --omit=dev --no-audit --no-fund
+# Without .git, build-info.ts keeps the build-info.json written by `npm run docker:build`
+# (or falls back to "<version>+unknown"); the client bundle and the server both read it.
+RUN node scripts/build-info.ts --write && npm run build && npm prune --omit=dev --no-audit --no-fund
 
 FROM node:24-slim
+ARG NEUTRON_VERSION=unknown
+LABEL org.opencontainers.image.title="neutron" \
+      org.opencontainers.image.version="${NEUTRON_VERSION}"
 WORKDIR /app
 ENV NODE_ENV=production \
     NEUTRON_DATA_DIR=/data \
     NEUTRON_CLIENT_DIST=/app/apps/client/dist \
     PORT=8787
-COPY --from=build /app/package.json ./
+COPY --from=build /app/package.json /app/build-info.json ./
+COPY --from=build /app/scripts ./scripts
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/packages ./packages
 COPY --from=build /app/apps/server ./apps/server

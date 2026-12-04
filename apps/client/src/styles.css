@@ -49,6 +49,7 @@ nav {
   overflow-x: auto;
 }
 nav .brand {
+  text-decoration: none;
   font-weight: 700;
   margin-right: 12px;
   color: var(--gold);
@@ -606,4 +607,33 @@ label.check {
 label.check input {
   width: 18px;
   height: 18px;
+}
+
+/* ------------------------------------------------------------- version */
+.version-banner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  padding: 8px 12px;
+  background: #5c3c00;
+  border-bottom: 1px solid #ffa94d55;
+  color: #ffe8cc;
+}
+.version-banner button {
+  margin-left: auto;
+}
+dl.about {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+  margin: 0 0 12px;
+}
+dl.about dt {
+  color: var(--muted);
+}
+dl.about dd {
+  margin: 0;
+  font-family: ui-monospace, monospace;
+  overflow-wrap: anywhere;
 }

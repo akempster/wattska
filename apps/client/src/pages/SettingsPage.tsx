@@ -1,6 +1,21 @@
 import { useSignal } from '@preact/signals';
+import { useEffect, useRef } from 'preact/hooks';
+import { BUILD } from '../build.ts';
 import { effectiveCdA, estimateCdA, steadySpeed, DEFAULT_PHYSICS, totalMassKg, type RiderProfile } from '@neutron/core';
-import { feel, lastInput, profile, saveFeel, saveProfile, saveStandUp, serverOnline, standUpSettings } from '../store.ts';
+import {
+  checkServer,
+  compatibility,
+  feel,
+  lastInput,
+  profile,
+  reloadApp,
+  saveFeel,
+  saveProfile,
+  saveStandUp,
+  serverBuild,
+  serverOnline,
+  standUpSettings,
+} from '../store.ts';
 
 function Num({
   label,
@@ -32,7 +47,7 @@ function Num({
   );
 }
 
-export function SettingsPage() {
+export function SettingsPage({ section }: { section?: string | null }) {
   const draft = useSignal<RiderProfile>({ ...profile.value });
   const saved = useSignal<string | null>(null);
   const p = draft.value;
@@ -107,6 +122,7 @@ export function SettingsPage() {
       </section>
       <StandUpSettingsCard />
       <ControlsCard />
+      <AboutCard focus={section === 'about'} />
     </div>
   );
 }
@@ -199,6 +215,71 @@ function ControlsCard() {
       <p class="hint">
         Android may keep the volume keys for itself; the other keys work on every platform. Zwift Click support comes with
         virtual shifting.
+      </p>
+    </section>
+  );
+}
+
+const when = (iso?: string) =>
+  iso ? new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : 'unknown';
+
+/** Text for bug reports: versions and platform, nothing personal. */
+export function bugReportText(): string {
+  const s = serverBuild.value;
+  return [
+    `Neutron app: ${BUILD.version} (built ${BUILD.builtAt})`,
+    `Neutron server: ${s ? `${s.version} (built ${s.builtAt || 'unknown'})` : 'not reachable'}`,
+    `Browser: ${navigator.userAgent}`,
+    `Screen: ${screen.width}×${screen.height} @${devicePixelRatio}x, viewport ${innerWidth}×${innerHeight}`,
+  ].join('\n');
+}
+
+function AboutCard({ focus }: { focus: boolean }) {
+  const s = serverBuild.value;
+  const c = compatibility.value;
+  const copied = useSignal(false);
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    void checkServer();
+  }, []);
+  useEffect(() => {
+    if (focus) ref.current?.scrollIntoView({ block: 'start' });
+  }, [focus]);
+  return (
+    <section class="card" id="about" ref={ref}>
+      <h3>About this version</h3>
+      <dl class="about">
+        <dt>App</dt>
+        <dd>{BUILD.version}</dd>
+        <dt>App built</dt>
+        <dd>{when(BUILD.builtAt)}</dd>
+        <dt>Server</dt>
+        <dd>{s ? s.version : serverOnline.value === false ? 'offline' : '…'}</dd>
+        {s?.builtAt && (
+          <>
+            <dt>Server built</dt>
+            <dd>{when(s.builtAt)}</dd>
+          </>
+        )}
+        <dt>Compatible</dt>
+        <dd>{!c ? '–' : c.ok ? (c.exact ? 'yes (same version)' : 'yes') : `no: ${c.reason}`}</dd>
+      </dl>
+      <div class="btns">
+        <button
+          onClick={async () => {
+            await navigator.clipboard.writeText(bugReportText());
+            copied.value = true;
+          }}
+        >
+          Copy details for a bug report
+        </button>
+        <button onClick={() => void reloadApp()}>Check for app update</button>
+        {copied.value && <span class="hint">Copied.</span>}
+      </div>
+      <p class="hint">
+        Versions follow semantic versioning. A build marked <code>-dev</code> is newer than the last release; <code>.dirty</code>{' '}
+        means it was built with uncommitted changes. The app and server work together when they share the same release line
+        (for 0.x, the same minor version).
       </p>
     </section>
   );

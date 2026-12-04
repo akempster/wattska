@@ -31,7 +31,11 @@ Open http://localhost:5173. On the **Devices** tab, choose **Simulator** to ride
 
 ## Deploy
 
-See [docs/deploy.md](docs/deploy.md). The short version: `docker compose up -d --build`, with an optional Caddy HTTPS profile.
+See [docs/deploy.md](docs/deploy.md). The short version: `npm run docker:build && docker compose up -d`, with an optional Caddy HTTPS profile.
+
+## Versions
+
+Releases use [semantic versioning](https://semver.org) and are tagged `vX.Y.Z`; every build carries its version and commit (Settings → *About this version*, the server's `/api/health`, FIT files and traces). The app warns when it and the server are on incompatible versions. See [docs/releasing.md](docs/releasing.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ## Layout
 

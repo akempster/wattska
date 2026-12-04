@@ -132,7 +132,10 @@ export function RideDetailPage({ id }: { id: string }) {
             </div>
           )}
         </div>
-        <p class="hint">IF/TSS and zones use FTP {ftp} W{profile.value.ftpW ? '' : ' (estimated)'}.</p>
+        <p class="hint">
+          IF/TSS and zones use FTP {ftp} W{profile.value.ftpW ? '' : ' (estimated)'}.
+          {(s.software || ride.clientVersion) && <> Recorded with {s.software ?? `Neutron ${ride.clientVersion}`}.</>}
+        </p>
       </section>
       <section class="card">
         <div class="btns">

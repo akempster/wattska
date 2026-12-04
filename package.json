@@ -1,5 +1,6 @@
 {
   "name": "neutron",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -15,7 +16,10 @@
     "start": "node apps/server/src/main.ts",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "build-info": "node scripts/build-info.ts",
+    "docker:build": "node scripts/docker-build.ts",
+    "release": "node scripts/release.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

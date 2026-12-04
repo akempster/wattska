@@ -6,8 +6,11 @@ The same image runs on any Linux host with Docker.
 
 ```bash
 cp .env.example .env        # edit values; .env is git-ignored
-docker compose up -d --build
+npm run docker:build        # builds neutron:local, tagged with its version too
+docker compose up -d
 ```
+
+`npm run docker:build` needs Node on the build machine because it reads the version and commit from git first (`.git` is not sent to Docker). A plain `docker compose up -d --build` still works, but the build then shows as `<version>+unknown`. See [releasing.md](releasing.md) for how versions work.
 
 The app is now on `http://<host>:8787`. All data (rides, routes, traces, profile) lives in `NEUTRON_DATA` (default `./data`), which is bind-mounted to `/data` in the container. Include that folder in your backups.
 
@@ -19,7 +22,8 @@ Browsers allow Web Bluetooth only in a secure context: HTTPS, or `localhost`. Fo
 2. Set `NEUTRON_HOST` in `.env`.
 3. Start the stack with the TLS profile:
    ```bash
-   docker compose --profile tls up -d --build
+   npm run docker:build
+   docker compose --profile tls up -d
    ```
 4. Caddy issues a certificate from its own internal CA. **Install Caddy's root certificate on each client once.**
    - Export it from the container:

@@ -1,4 +1,5 @@
-import type { FitDetail, FitSummary, RiderProfile, Route, RouteSummary, Workout, WorkoutSummary } from '@neutron/core';
+import type { BuildInfo, FitDetail, FitSummary, RiderProfile, Route, RouteSummary, Workout, WorkoutSummary } from '@neutron/core';
+import { BUILD } from './build.ts';
 import type { Trace } from '@neutron/devices';
 
 export interface RideIndexEntry {
@@ -8,6 +9,8 @@ export interface RideIndexEntry {
   name?: string;
   summary: FitSummary;
   curve?: Record<string, number>;
+  clientVersion?: string;
+  serverVersion?: string;
 }
 
 export type PersonalBest =
@@ -25,6 +28,13 @@ export interface Bests {
   rides: number;
 }
 
+/** fetch() that tells the server which app build is calling, for its logs and the ride index. */
+function call(input: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  headers.set('x-neutron-client', BUILD.version);
+  return fetch(input, { ...init, headers });
+}
+
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) {
     let msg = `${res.status} ${res.statusText}`;
@@ -40,49 +50,49 @@ async function json<T>(res: Response): Promise<T> {
 }
 
 export const api = {
-  health: () => fetch('/api/health').then((r) => json<{ ok: boolean }>(r)),
-  getProfile: () => fetch('/api/profile').then((r) => json<{ profile: RiderProfile; isDefault: boolean }>(r)),
+  health: () => call('/api/health', { cache: 'no-store' }).then((r) => json<{ ok: boolean; version: string; build?: BuildInfo }>(r)),
+  getProfile: () => call('/api/profile').then((r) => json<{ profile: RiderProfile; isDefault: boolean }>(r)),
   putProfile: (p: RiderProfile) =>
-    fetch('/api/profile', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(p) }).then(
+    call('/api/profile', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(p) }).then(
       (r) => json<{ profile: RiderProfile }>(r),
     ),
-  listRoutes: () => fetch('/api/routes').then((r) => json<{ routes: RouteSummary[] }>(r)),
-  getRoute: (id: string) => fetch(`/api/routes/${encodeURIComponent(id)}`).then((r) => json<Route>(r)),
+  listRoutes: () => call('/api/routes').then((r) => json<{ routes: RouteSummary[] }>(r)),
+  getRoute: (id: string) => call(`/api/routes/${encodeURIComponent(id)}`).then((r) => json<Route>(r)),
   importGpx: (text: string, name?: string) =>
-    fetch(`/api/routes${name ? `?name=${encodeURIComponent(name)}` : ''}`, {
+    call(`/api/routes${name ? `?name=${encodeURIComponent(name)}` : ''}`, {
       method: 'POST',
       headers: { 'content-type': 'application/gpx+xml' },
       body: text,
     }).then((r) => json<{ route: RouteSummary }>(r)),
-  deleteRoute: (id: string) => fetch(`/api/routes/${encodeURIComponent(id)}`, { method: 'DELETE' }).then((r) => json(r)),
+  deleteRoute: (id: string) => call(`/api/routes/${encodeURIComponent(id)}`, { method: 'DELETE' }).then((r) => json(r)),
   uploadRide: (fit: Uint8Array, name?: string) =>
-    fetch(`/api/rides${name ? `?name=${encodeURIComponent(name)}` : ''}`, {
+    call(`/api/rides${name ? `?name=${encodeURIComponent(name)}` : ''}`, {
       method: 'POST',
       headers: { 'content-type': 'application/octet-stream' },
       body: fit as Uint8Array<ArrayBuffer>,
     }).then((r) => json<{ ride: RideIndexEntry; duplicate: boolean; pbs: PersonalBest[] }>(r)),
   rideDetail: (id: string) =>
-    fetch(`/api/rides/${encodeURIComponent(id)}/detail`).then((r) =>
+    call(`/api/rides/${encodeURIComponent(id)}/detail`).then((r) =>
       json<{ ride: RideIndexEntry; detail: FitDetail; allTime: CurveBest }>(r),
     ),
-  bests: () => fetch('/api/stats/bests').then((r) => json<Bests>(r)),
-  curve: (days?: number) => fetch(`/api/stats/curve${days ? `?days=${days}` : ''}`).then((r) => json<{ curve: CurveBest; rides: number }>(r)),
-  listWorkouts: () => fetch('/api/workouts').then((r) => json<{ workouts: WorkoutSummary[] }>(r)),
-  getWorkout: (id: string) => fetch(`/api/workouts/${encodeURIComponent(id)}`).then((r) => json<Workout>(r)),
+  bests: () => call('/api/stats/bests').then((r) => json<Bests>(r)),
+  curve: (days?: number) => call(`/api/stats/curve${days ? `?days=${days}` : ''}`).then((r) => json<{ curve: CurveBest; rides: number }>(r)),
+  listWorkouts: () => call('/api/workouts').then((r) => json<{ workouts: WorkoutSummary[] }>(r)),
+  getWorkout: (id: string) => call(`/api/workouts/${encodeURIComponent(id)}`).then((r) => json<Workout>(r)),
   importZwo: (text: string) =>
-    fetch('/api/workouts', { method: 'POST', headers: { 'content-type': 'text/xml' }, body: text }).then((r) =>
+    call('/api/workouts', { method: 'POST', headers: { 'content-type': 'text/xml' }, body: text }).then((r) =>
       json<{ workout: WorkoutSummary }>(r),
     ),
-  deleteWorkout: (id: string) => fetch(`/api/workouts/${encodeURIComponent(id)}`, { method: 'DELETE' }).then((r) => json(r)),
-  listRides: () => fetch('/api/rides').then((r) => json<{ rides: RideIndexEntry[] }>(r)),
-  deleteRide: (id: string) => fetch(`/api/rides/${encodeURIComponent(id)}`, { method: 'DELETE' }).then((r) => json(r)),
+  deleteWorkout: (id: string) => call(`/api/workouts/${encodeURIComponent(id)}`, { method: 'DELETE' }).then((r) => json(r)),
+  listRides: () => call('/api/rides').then((r) => json<{ rides: RideIndexEntry[] }>(r)),
+  deleteRide: (id: string) => call(`/api/rides/${encodeURIComponent(id)}`, { method: 'DELETE' }).then((r) => json(r)),
   uploadTrace: (t: Trace) =>
-    fetch('/api/traces', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(t) }).then(
+    call('/api/traces', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(t) }).then(
       (r) => json<{ name: string; entries: number }>(r),
     ),
   listTraces: () =>
-    fetch('/api/traces').then((r) => json<{ traces: { name: string; size: number; mtime: number }[] }>(r)),
-  getTrace: (name: string) => fetch(`/api/traces/${encodeURIComponent(name)}`).then((r) => json<Trace>(r)),
+    call('/api/traces').then((r) => json<{ traces: { name: string; size: number; mtime: number }[] }>(r)),
+  getTrace: (name: string) => call(`/api/traces/${encodeURIComponent(name)}`).then((r) => json<Trace>(r)),
 };
 
 export function downloadBytes(bytes: Uint8Array | string, filename: string, type: string): void {

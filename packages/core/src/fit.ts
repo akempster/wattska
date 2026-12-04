@@ -12,7 +12,17 @@ const toSemi = (deg: number) => Math.round(deg * SEMICIRCLES);
 
 /** FIT product id under manufacturer "development" (255). */
 const PRODUCT_ID = 1;
-const SOFTWARE_VERSION = 1;
+
+export interface FitEncodeOptions {
+  /** App version (semver) written into the creator's device info, so a file can be traced to a build. */
+  software?: string;
+}
+
+/** FIT software_version is major.minor with two decimals (scale 100); the full version goes in product_name. */
+function fitSoftwareVersion(v?: string): number {
+  const m = v ? /^v?(\d+)\.(\d+)/.exec(v) : null;
+  return m ? Number(m[1]) + Math.min(99, Number(m[2])) / 100 : 0;
+}
 
 function lapFields(samples: Sample[], startT: number, endT: number) {
   const st = computeStats(samples, startT, endT);
@@ -41,7 +51,7 @@ function lapFields(samples: Sample[], startT: number, endT: number) {
   };
 }
 
-export function encodeFit(ride: RideRecord): Uint8Array {
+export function encodeFit(ride: RideRecord, opts: FitEncodeOptions = {}): Uint8Array {
   const encoder = new Encoder();
   // The SDK's Mesg typing is too loose for literal checks; field names follow its Profile.
   const enc = { onMesg: (num: number, m: Record<string, unknown>) => encoder.onMesg(num, m as never) };
@@ -60,8 +70,8 @@ export function encodeFit(ride: RideRecord): Uint8Array {
     deviceIndex: 'creator',
     manufacturer: 'development',
     product: PRODUCT_ID,
-    softwareVersion: SOFTWARE_VERSION,
-    productName: 'Neutron',
+    softwareVersion: fitSoftwareVersion(opts.software),
+    productName: opts.software ? `Neutron ${opts.software}`.slice(0, 60) : 'Neutron',
   });
 
   // Interleave timer events and records in time order.
@@ -163,6 +173,8 @@ export interface FitSummary {
   avgCadence?: number;
   totalAscentM?: number;
   hasGps: boolean;
+  /** Recording software, from the creator's device info (e.g. "Neutron 0.1.0+3f9c2ab"). */
+  software?: string;
 }
 
 /** Decode a FIT file and summarise it. Used to validate output and index uploads. */
@@ -197,6 +209,8 @@ export function decodeFit(bytes: Uint8Array): FitSummary {
     avgCadence: s?.avgCadence,
     totalAscentM: s?.totalAscent,
     hasGps: records.some((r: { positionLat?: number }) => r.positionLat != null),
+    software: (m.deviceInfoMesgs ?? []).find((d: { deviceIndex?: unknown }) => d.deviceIndex === 'creator' || d.deviceIndex === 0)
+      ?.productName,
   };
 }
 

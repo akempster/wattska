@@ -23,6 +23,8 @@ export interface Trace {
   v: 1;
   startedAt: number;
   userAgent?: string;
+  /** App version that recorded the trace. */
+  app?: string;
   entries: TraceEntry[];
 }
 
@@ -33,6 +35,9 @@ export function chKey(uuid: string | number): string {
 }
 
 export class TraceRecorder {
+  /** Set once by the app at start-up; stamped into every exported trace. */
+  static appVersion: string | undefined;
+
   private entries: TraceEntry[] = [];
   private startedAt = Date.now();
   enabled = false;
@@ -77,6 +82,7 @@ export class TraceRecorder {
       v: 1,
       startedAt: this.startedAt,
       userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : undefined,
+      app: TraceRecorder.appVersion,
       entries: this.entries.slice(),
     };
   }

@@ -5,7 +5,8 @@ import { RideDetailPage } from './pages/RideDetailPage.tsx';
 import { RidePage } from './pages/RidePage.tsx';
 import { RidesPage } from './pages/RidesPage.tsx';
 import { SettingsPage } from './pages/SettingsPage.tsx';
-import { deviceStates, init, serverOnline, snap } from './store.ts';
+import { BUILD } from './build.ts';
+import { compatibility, deviceStates, init, reloadApp, serverBuild, serverOnline, snap } from './store.ts';
 import './styles.css';
 
 type Page = 'ride' | 'devices' | 'rides' | 'settings';
@@ -32,12 +33,15 @@ const go = (p: string) => (location.hash = p);
 
 function Nav() {
   const st = snap.value?.state;
-  const riding = st === 'riding' || st === 'paused';
-  if (riding && route.value.page === 'ride') return null; // full screen while riding
+  // The ride screen is full screen from the start line until the ride ends.
+  const onBike = st === 'ready' || st === 'riding' || st === 'paused';
+  if (onBike && route.value.page === 'ride') return null;
   const t = deviceStates.value.trainer;
   return (
     <nav>
-      <span class="brand">Neutron</span>
+      <a class="brand" href="#settings/about" title={`Neutron ${BUILD.version}`}>
+        Neutron
+      </a>
       {PAGES.map((p) => (
         <a key={p} href={`#${p}`} class={route.value.page === p ? 'on' : ''}>
           {p[0]!.toUpperCase() + p.slice(1)}
@@ -51,15 +55,33 @@ function Nav() {
   );
 }
 
+/** Shown when this app and the server are on incompatible versions. */
+function VersionBanner() {
+  const c = compatibility.value;
+  if (!c || c.ok) return null;
+  const st = snap.value?.state;
+  if (st === 'ready' || st === 'riding' || st === 'paused') return null;
+  return (
+    <div class="version-banner" role="alert">
+      <span>
+        This app (<b>{BUILD.version}</b>) doesn't match the server (<b>{serverBuild.value?.version}</b>).{' '}
+        {c.newer === 'server' ? 'Reload to get the matching app.' : 'The server needs updating.'}
+      </span>
+      {c.newer === 'server' && <button onClick={() => void reloadApp()}>Reload app</button>}
+    </div>
+  );
+}
+
 function App() {
   const { page, sub } = route.value;
   return (
     <>
       <Nav />
+      <VersionBanner />
       {page === 'ride' && <RidePage go={go} />}
       {page === 'devices' && <DevicesPage />}
       {page === 'rides' && (sub ? <RideDetailPage id={sub} /> : <RidesPage />)}
-      {page === 'settings' && <SettingsPage />}
+      {page === 'settings' && <SettingsPage section={sub} />}
     </>
   );
 }

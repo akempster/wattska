@@ -29,6 +29,37 @@ function fakeRideFit(watts = 200, seconds = 60, startHour = 9): Uint8Array {
   return encodeFit(eng.finish(now));
 }
 
+describe('versioning', () => {
+  it('reports its build and stamps rides with both versions', async () => {
+    const d = await mkdtemp(join(tmpdir(), 'neutron-v-'));
+    const build = { version: '0.3.1-dev.2+abc1234', base: '0.3.0', commit: 'abc1234', dirty: false, builtAt: '2026-12-04T09:00:00.000Z' };
+    const a = await buildApp({ dataDir: d, build });
+    try {
+      let r = await a.inject({ method: 'GET', url: '/api/health' });
+      expect(r.json()).toMatchObject({ ok: true, version: build.version, build });
+      expect(r.headers['x-neutron-version']).toBe(build.version);
+      r = await a.inject({
+        method: 'POST',
+        url: '/api/rides',
+        headers: { 'content-type': 'application/octet-stream', 'x-neutron-client': '0.3.0+def5678' },
+        payload: Buffer.from(fakeRideFit(180, 30)),
+      });
+      expect(r.json().ride).toMatchObject({ clientVersion: '0.3.0+def5678', serverVersion: build.version });
+      // A malformed client header is ignored rather than stored.
+      r = await a.inject({
+        method: 'POST',
+        url: '/api/rides',
+        headers: { 'content-type': 'application/octet-stream', 'x-neutron-client': '<script>' },
+        payload: Buffer.from(fakeRideFit(190, 30, 11)),
+      });
+      expect(r.json().ride.clientVersion).toBeUndefined();
+    } finally {
+      await a.close();
+      await rm(d, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('server API', () => {
   it('serves a default profile and stores updates', async () => {
     let r = await app.inject({ method: 'GET', url: '/api/profile' });

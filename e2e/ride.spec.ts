@@ -11,6 +11,9 @@ test('simulated ride is recorded and saved as a valid FIT file', async ({ page, 
 
   await page.getByRole('combobox').first().selectOption('flat');
   await page.getByRole('button', { name: 'Go to start line' }).click();
+  // Full screen from the start line: no nav bar covering the HUD's top row.
+  await expect(page.locator('nav')).toHaveCount(0);
+  expect((await page.locator('.hud').boundingBox())?.y).toBeGreaterThanOrEqual(0);
   await page.getByRole('button', { name: 'Start' }).click();
 
   // The HUD shows live power from the simulator.

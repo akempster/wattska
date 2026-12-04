@@ -1,12 +1,15 @@
 # Usage:
 #   cp .env.example .env    # then edit
-#   docker compose up -d --build                 # app only, http://<host>:8787
-#   docker compose --profile tls up -d --build   # app + Caddy HTTPS on 443
+#   npm run docker:build                         # build the image with its version baked in
+#   docker compose up -d                         # app only, http://<host>:8787
+#   docker compose --profile tls up -d           # app + Caddy HTTPS on 443
 services:
   neutron:
     build:
       context: .
       dockerfile: docker/Dockerfile
+      args:
+        NEUTRON_VERSION: "${NEUTRON_VERSION:-unknown}"
     image: neutron:local
     restart: unless-stopped
     user: "${NEUTRON_UID:-1000}:${NEUTRON_GID:-1000}"

@@ -11,3 +11,4 @@ traces/
 *.fit
 *.local.*
 .DS_Store
+build-info.json

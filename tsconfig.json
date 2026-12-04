@@ -14,5 +14,5 @@
     "jsxImportSource": "preact",
     "types": ["node", "web-bluetooth"]
   },
-  "include": ["packages/*/src", "packages/*/test", "apps/*/src", "apps/*/test"]
+  "include": ["scripts/*.ts", "packages/*/src", "packages/*/test", "apps/*/src", "apps/*/test"]
 }

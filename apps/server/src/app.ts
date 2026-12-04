@@ -19,6 +19,9 @@ import {
   type FitSummary,
   type Route,
   type RouteSummary,
+  type BuildInfo,
+  checkCompatibility,
+  parseSemver,
 } from '@neutron/core';
 import { sha256, Store } from './store.ts';
 
@@ -31,6 +34,9 @@ export interface RideIndexEntry {
   summary: FitSummary;
   /** Mean-maximal power by duration (s → W). */
   curve?: Record<string, number>;
+  /** App version that recorded the ride, and server version that stored it. */
+  clientVersion?: string;
+  serverVersion?: string;
 }
 
 export type PersonalBest =
@@ -80,6 +86,17 @@ export interface AppOptions {
   dataDir: string;
   clientDist?: string;
   logger?: boolean;
+  /** Version and build metadata; tests use a fixed placeholder. */
+  build?: BuildInfo;
+}
+
+const CLIENT_HEADER = 'x-neutron-client';
+const VERSION_HEADER = 'x-neutron-version';
+
+/** Read the client's version header, if it is a well-formed semver string. */
+function clientVersionOf(headers: Record<string, unknown>): string | undefined {
+  const v = headers[CLIENT_HEADER];
+  return typeof v === 'string' && v.length <= 80 && parseSemver(v) ? v : undefined;
 }
 
 const ID_RE = /^[a-zA-Z0-9_-]{1,80}$/;
@@ -88,6 +105,28 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 1024 * 1024 });
   const store = new Store(opts.dataDir);
   await store.init();
+  const build: BuildInfo = opts.build ?? {
+    version: '0.0.0-test',
+    base: '0.0.0',
+    commit: null,
+    dirty: false,
+    builtAt: new Date(0).toISOString(),
+  };
+  app.log.info({ build }, `neutron server ${build.version}`);
+
+  // Every response says which server build produced it; mismatched clients are logged once each.
+  const warned = new Set<string>();
+  app.addHook('onRequest', async (req, reply) => {
+    reply.header(VERSION_HEADER, build.version);
+    const cv = clientVersionOf(req.headers);
+    if (cv && !warned.has(cv)) {
+      const c = checkCompatibility(cv, build.version);
+      if (!c.ok) {
+        warned.add(cv);
+        req.log.warn({ client: cv, server: build.version }, `incompatible client: ${c.reason}`);
+      }
+    }
+  });
 
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: 32 * 1024 * 1024 }, (_r, b, done) =>
     done(null, b),
@@ -98,7 +137,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     (_r, b, done) => done(null, b),
   );
 
-  app.get('/api/health', async () => ({ ok: true, version: 1 }));
+  app.get('/api/health', async () => ({ ok: true, version: build.version, build }));
 
   // ------------------------------------------------------------ profile
   app.get('/api/profile', async () => {
@@ -139,6 +178,8 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
       name: typeof q.name === 'string' ? q.name.slice(0, 120) : undefined,
       summary,
       curve: curveFor(bytes),
+      clientVersion: clientVersionOf(req.headers),
+      serverVersion: build.version,
     };
     const pbs = newBests(rides, entry);
     rides.unshift(entry);

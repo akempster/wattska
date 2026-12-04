@@ -28,6 +28,9 @@ import {
   type RiderProfile,
   type Route,
   type RouteSummary,
+  type BuildInfo,
+  checkCompatibility,
+  type Compatibility,
   type TrainerCommand,
   type TrainerFeel,
 } from '@neutron/core';
@@ -40,6 +43,7 @@ import {
   SimulatedTrainer,
   TacxFecTrainer,
   tracer,
+  TraceRecorder,
   type ConnState,
   type Device,
   type DeviceData,
@@ -48,6 +52,7 @@ import {
   type Trainer,
 } from '@neutron/devices';
 import { api, type PersonalBest } from './api.ts';
+import { BUILD } from './build.ts';
 import { kv } from './idb.ts';
 
 // ------------------------------------------------------------- persistence
@@ -74,6 +79,39 @@ export const profile = signal<RiderProfile>(normaliseProfile(loadLocal('profile'
 export const profileIsDefault = signal(localStorage.getItem('neutron.profile') == null);
 export const feel = signal<TrainerFeel>(loadLocal('feel', DEFAULT_FEEL));
 export const serverOnline = signal<boolean | null>(null);
+/** The server's version and build, from /api/health. */
+export const serverBuild = signal<BuildInfo | null>(null);
+/** Whether this app can talk to that server (null until known). */
+export const compatibility = computed<Compatibility | null>(() =>
+  serverBuild.value ? checkCompatibility(BUILD.version, serverBuild.value.version) : null,
+);
+
+TraceRecorder.appVersion = BUILD.version;
+
+/** Ask the server for its health and version. Also re-run when the app comes back into view. */
+export async function checkServer(): Promise<boolean> {
+  try {
+    const h = await api.health();
+    serverOnline.value = true;
+    if (h.build) serverBuild.value = h.build;
+    else if (typeof h.version === 'string') serverBuild.value = { version: h.version, base: h.version, commit: null, dirty: false, builtAt: '' };
+    return true;
+  } catch {
+    serverOnline.value = false;
+    return false;
+  }
+}
+
+/** Fetch the newest app files (service worker first) and reload. */
+export async function reloadApp(): Promise<void> {
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    await reg?.update();
+  } catch {
+    /* offline or no service worker */
+  }
+  location.reload();
+}
 
 export const devices = signal<Record<DeviceKind, Device | null>>({ trainer: null, hr: null, cadence: null });
 export const deviceStates = signal<Record<DeviceKind, ConnState>>({
@@ -461,7 +499,7 @@ export async function finishRide(): Promise<void> {
 }
 
 async function saveRecord(record: RideRecord): Promise<void> {
-  const fit = encodeFit(record);
+  const fit = encodeFit(record, { software: BUILD.version });
   const check = decodeFit(fit);
   if (!check.ok) log(`warning: FIT self-check failed: ${check.errors.join('; ')}`);
   const ftpEstimate =
@@ -642,12 +680,11 @@ export async function init(): Promise<void> {
   }
   const active = await kv.get<RideRecord>('active-ride');
   if (active && active.samples.length > 0) recovery.value = active;
-  try {
-    await api.health();
-    serverOnline.value = true;
-  } catch {
-    serverOnline.value = false;
-  }
+  console.info(`Neutron app ${BUILD.version}`);
+  await checkServer();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && !ride.value) void checkServer();
+  });
   if (serverOnline.value) {
     try {
       const p = await api.getProfile();
