@@ -2,6 +2,7 @@ import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { existsSync } from 'node:fs';
 import {
+  normaliseSetups,
   BUILTIN_WORKOUTS,
   buildRoute,
   CURVE_DURATIONS,
@@ -149,6 +150,21 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     const profile = normaliseProfile(req.body as never);
     await store.writeJson('profile.json', profile);
     return { profile, isDefault: false };
+  });
+
+  // ------------------------------------------------------------ setups
+  // The whole list is read and written at once: there is one rider, and it keeps clients simple.
+  app.get('/api/setups', async () => {
+    const stored = await store.readJson<unknown>('setups.json', null);
+    return { setups: normaliseSetups(stored), isDefault: stored == null };
+  });
+
+  app.put('/api/setups', { bodyLimit: 256 * 1024 }, async (req, reply) => {
+    const body = req.body as { setups?: unknown } | null;
+    if (!body || !Array.isArray(body.setups)) return reply.code(400).send({ error: 'expected { setups: [...] }' });
+    const setups = normaliseSetups(body.setups);
+    await store.writeJson('setups.json', setups);
+    return { setups, isDefault: false };
   });
 
   // ------------------------------------------------------------- rides

@@ -637,3 +637,23 @@ dl.about dd {
   font-family: ui-monospace, monospace;
   overflow-wrap: anywhere;
 }
+
+.click-panel {
+  padding: 8px 0 2px;
+  font-size: 0.9rem;
+}
+.click-panel code {
+  font-size: 0.8rem;
+  opacity: 0.7;
+}
+
+.seg.wrap {
+  flex-wrap: wrap;
+}
+.checks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  margin: 10px 0;
+}

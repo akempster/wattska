@@ -1,4 +1,4 @@
-import { fmtDuration, fmtGrade, fmtKm, fmtKmh, type RideSnapshot } from '@neutron/core';
+import { fmtDuration, fmtGrade, fmtKm, fmtKmh, type HudTileId, type RideSnapshot } from '@neutron/core';
 
 function Tile({ label, value, unit, big, tone }: { label: string; value: string; unit?: string; big?: boolean; tone?: string }) {
   return (
@@ -22,26 +22,27 @@ function gradeTone(g: number): string | undefined {
   return undefined;
 }
 
-export function Hud({ s, ftp }: { s: RideSnapshot; ftp?: number }) {
+export function Hud({ s, ftp, tiles }: { s: RideSnapshot; ftp?: number; tiles?: HudTileId[] }) {
+  const show = (id: HudTileId) => !tiles || tiles.includes(id);
   const zone = ftp && s.power3sW != null ? s.power3sW / ftp : null;
   const powerTone = zone == null ? undefined : zone < 0.56 ? '#adb5bd' : zone < 0.76 ? '#74c0fc' : zone < 0.91 ? '#8ce99a' : zone < 1.06 ? '#ffd43b' : zone < 1.21 ? '#ffa94d' : '#ff6b8b';
   return (
     <div class="hud">
-      <Tile
+      {show('power') && <Tile
         label={
           s.mode === 'erg'
             ? `Power · ERG ${s.ergWatts}`
             : s.workout?.targetW != null && !s.workout.done
               ? `Power · target ${s.workout.targetW}`
               : 'Power 3s'
-        } value={dash(s.power3sW)} unit="W" big tone={powerTone} />
-      <Tile label="Heart rate" value={dash(s.heartRateBpm)} unit="bpm" />
-      <Tile label="Cadence" value={dash(s.cadenceRpm)} unit="rpm" />
-      <Tile label="Speed" value={fmtKmh(s.speedMs)} unit="km/h" />
-      <Tile label="Grade" value={fmtGrade(s.grade)} unit="%" tone={gradeTone(s.grade)} />
-      <Tile label="Distance" value={fmtKm(s.distanceM)} unit="km" />
-      <Tile label={s.autoPaused ? 'Time · auto-paused' : s.state === 'paused' ? 'Time · paused' : 'Time'} value={fmtDuration(s.movingMs)} />
-      <Tile label={`Lap ${s.lapCount}`} value={fmtKm(s.lapDistanceM)} unit="km" />
+        } value={dash(s.power3sW)} unit="W" big tone={powerTone} />}
+      {show('hr') && <Tile label="Heart rate" value={dash(s.heartRateBpm)} unit="bpm" />}
+      {show('cadence') && <Tile label="Cadence" value={dash(s.cadenceRpm)} unit="rpm" />}
+      {show('speed') && <Tile label="Speed" value={fmtKmh(s.speedMs)} unit="km/h" />}
+      {show('grade') && <Tile label="Grade" value={fmtGrade(s.grade)} unit="%" tone={gradeTone(s.grade)} />}
+      {show('distance') && <Tile label="Distance" value={fmtKm(s.distanceM)} unit="km" />}
+      {show('time') && <Tile label={s.autoPaused ? 'Time · auto-paused' : s.state === 'paused' ? 'Time · paused' : 'Time'} value={fmtDuration(s.movingMs)} />}
+      {show('lap') && <Tile label={`Lap ${s.lapCount}`} value={fmtKm(s.lapDistanceM)} unit="km" />}
     </div>
   );
 }

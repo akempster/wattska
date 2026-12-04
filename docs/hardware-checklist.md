@@ -47,6 +47,16 @@ Then try a real ride:
 4. Optionally upload the FIT file to Strava by hand to check it's accepted.
 5. If there's time: mode **Workout**, pick **Recovery spin** and ride 5 minutes. Check that the trainer follows the targets, and that **Skip**, **+5% / −5%** (or a Bluetooth remote's volume or page keys) work. Settings → *Controls & remotes* shows which key a remote sends.
 
+### Zwift Click (about 5 minutes)
+
+The Click support is written from the community's notes on the protocol and has not met a real Click yet, so this checks it.
+
+1. On **Devices**, with a trace running, tap **Pair (Bluetooth)** on the **Zwift Click / Play** row and pick the Click. Press a button first if it's asleep.
+2. The log should show `handshake ok`. If it says *no "RideOn" reply… the firmware may be old*, update the Click in the Zwift Companion app and try again.
+3. Press **+** and **−** a few times. The line under the row shows the button name, what it does (Up/Down), and the raw bytes.
+4. If a press shows nothing, or the wrong button, note the raw bytes from the log (`unknown … message`) and keep the trace: that is enough to fix the button table.
+5. In a ride on ERG mode, + and − should change the target by 10 W.
+
 ## What to report back
 
 - Anything odd in the log (copy the text, or screenshot the log card).

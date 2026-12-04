@@ -29,6 +29,26 @@ function fakeRideFit(watts = 200, seconds = 60, startHour = 9): Uint8Array {
   return encodeFit(eng.finish(now));
 }
 
+describe('setups', () => {
+  it('returns a default until saved, then stores the cleaned list', async () => {
+    let r = await app.inject({ method: 'GET', url: '/api/setups' });
+    expect(r.json()).toMatchObject({ isDefault: true, setups: [{ id: 'default' }] });
+    r = await app.inject({
+      method: 'PUT',
+      url: '/api/setups',
+      payload: { setups: [{ id: 'erg', name: 'ERG', ride: { mode: 'erg', ergWatts: 180 } }, { name: 'Route' }] },
+    });
+    expect(r.statusCode).toBe(200);
+    r = await app.inject({ method: 'GET', url: '/api/setups' });
+    const body = r.json();
+    expect(body.isDefault).toBe(false);
+    expect(body.setups.map((s: { id: string }) => s.id)).toEqual(['erg', 'route']);
+    expect(body.setups[0].ride).toMatchObject({ mode: 'erg', ergWatts: 180 });
+    r = await app.inject({ method: 'PUT', url: '/api/setups', payload: { nope: 1 } });
+    expect(r.statusCode).toBe(400);
+  });
+});
+
 describe('versioning', () => {
   it('reports its build and stamps rides with both versions', async () => {
     const d = await mkdtemp(join(tmpdir(), 'neutron-v-'));

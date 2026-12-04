@@ -1,4 +1,4 @@
-import type { BuildInfo, FitDetail, FitSummary, RiderProfile, Route, RouteSummary, Workout, WorkoutSummary } from '@neutron/core';
+import type { BuildInfo, FitDetail, FitSummary, RiderProfile, Route, RouteSummary, Setup, Workout, WorkoutSummary } from '@neutron/core';
 import { BUILD } from './build.ts';
 import type { Trace } from '@neutron/devices';
 
@@ -56,6 +56,13 @@ export const api = {
     call('/api/profile', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(p) }).then(
       (r) => json<{ profile: RiderProfile }>(r),
     ),
+  getSetups: () => call('/api/setups').then((r) => json<{ setups: Setup[]; isDefault: boolean }>(r)),
+  putSetups: (setups: Setup[]) =>
+    call('/api/setups', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ setups }),
+    }).then((r) => json<{ setups: Setup[] }>(r)),
   listRoutes: () => call('/api/routes').then((r) => json<{ routes: RouteSummary[] }>(r)),
   getRoute: (id: string) => call(`/api/routes/${encodeURIComponent(id)}`).then((r) => json<Route>(r)),
   importGpx: (text: string, name?: string) =>

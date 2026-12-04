@@ -1,6 +1,6 @@
 import type { TrainerCommand } from '@neutron/core';
 
-export type DeviceKind = 'trainer' | 'hr' | 'cadence';
+export type DeviceKind = 'trainer' | 'hr' | 'cadence' | 'controller';
 export type Transport = 'ble' | 'sim' | 'replay';
 export type ConnState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'error';
 
@@ -46,6 +46,8 @@ export interface DeviceEvents extends Record<string, unknown> {
   data: DeviceData;
   state: ConnState;
   log: string;
+  /** A button went down on a controller (Zwift Click etc.). */
+  button: { button: string; raw: string };
 }
 
 export interface Device {

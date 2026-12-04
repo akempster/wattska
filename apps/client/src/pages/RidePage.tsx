@@ -3,7 +3,14 @@ import { useEffect } from 'preact/hooks';
 import { fmtDuration, fmtKm, guessFtp, type RideMode, type Route, type Workout } from '@neutron/core';
 import { api, downloadBytes, type PersonalBest } from '../api.ts';
 import {
+  activateSetup,
+  activeSetup,
+  connectBle,
+  connectController,
   connectSimulator,
+  connectTacxFec,
+  setups,
+  updateActiveSetup,
   controlAction,
   devices,
   deviceStates,
@@ -115,13 +122,74 @@ function WorkoutPicker({
   );
 }
 
+/** Pair buttons for the devices the active setup uses that aren't connected yet. */
+function SetupDevices({ go }: { go: (page: string) => void }) {
+  const want = activeSetup.value.devices;
+  const d = devices.value;
+  const t = trainer.value;
+  const ble = typeof navigator !== 'undefined' && 'bluetooth' in navigator;
+  const buttons: preact.JSX.Element[] = [];
+  if (!t) {
+    if (want.trainer === 'sim')
+      buttons.push(<button key="t" onClick={() => connectSimulator()}>Use simulator</button>);
+    else
+      buttons.push(
+        <button key="t" class="primary" disabled={!ble} onClick={() => (want.trainer === 'fec' ? connectTacxFec() : connectBle('trainer'))}>
+          Pair trainer{want.trainer === 'fec' ? ' (Tacx FE-C)' : ''}
+        </button>,
+        <button key="s" onClick={() => connectSimulator()}>Use simulator</button>,
+      );
+  }
+  if (want.hr && !d.hr) buttons.push(<button key="hr" disabled={!ble} onClick={() => connectBle('hr')}>Pair heart rate</button>);
+  if (want.cadence && !d.cadence)
+    buttons.push(<button key="cad" disabled={!ble} onClick={() => connectBle('cadence')}>Pair cadence</button>);
+  if (want.controller && !d.controller)
+    buttons.push(<button key="click" disabled={!ble} onClick={() => connectController()}>Pair Zwift Click</button>);
+  return (
+    <div class="device-summary">
+      Trainer: {t ? `${t.name} (${deviceStates.value.trainer})` : 'none'} · HR: {d.hr?.name ?? 'none'} · Cadence:{' '}
+      {d.cadence?.name ?? 'none'}
+      {(want.controller || d.controller) && <> · Click: {d.controller?.name ?? 'none'}</>}
+      {buttons.length > 0 && (
+        <div class="btns">
+          {buttons}
+          <button onClick={() => go('devices')}>Devices page</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SetupPicker({ go }: { go: (page: string) => void }) {
+  if (setups.value.length < 2)
+    return (
+      <p class="hint">
+        Setup: {activeSetup.value.name} (<a onClick={() => go('settings/setups')}>add setups</a>)
+      </p>
+    );
+  return (
+    <label>
+      Setup
+      <select value={activeSetup.value.id} onChange={(e) => activateSetup((e.target as HTMLSelectElement).value)}>
+        {setups.value.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 function Setup({ go }: { go: (page: string) => void }) {
-  const routeId = useSignal(localStorage.getItem('neutron.lastRoute') ?? 'rolling');
-  const mode = useSignal<RideMode>((localStorage.getItem('neutron.lastMode') as RideMode) ?? 'sim');
-  const erg = useSignal(150);
-  const workoutId = useSignal(localStorage.getItem('neutron.lastWorkout') ?? 'recovery-30');
-  const intensity = useSignal(100);
-  const hrCap = useSignal('');
+  // Keyed on the setup id by the caller, so switching setups reloads these defaults.
+  const def = activeSetup.value.ride;
+  const routeId = useSignal(def.routeId);
+  const mode = useSignal<RideMode>(def.mode);
+  const erg = useSignal(def.ergWatts);
+  const workoutId = useSignal(def.workoutId);
+  const intensity = useSignal(def.intensityPct);
+  const hrCap = useSignal(def.hrCapBpm ? String(def.hrCapBpm) : '');
   const err = useSignal<string | null>(null);
   const t = trainer.value;
   return (
@@ -146,16 +214,8 @@ function Setup({ go }: { go: (page: string) => void }) {
       <Finished />
       <section class="card">
         <h3>Ride</h3>
-        <div class="device-summary">
-          Trainer: {t ? `${t.name} (${deviceStates.value.trainer})` : 'none'} · HR: {devices.value.hr?.name ?? 'none'} · Cadence:{' '}
-          {devices.value.cadence?.name ?? 'none'}
-          {!t && (
-            <div class="btns">
-              <button onClick={() => go('devices')}>Pair devices</button>
-              <button onClick={() => connectSimulator()}>Use simulator</button>
-            </div>
-          )}
-        </div>
+        <SetupPicker go={go} />
+        <SetupDevices go={go} />
         <div class="seg">
           {MODES.map((m) => (
             <button key={m.id} class={mode.value === m.id ? 'on' : ''} onClick={() => (mode.value = m.id)}>
@@ -203,10 +263,18 @@ function Setup({ go }: { go: (page: string) => void }) {
             onClick={async () => {
               err.value = null;
               try {
-                localStorage.setItem('neutron.lastRoute', routeId.value);
-                localStorage.setItem('neutron.lastMode', mode.value);
-                localStorage.setItem('neutron.lastWorkout', workoutId.value);
                 const cap = Number(hrCap.value);
+                // The setup remembers these choices for next time.
+                updateActiveSetup({
+                  ride: {
+                    mode: mode.value === 'resistance' ? 'sim' : mode.value,
+                    routeId: routeId.value,
+                    ergWatts: erg.value,
+                    workoutId: workoutId.value,
+                    intensityPct: intensity.value,
+                    hrCapBpm: Number.isFinite(cap) && cap >= 80 ? cap : undefined,
+                  },
+                });
                 await prepareRide({
                   routeId: routeId.value,
                   mode: mode.value,
@@ -400,7 +468,7 @@ function Riding() {
   return (
     <div class="ride">
       {route.value && <ProfileView route={route.value} />}
-      {s && <Hud s={s} ftp={s.workout?.ftpW ?? profile.value.ftpW} />}
+      {s && <Hud s={s} ftp={s.workout?.ftpW ?? profile.value.ftpW} tiles={activeSetup.value.hud} />}
       <WorkoutPanel />
       <StandUpOverlay />
       <div class="ride-controls">
@@ -462,5 +530,5 @@ function Riding() {
 }
 
 export function RidePage({ go }: { go: (page: string) => void }) {
-  return ride.value ? <Riding /> : <Setup go={go} />;
+  return ride.value ? <Riding /> : <Setup key={activeSetup.value.id} go={go} />;
 }

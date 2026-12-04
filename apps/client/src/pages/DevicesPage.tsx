@@ -7,6 +7,7 @@ import { bluetoothAvailable, secureContextOk, type DeviceKind } from '@neutron/d
 import { api, downloadBytes } from '../api.ts';
 import {
   connectBle,
+  connectController,
   connectReplay,
   connectSimulator,
   connectTacxFec,
@@ -15,6 +16,7 @@ import {
   deviceStates,
   disconnect,
   lastCommand,
+  lastInput,
   live,
   log,
   logLines,
@@ -27,7 +29,34 @@ import {
   tracing,
 } from '../store.ts';
 
-const LABELS: Record<DeviceKind, string> = { trainer: 'Trainer', hr: 'Heart rate', cadence: 'Cadence sensor' };
+const LABELS: Record<DeviceKind, string> = {
+  trainer: 'Trainer',
+  hr: 'Heart rate',
+  cadence: 'Cadence sensor',
+  controller: 'Zwift Click / Play',
+};
+
+/** Last controller button, with the raw bytes so the button tables can be checked on real hardware. */
+function ClickPanel() {
+  const dev = devices.value.controller;
+  if (!dev) return null;
+  const li = lastInput.value;
+  const fromClick = li && li.raw != null ? li : null;
+  const battery = (dev as { battery?: number | null }).battery;
+  return (
+    <div class="click-panel">
+      Press a button on the controller:{' '}
+      {fromClick ? (
+        <>
+          <span class="kbd">{fromClick.code}</span> → {fromClick.action ?? <i>not mapped</i>} <code>{fromClick.raw}</code>
+        </>
+      ) : (
+        <span class="hint">nothing yet</span>
+      )}
+      {battery != null && <span class="hint"> · battery {battery}%</span>}
+    </div>
+  );
+}
 
 function DeviceRow({ kind }: { kind: DeviceKind }) {
   const dev = devices.value[kind];
@@ -45,7 +74,11 @@ function DeviceRow({ kind }: { kind: DeviceKind }) {
           <button onClick={() => disconnect(kind)}>Disconnect</button>
         ) : (
           <>
-            <button class="primary" onClick={() => connectBle(kind)} disabled={!bluetoothAvailable()}>
+            <button
+              class="primary"
+              onClick={() => (kind === 'controller' ? connectController() : connectBle(kind))}
+              disabled={!bluetoothAvailable()}
+            >
               Pair (Bluetooth)
             </button>
             {kind === 'trainer' && (
@@ -231,6 +264,8 @@ export function DevicesPage() {
         <DeviceRow kind="trainer" />
         <DeviceRow kind="hr" />
         <DeviceRow kind="cadence" />
+        <DeviceRow kind="controller" />
+        <ClickPanel />
       </section>
       <section class="card live">
         <h3>Live {stale && l.at > 0 && <span class="pill error">stale</span>}</h3>

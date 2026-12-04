@@ -131,7 +131,7 @@ docs/            PLAN.md, protocol.md, hardware-checklist.md
 - **Connection manager.** Remembered devices per setup, auto-reconnect with backoff, auto-pause when the trainer drops.
 - **Simulator.** Rider power from slider/keys/script/FIT replay; a flywheel model reacting to grade and the real gear (chainring/cog configured); honours the same commands; can inject faults.
 - **Trace logger and Replay**, as described above.
-- **Controls:** keyboard, on-screen and gamepad for M0. Zwift Click in M1 or later; the reference is BikeControl on GitHub.
+- **Controls:** keyboard, on-screen, gamepad, and the Zwift Click as a remote (+/− = up/down; added before M0, hardware-unverified). Using the Click for virtual shifting comes with M2. Reference: BikeControl on GitHub.
 
 ### Ride engine
 

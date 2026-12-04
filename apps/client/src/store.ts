@@ -29,6 +29,9 @@ import {
   type Route,
   type RouteSummary,
   type BuildInfo,
+  DEFAULT_SETUP,
+  normaliseSetups,
+  type Setup,
   checkCompatibility,
   type Compatibility,
   type TrainerCommand,
@@ -44,6 +47,7 @@ import {
   TacxFecTrainer,
   tracer,
   TraceRecorder,
+  ZwiftController,
   type ConnState,
   type Device,
   type DeviceData,
@@ -77,7 +81,109 @@ function saveLocal(key: string, v: unknown): void {
 
 export const profile = signal<RiderProfile>(normaliseProfile(loadLocal('profile', DEFAULT_PROFILE)));
 export const profileIsDefault = signal(localStorage.getItem('neutron.profile') == null);
-export const feel = signal<TrainerFeel>(loadLocal('feel', DEFAULT_FEEL));
+
+// ------------------------------------------------------------------ setups
+
+/** Setups from this device's cache; the server copy replaces them in init(). */
+function loadSetupsLocal(): Setup[] {
+  try {
+    const v = localStorage.getItem('neutron.setups');
+    if (v) return normaliseSetups(JSON.parse(v));
+  } catch {
+    /* fall through */
+  }
+  // First run with setups: carry over this device's earlier settings and last ride choices.
+  const last = (k: string) => localStorage.getItem(`neutron.${k}`) ?? undefined;
+  return normaliseSetups([
+    {
+      ...DEFAULT_SETUP,
+      feel: loadLocal('feel', DEFAULT_FEEL),
+      standUp: loadLocal('standup', DEFAULT_STANDUP),
+      ride: { ...DEFAULT_SETUP.ride, routeId: last('lastRoute'), mode: last('lastMode'), workoutId: last('lastWorkout') },
+    },
+  ]);
+}
+
+export const setups = signal<Setup[]>(loadSetupsLocal());
+/** Which setup this device uses (each phone/laptop picks its own). */
+export const activeSetupId = signal<string>(localStorage.getItem('neutron.activeSetup') ?? setups.value[0]!.id);
+export const activeSetup = computed<Setup>(() => setups.value.find((s) => s.id === activeSetupId.value) ?? setups.value[0]!);
+export const setupsSync = signal<'saved' | 'saving' | 'local'>('saved');
+
+let pushTimer: ReturnType<typeof setTimeout> | null = null;
+
+function storeSetups(list: Setup[], push = true): void {
+  setups.value = list;
+  saveLocal('setups', list);
+  if (!push) return;
+  localStorage.setItem('neutron.setupsDirty', '1');
+  setupsSync.value = 'saving';
+  if (pushTimer) clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => void pushSetups(), 800);
+}
+
+async function pushSetups(): Promise<void> {
+  pushTimer = null;
+  try {
+    const r = await api.putSetups(setups.value);
+    setups.value = r.setups;
+    saveLocal('setups', r.setups);
+    localStorage.removeItem('neutron.setupsDirty');
+    setupsSync.value = 'saved';
+  } catch (e) {
+    setupsSync.value = 'local';
+    log(`setups not saved to server (${(e as Error).message}); kept on this device`);
+  }
+}
+
+/** Replace or add a setup. */
+export function saveSetup(next: Setup): void {
+  const list = setups.value.some((s) => s.id === next.id)
+    ? setups.value.map((s) => (s.id === next.id ? next : s))
+    : [...setups.value, next];
+  storeSetups(normaliseSetups(list));
+  applySetup();
+}
+
+export function updateActiveSetup(patch: Partial<Setup>): void {
+  saveSetup({ ...activeSetup.value, ...patch });
+}
+
+export function deleteSetup(id: string): void {
+  if (setups.value.length <= 1) return;
+  storeSetups(setups.value.filter((s) => s.id !== id));
+  if (activeSetupId.value === id) activateSetup(setups.value[0]!.id);
+}
+
+export function activateSetup(id: string): void {
+  activeSetupId.value = id;
+  localStorage.setItem('neutron.activeSetup', id);
+  applySetup();
+}
+
+/** Push the active setup's feel and stand-up settings into a ride in progress. */
+function applySetup(): void {
+  const s = activeSetup.value;
+  if (ride.value) ride.value.feel = s.feel;
+  if (coach) coach.settings = s.standUp;
+}
+
+/** Fetch setups from the server. Unsaved local edits win; a fresh server gets this device's setups. */
+async function syncSetups(): Promise<void> {
+  try {
+    const r = await api.getSetups();
+    if (r.isDefault || localStorage.getItem('neutron.setupsDirty')) await pushSetups();
+    else storeSetups(r.setups, false);
+    if (!setups.value.some((s) => s.id === activeSetupId.value)) activateSetup(setups.value[0]!.id);
+    applySetup();
+  } catch (e) {
+    setupsSync.value = 'local';
+    log(`setups: ${(e as Error).message}`);
+  }
+}
+
+/** Trainer feel and stand-up prompts belong to the active setup. */
+export const feel = computed<TrainerFeel>(() => activeSetup.value.feel);
 export const serverOnline = signal<boolean | null>(null);
 /** The server's version and build, from /api/health. */
 export const serverBuild = signal<BuildInfo | null>(null);
@@ -113,11 +219,12 @@ export async function reloadApp(): Promise<void> {
   location.reload();
 }
 
-export const devices = signal<Record<DeviceKind, Device | null>>({ trainer: null, hr: null, cadence: null });
+export const devices = signal<Record<DeviceKind, Device | null>>({ trainer: null, hr: null, cadence: null, controller: null });
 export const deviceStates = signal<Record<DeviceKind, ConnState>>({
   trainer: 'disconnected',
   hr: 'disconnected',
   cadence: 'disconnected',
+  controller: 'disconnected',
 });
 export const live = signal<DeviceData & { at: number }>({ at: 0 });
 export const logLines = signal<string[]>([]);
@@ -129,12 +236,14 @@ export const ride = signal<RideEngine | null>(null);
 export const snap = signal<RideSnapshot | null>(null);
 export const lastCommand = signal<TrainerCommand | null>(null);
 
-export const standUpSettings = signal<StandUpSettings>(loadLocal('standup', DEFAULT_STANDUP));
+export const standUpSettings = computed<StandUpSettings>(() => activeSetup.value.standUp);
 export const standUpPrompt = signal<StandUpPrompt | null>(null);
 export const standUpScore = signal({ completed: 0, prompted: 0, streak: 0 });
 export const workouts = signal<WorkoutSummary[]>(BUILTIN_WORKOUTS.map(summariseWorkout));
 /** Last remote/gamepad/key action, for the controls test panel. */
-export const lastInput = signal<{ source: string; code: string; action: string | null; at: number } | null>(null);
+export const lastInput = signal<{ source: string; code: string; action: string | null; at: number; raw?: string } | null>(
+  null,
+);
 
 export interface FinishedRide {
   record: RideRecord;
@@ -181,14 +290,12 @@ export async function saveProfile(p: RiderProfile): Promise<void> {
 }
 
 export function saveFeel(f: TrainerFeel): void {
-  feel.value = f;
-  saveLocal('feel', f);
-  if (ride.value) ride.value.feel = f;
+  updateActiveSetup({ feel: f });
 }
 
 // ------------------------------------------------------------------ devices
 
-const lastFrom: Record<DeviceKind, number> = { trainer: 0, hr: 0, cadence: 0 };
+const lastFrom: Record<DeviceKind, number> = { trainer: 0, hr: 0, cadence: 0, controller: 0 };
 
 function onDeviceData(kind: DeviceKind, data: DeviceData): void {
   const now = Date.now();
@@ -217,6 +324,11 @@ function attach(kind: DeviceKind, dev: Device): void {
     if (kind === 'trainer' && s === 'connected') throttle.reset();
   });
   dev.on('log', (m) => log(`${kind}: ${m}`));
+  dev.on('button', ({ button, raw }) => {
+    const action = ZWIFT_MAP[button] ?? null;
+    lastInput.value = { source: dev.name, code: button, action, at: Date.now(), raw };
+    if (action) controlAction(action);
+  });
 }
 
 export async function connectBle(kind: DeviceKind): Promise<void> {
@@ -234,6 +346,19 @@ export async function connectBle(kind: DeviceKind): Promise<void> {
     const err = e as Error;
     if (err.name === 'NotFoundError') log(`${kind}: chooser cancelled`);
     else log(`${kind}: ${err.name}: ${err.message}`);
+  }
+}
+
+/** Zwift Click (or Play/Ride) as a remote. */
+export async function connectController(): Promise<void> {
+  try {
+    const dev = await ZwiftController.request();
+    attach('controller', dev);
+    log(`controller: selected ${dev.name}`);
+    await dev.connect();
+  } catch (e) {
+    const err = e as Error;
+    log(err.name === 'NotFoundError' ? 'controller: chooser cancelled' : `controller: ${err.name}: ${err.message}`);
   }
 }
 
@@ -352,9 +477,7 @@ export async function loadRoute(id: string): Promise<Route> {
 }
 
 export function saveStandUp(s: StandUpSettings): void {
-  standUpSettings.value = s;
-  saveLocal('standup', s);
-  if (coach) coach.settings = s;
+  updateActiveSetup({ standUp: s });
 }
 
 export async function loadWorkout(id: string): Promise<Workout> {
@@ -635,6 +758,27 @@ const PAD_MAP: Record<number, ControlAction> = {
   14: 'down', // d-pad left
   15: 'up', // d-pad right
 };
+/**
+ * Zwift controller buttons → actions. Click: + / −. Play and Ride: shift
+ * paddles and d-pad shift; A/B/Y/Z mirror the gamepad face buttons.
+ */
+export const ZWIFT_MAP: Record<string, ControlAction> = {
+  plus: 'up',
+  minus: 'down',
+  shiftUpRight: 'up',
+  shiftUpLeft: 'up',
+  shiftDownRight: 'down',
+  shiftDownLeft: 'down',
+  up: 'up',
+  right: 'up',
+  down: 'down',
+  left: 'down',
+  a: 'pause',
+  b: 'lap',
+  z: 'skip',
+  y: 'standup-skip',
+};
+
 const padDown = new Map<string, boolean>();
 
 export function pollGamepads(): void {
@@ -698,6 +842,7 @@ export async function init(): Promise<void> {
     } catch (e) {
       log(`profile: ${(e as Error).message}`);
     }
+    await syncSetups();
     await refreshRoutes();
     await refreshWorkouts();
     // Retry any uploads that failed earlier.

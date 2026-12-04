@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_SETUP, HUD_TILES, normaliseSetup, normaliseSetups, setupIdFromName } from '../src/index.ts';
+
+describe('setups', () => {
+  it('fills in defaults and clamps bad values', () => {
+    const s = normaliseSetup({
+      id: 'erg-phone',
+      name: '  ERG on the phone ',
+      view: 'chase',
+      devices: { trainer: 'fec', controller: true, hr: 'yes' },
+      hud: ['time', 'power', 'bogus'],
+      ride: { mode: 'resistance', ergWatts: 99999, intensityPct: 80, hrCapBpm: 150 },
+      feel: { difficultyPct: 70, minGrade: -0.5 },
+      standUp: { enabled: true, durationS: 30 },
+    });
+    expect(s.id).toBe('erg-phone');
+    expect(s.name).toBe('ERG on the phone');
+    expect(s.view).toBe('chase');
+    expect(s.devices).toEqual({ trainer: 'fec', hr: true, cadence: false, controller: true });
+    expect(s.hud).toEqual(['power', 'time']); // canonical order, unknown dropped
+    expect(s.ride.mode).toBe('sim');
+    expect(s.ride.ergWatts).toBe(DEFAULT_SETUP.ride.ergWatts);
+    expect(s.ride.hrCapBpm).toBe(150);
+    expect(s.feel).toEqual({ difficultyPct: 70, minGrade: DEFAULT_SETUP.feel.minGrade, maxGrade: DEFAULT_SETUP.feel.maxGrade });
+    expect(s.standUp.enabled).toBe(true);
+    expect(s.standUp.durationS).toBe(30);
+  });
+
+  it('never hides every HUD tile and rejects unsafe ids', () => {
+    expect(normaliseSetup({ hud: [] }).hud).toHaveLength(HUD_TILES.length);
+    expect(normaliseSetup({ id: '../etc' }, 'fallback').id).toBe('fallback');
+  });
+
+  it('keeps ids unique and always returns at least one setup', () => {
+    expect(normaliseSetups(null)).toEqual([DEFAULT_SETUP]);
+    const list = normaliseSetups([{ id: 'a', name: 'One' }, { id: 'a', name: 'One' }, { name: 'Sunday ride!' }]);
+    expect(list.map((s) => s.id)).toEqual(['a', 'one', 'sunday-ride']);
+    expect(setupIdFromName('Sunday ride', ['sunday-ride'])).toBe('sunday-ride-2');
+  });
+});

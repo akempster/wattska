@@ -10,3 +10,4 @@ export * from './format.ts';
 export * from './workout.ts';
 export * from './standup.ts';
 export * from './version.ts';
+export * from './setup.ts';

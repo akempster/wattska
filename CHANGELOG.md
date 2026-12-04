@@ -4,6 +4,15 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ## [Unreleased]
 
+### Added
+- Zwift Click (and Play/Ride) as a Bluetooth remote: + and − act as Up/Down (ERG watts, workout intensity or trainer difficulty). Untested on real hardware; raw messages are logged and shown on the Devices page.
+- Setups: named presets for the view, which devices to pair, ride screen tiles, trainer feel, stand-up prompts and the last ride choices. Stored on the server; each device picks its own. Edit them in Settings → Setups and choose one on the Ride page.
+- `GET/PUT /api/setups`.
+
+### Changed
+- Trainer feel and stand-up prompt settings are now part of the active setup (carried over from earlier per-device settings).
+- `npm run dev` stops with a clear message if its ports are taken or either process dies, and prints the server's version when it is up.
+
 ## [0.1.0] - 2026-12-04
 
 ### Added
