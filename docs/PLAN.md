@@ -102,7 +102,7 @@ Visual quality in this project is limited by assets, shaders, lighting and the G
 
 Keeping `RideSnapshot` and the server API language-neutral (JSON, documented in `docs/protocol.md`) keeps all three options open.
 
-**Chosen stack** (pending confirmation):
+**Chosen stack** (confirmed 2026-12-04; C++ may come later as a render node, WASM or shaders):
 - Client: TypeScript, Vite, Preact (+ signals), Three.js and Canvas2D.
 - Server: Node 24 + Fastify + SQLite.
 - `@garmin/fitsdk` for FIT; Vitest and Playwright for tests.
