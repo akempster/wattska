@@ -1,0 +1,40 @@
+# Neutron
+
+A self-hosted indoor-cycling trainer game: no accounts, no cloud, no subscriptions. *Neutron* is a working name.
+
+- **Server:** a Docker container (Node + Fastify) that serves the web app and stores rides, routes and traces.
+- **Client:** a PWA in Chrome on whatever device is next to the bike. It talks to the smart trainer and sensors over Web Bluetooth (FTMS, heart rate, cadence).
+- Rides are saved as FIT files (`cycling / virtual_activity`) that Strava and Garmin Connect accept.
+
+Status: **M0 in progress.** Working so far: device test page, simulator, trace recorder and replay, ride screen (profile view), physics, sim and ERG modes, FIT recording, ride list, GPX import. See [docs/PLAN.md](docs/PLAN.md).
+
+## Quick start (development)
+
+Requires Node 24+.
+
+```bash
+npm install
+npm run dev     # API on :8787, app on :5173 (LAN-visible)
+npm test        # unit tests (Vitest)
+npm run typecheck
+```
+
+Open http://localhost:5173. On the **Devices** tab, choose **Simulator** to ride without hardware. To use a phone with real hardware, see [docs/hardware-checklist.md](docs/hardware-checklist.md).
+
+## Deploy
+
+See [docs/deploy.md](docs/deploy.md). The short version: `docker compose up -d --build`, with an optional Caddy HTTPS profile.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `packages/core` | Pure TS: physics, routes (GPX import), ride engine, trainer control, FIT encode/decode, stats |
+| `packages/devices` | FTMS / HR / CSC protocol codecs, Web Bluetooth devices, simulator, trace recorder, replay |
+| `apps/server` | Fastify API and static hosting; file-backed storage in `$NEUTRON_DATA_DIR` |
+| `apps/client` | Preact PWA: ride, devices, rides, settings |
+| `docs/` | Plan, protocol, hardware checklist, deploy notes |
+
+## Privacy
+
+Personal data (rider profile, rides, traces, hostnames, tokens) lives only in the data volume and `.env`, both git-ignored. Test fixtures are synthetic.

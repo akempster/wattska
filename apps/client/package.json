@@ -1,0 +1,17 @@
+{
+  "name": "@neutron/client",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "vite", "build": "vite build", "preview": "vite preview" },
+  "dependencies": {
+    "@neutron/core": "*",
+    "@neutron/devices": "*",
+    "preact": "^10.27.0",
+    "@preact/signals": "^2.5.0"
+  },
+  "devDependencies": {
+    "vite": "^7.2.0",
+    "@preact/preset-vite": "^2.10.0"
+  }
+}

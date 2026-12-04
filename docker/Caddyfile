@@ -1,0 +1,8 @@
+# TLS front for Web Bluetooth (needs a secure context).
+# Default: Caddy's internal CA. Install its root certificate on each client
+# (see docs/deploy.md). Swap `tls internal` for a DNS-01 setup later.
+{$NEUTRON_HOST} {
+	tls internal
+	encode gzip
+	reverse_proxy neutron:8787
+}

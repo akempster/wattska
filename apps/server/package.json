@@ -1,0 +1,12 @@
+{
+  "name": "@neutron/server",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node src/main.ts" },
+  "dependencies": {
+    "@neutron/core": "*",
+    "fastify": "^5.8.0",
+    "@fastify/static": "^9.0.0"
+  }
+}

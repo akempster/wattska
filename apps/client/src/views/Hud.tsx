@@ -1,0 +1,40 @@
+import { fmtDuration, fmtGrade, fmtKm, fmtKmh, type RideSnapshot } from '@neutron/core';
+
+function Tile({ label, value, unit, big, tone }: { label: string; value: string; unit?: string; big?: boolean; tone?: string }) {
+  return (
+    <div class={`tile${big ? ' big' : ''}`} style={tone ? { color: tone } : undefined}>
+      <div class="tile-label">{label}</div>
+      <div class="tile-value">
+        {value}
+        {unit && <span class="tile-unit">{unit}</span>}
+      </div>
+    </div>
+  );
+}
+
+const dash = (v: number | null | undefined, digits = 0) => (v == null ? '–' : v.toFixed(digits));
+
+function gradeTone(g: number): string | undefined {
+  if (g >= 0.08) return '#ff6b8b';
+  if (g >= 0.05) return '#ffa94d';
+  if (g >= 0.02) return '#ffd43b';
+  if (g <= -0.01) return '#74c0fc';
+  return undefined;
+}
+
+export function Hud({ s, ftp }: { s: RideSnapshot; ftp?: number }) {
+  const zone = ftp && s.power3sW != null ? s.power3sW / ftp : null;
+  const powerTone = zone == null ? undefined : zone < 0.56 ? '#adb5bd' : zone < 0.76 ? '#74c0fc' : zone < 0.91 ? '#8ce99a' : zone < 1.06 ? '#ffd43b' : zone < 1.21 ? '#ffa94d' : '#ff6b8b';
+  return (
+    <div class="hud">
+      <Tile label={s.mode === 'erg' ? `Power · ERG ${s.ergWatts}` : 'Power 3s'} value={dash(s.power3sW)} unit="W" big tone={powerTone} />
+      <Tile label="Heart rate" value={dash(s.heartRateBpm)} unit="bpm" />
+      <Tile label="Cadence" value={dash(s.cadenceRpm)} unit="rpm" />
+      <Tile label="Speed" value={fmtKmh(s.speedMs)} unit="km/h" />
+      <Tile label="Grade" value={fmtGrade(s.grade)} unit="%" tone={gradeTone(s.grade)} />
+      <Tile label="Distance" value={fmtKm(s.distanceM)} unit="km" />
+      <Tile label={s.autoPaused ? 'Time · auto-paused' : s.state === 'paused' ? 'Time · paused' : 'Time'} value={fmtDuration(s.movingMs)} />
+      <Tile label={`Lap ${s.lapCount}`} value={fmtKm(s.lapDistanceM)} unit="km" />
+    </div>
+  );
+}

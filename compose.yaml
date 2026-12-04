@@ -1,0 +1,34 @@
+# Usage:
+#   cp .env.example .env    # then edit
+#   docker compose up -d --build                 # app only, http://<host>:8787
+#   docker compose --profile tls up -d --build   # app + Caddy HTTPS on 443
+services:
+  neutron:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: neutron:local
+    restart: unless-stopped
+    user: "${NEUTRON_UID:-1000}:${NEUTRON_GID:-1000}"
+    environment:
+      NEUTRON_LOG: "${NEUTRON_LOG:-1}"
+    volumes:
+      - "${NEUTRON_DATA:-./data}:/data"
+    ports:
+      - "${NEUTRON_PORT:-8787}:8787"
+
+  caddy:
+    image: caddy:2.10
+    profiles: ["tls"]
+    restart: unless-stopped
+    depends_on: [neutron]
+    environment:
+      NEUTRON_HOST: "${NEUTRON_HOST:-localhost}"
+    ports:
+      - "${NEUTRON_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+
+volumes:
+  caddy_data:

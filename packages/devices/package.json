@@ -1,0 +1,9 @@
+{
+  "name": "@neutron/devices",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": { "@neutron/core": "*" },
+  "devDependencies": { "@types/web-bluetooth": "^0.0.21" }
+}

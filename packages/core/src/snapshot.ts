@@ -1,0 +1,45 @@
+/**
+ * RideSnapshot — the one message every view consumes.
+ *
+ * It is deliberately plain JSON so that views can run in the same tab, in
+ * another browser (remote render node), or in a native renderer written in
+ * another language. Bump `v` on breaking changes; see docs/protocol.md.
+ */
+export interface GhostState {
+  id: string;
+  label: string;
+  distanceM: number;
+  /** Positive = ghost ahead of rider (seconds). */
+  gapS: number;
+  kind: 'self' | 'pr' | 'bot';
+}
+
+export interface RideSnapshot {
+  v: 1;
+  /** Epoch ms when the snapshot was taken. */
+  t: number;
+  rideId: string;
+  state: 'ready' | 'riding' | 'paused' | 'finished';
+  autoPaused: boolean;
+  mode: 'sim' | 'erg' | 'resistance';
+  ergWatts: number;
+  difficultyPct: number;
+  routeId: string;
+  distanceM: number;
+  routeLengthM: number;
+  lapDistanceM: number;
+  lapCount: number;
+  elapsedMs: number;
+  movingMs: number;
+  speedMs: number;
+  altitudeM: number;
+  /** Road grade as a fraction (not the scaled trainer grade). */
+  grade: number;
+  powerW: number | null;
+  power3sW: number | null;
+  cadenceRpm: number | null;
+  heartRateBpm: number | null;
+  trainerSpeedKmh: number | null;
+  position: { lat: number; lon: number } | null;
+  ghosts: GhostState[];
+}

@@ -1,0 +1,8 @@
+**/node_modules
+**/dist
+data
+traces
+.git
+.env
+.env.*
+*.fit

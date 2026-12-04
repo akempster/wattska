@@ -1,0 +1,202 @@
+/**
+ * View A — "profile racer". A side-on 2.5D slice of the road around the
+ * rider, plus a whole-route strip. Canvas2D only, so it is cheap enough for
+ * a phone or a Raspberry Pi.
+ */
+import { useEffect, useRef } from 'preact/hooks';
+import { elevationAt, type Route, type RideSnapshot } from '@neutron/core';
+import { snap } from '../store.ts';
+
+const BEHIND_M = 250;
+const AHEAD_M = 1750;
+
+function gradeColour(g: number): string {
+  // Flat → teal, 4 % → amber, 8 %+ → red, descents → blue.
+  if (g < -0.01) return '#3b82f6';
+  if (g < 0.02) return '#2bb38a';
+  if (g < 0.05) return '#d9a400';
+  if (g < 0.08) return '#e8702a';
+  return '#d6336c';
+}
+
+export function ProfileView({ route }: { route: Route }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = ref.current!;
+    const ctx = canvas.getContext('2d')!;
+    let raf = 0;
+    let shownD = snap.peek()?.distanceM ?? 0;
+
+    const draw = () => {
+      raf = requestAnimationFrame(draw);
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const s: RideSnapshot | null = snap.peek();
+      // Extrapolate between 10 Hz snapshots for smooth motion.
+      let target = s ? s.distanceM + (s.state === 'riding' ? (s.speedMs * (Date.now() - s.t)) / 1000 : 0) : 0;
+      if (!route.loop) target = Math.min(target, route.lengthM);
+      const jump = Math.abs(target - shownD) > 200;
+      shownD = jump ? target : shownD + (target - shownD) * 0.25;
+      render(ctx, w, h, route, shownD, s);
+    };
+    raf = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(raf);
+  }, [route]);
+
+  return <canvas ref={ref} class="profile-canvas" />;
+}
+
+function render(ctx: CanvasRenderingContext2D, w: number, h: number, route: Route, d: number, s: RideSnapshot | null) {
+  const stripH = Math.max(36, Math.min(70, h * 0.12));
+  const mainH = h - stripH;
+
+  // Sky
+  const sky = ctx.createLinearGradient(0, 0, 0, mainH);
+  sky.addColorStop(0, '#0b1526');
+  sky.addColorStop(1, '#1d3557');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, w, mainH);
+
+  // Sample the visible window.
+  const from = d - BEHIND_M;
+  const to = d + AHEAD_M;
+  const cols = Math.max(60, Math.min(400, Math.round(w / 3)));
+  const eles: number[] = [];
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let i = 0; i <= cols; i++) {
+    const x = from + ((to - from) * i) / cols;
+    const e = route.loop || (x >= 0 && x <= route.lengthM) ? elevationAt(route, x) : elevationAt(route, Math.max(0, Math.min(route.lengthM, x)));
+    eles.push(e);
+    lo = Math.min(lo, e);
+    hi = Math.max(hi, e);
+  }
+  // Keep at least 40 m of vertical range so flat roads look flat.
+  const range = Math.max(40, hi - lo);
+  const mid = (hi + lo) / 2;
+  const top = mainH * 0.28;
+  const bottom = mainH * 0.86;
+  const yOf = (e: number) => bottom - ((e - (mid - range / 2)) / range) * (bottom - top);
+  const xOf = (i: number) => (w * i) / cols;
+
+  // Distant hills for depth.
+  ctx.fillStyle = 'rgba(255,255,255,0.04)';
+  ctx.beginPath();
+  ctx.moveTo(0, mainH);
+  for (let i = 0; i <= cols; i++) {
+    const x = from + ((to - from) * i) / cols;
+    ctx.lineTo(xOf(i), mainH * 0.45 + Math.sin(x / 420) * 22 + Math.sin(x / 170) * 9);
+  }
+  ctx.lineTo(w, mainH);
+  ctx.fill();
+
+  // Ground, coloured by local grade.
+  const spanM = (to - from) / cols;
+  for (let i = 0; i < cols; i++) {
+    const g = (eles[i + 1]! - eles[i]!) / spanM;
+    ctx.fillStyle = gradeColour(g);
+    ctx.globalAlpha = 0.85;
+    ctx.beginPath();
+    ctx.moveTo(xOf(i), yOf(eles[i]!));
+    ctx.lineTo(xOf(i + 1) + 0.5, yOf(eles[i + 1]!));
+    ctx.lineTo(xOf(i + 1) + 0.5, mainH);
+    ctx.lineTo(xOf(i), mainH);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 0; i <= cols; i++) (i ? ctx.lineTo : ctx.moveTo).call(ctx, xOf(i), yOf(eles[i]!));
+  ctx.stroke();
+
+  // Distance markers every 500 m.
+  ctx.fillStyle = 'rgba(255,255,255,0.6)';
+  ctx.font = '12px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  for (let m = Math.ceil(from / 500) * 500; m <= to; m += 500) {
+    if (!route.loop && (m < 0 || m > route.lengthM)) continue;
+    const i = ((m - from) / (to - from)) * cols;
+    const x = (w * (m - from)) / (to - from);
+    const y = yOf(elevationAt(route, m));
+    ctx.fillRect(x - 0.5, y - 14, 1, 14);
+    const shown = route.loop ? ((m % route.lengthM) + route.lengthM) % route.lengthM : m;
+    ctx.fillText(`${(shown / 1000).toFixed(1)}`, x, y - 18);
+    void i;
+  }
+
+  // Finish line on point-to-point routes.
+  if (!route.loop && route.lengthM > from && route.lengthM < to) {
+    const x = (w * (route.lengthM - from)) / (to - from);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(x - 2, top - 30, 4, bottom - top + 40);
+  }
+
+  // Rider.
+  const rx = (w * (d - from)) / (to - from);
+  const ry = yOf(elevationAt(route, d));
+  ctx.fillStyle = '#f0b429';
+  ctx.shadowColor = '#f0b429';
+  ctx.shadowBlur = 16;
+  ctx.beginPath();
+  ctx.arc(rx, ry - 10, 9, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#0d1117';
+  ctx.beginPath();
+  ctx.arc(rx, ry - 10, 4, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Ghosts (none until M2, but the snapshot carries them).
+  for (const g of s?.ghosts ?? []) {
+    const gx = (w * (g.distanceM - from)) / (to - from);
+    if (gx < 0 || gx > w) continue;
+    ctx.fillStyle = 'rgba(160,200,255,0.7)';
+    ctx.beginPath();
+    ctx.arc(gx, yOf(elevationAt(route, g.distanceM)) - 10, 7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Whole-route strip.
+  ctx.fillStyle = '#0d1117';
+  ctx.fillRect(0, mainH, w, stripH);
+  let sLo = Infinity;
+  let sHi = -Infinity;
+  const n = Math.min(route.points.length, Math.round(w));
+  const stripE: number[] = [];
+  for (let i = 0; i <= n; i++) {
+    const e = elevationAt(route, (route.lengthM * i) / n);
+    stripE.push(e);
+    sLo = Math.min(sLo, e);
+    sHi = Math.max(sHi, e);
+  }
+  const sRange = Math.max(30, sHi - sLo);
+  const sy = (e: number) => mainH + stripH - 6 - ((e - sLo) / sRange) * (stripH - 14);
+  ctx.fillStyle = '#30363d';
+  ctx.beginPath();
+  ctx.moveTo(0, mainH + stripH);
+  for (let i = 0; i <= n; i++) ctx.lineTo((w * i) / n, sy(stripE[i]!));
+  ctx.lineTo(w, mainH + stripH);
+  ctx.fill();
+  const prog = route.loop ? (((d % route.lengthM) + route.lengthM) % route.lengthM) / route.lengthM : Math.min(1, d / route.lengthM);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, mainH, w * prog, stripH);
+  ctx.clip();
+  ctx.fillStyle = '#1f6feb';
+  ctx.beginPath();
+  ctx.moveTo(0, mainH + stripH);
+  for (let i = 0; i <= n; i++) ctx.lineTo((w * i) / n, sy(stripE[i]!));
+  ctx.lineTo(w, mainH + stripH);
+  ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = '#f0b429';
+  ctx.fillRect(w * prog - 1.5, mainH + 2, 3, stripH - 4);
+}
