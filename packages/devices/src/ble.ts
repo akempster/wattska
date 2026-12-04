@@ -51,7 +51,7 @@ class GattQueue {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-abstract class BleDevice extends Emitter<DeviceEvents> implements Device {
+export abstract class BleDevice extends Emitter<DeviceEvents> implements Device {
   abstract readonly kind: DeviceKind;
   readonly transport = 'ble' as const;
   state: ConnState = 'disconnected';
@@ -143,7 +143,7 @@ abstract class BleDevice extends Emitter<DeviceEvents> implements Device {
 
   protected async subscribe(
     service: BluetoothRemoteGATTService,
-    uuid: number,
+    uuid: number | string,
     handler: (dv: DataView) => void,
   ): Promise<BluetoothRemoteGATTCharacteristic> {
     const ch = await this.q.run(() => service.getCharacteristic(uuid));

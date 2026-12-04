@@ -28,6 +28,7 @@ import {
   isTrainer,
   ReplayTrainer,
   SimulatedTrainer,
+  TacxFecTrainer,
   tracer,
   type ConnState,
   type Device,
@@ -112,6 +113,8 @@ export async function saveProfile(p: RiderProfile): Promise<void> {
   profileIsDefault.value = false;
   saveLocal('profile', clean);
   ride.value?.setProfile(clean);
+  const t = devices.value.trainer;
+  if (t instanceof TacxFecTrainer) t.configure(clean.riderMassKg, clean.bikeMassKg);
   try {
     await api.putProfile(clean);
   } catch (e) {
@@ -173,6 +176,20 @@ export async function connectBle(kind: DeviceKind): Promise<void> {
     const err = e as Error;
     if (err.name === 'NotFoundError') log(`${kind}: chooser cancelled`);
     else log(`${kind}: ${err.name}: ${err.message}`);
+  }
+}
+
+/** Tacx FE-C over BLE: the fallback when FTMS misbehaves. */
+export async function connectTacxFec(): Promise<void> {
+  try {
+    const dev = await TacxFecTrainer.request();
+    dev.configure(profile.value.riderMassKg, profile.value.bikeMassKg);
+    attach('trainer', dev);
+    log(`trainer: selected ${dev.name} (Tacx FE-C)`);
+    await dev.connect();
+  } catch (e) {
+    const err = e as Error;
+    log(err.name === 'NotFoundError' ? 'trainer: chooser cancelled' : `trainer: ${err.name}: ${err.message}`);
   }
 }
 

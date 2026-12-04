@@ -6,6 +6,7 @@ import {
   adjustErg,
   connectSimulator,
   devices,
+  deviceStates,
   discardRecovered,
   feel,
   finished,
@@ -57,7 +58,7 @@ function Setup({ go }: { go: (page: string) => void }) {
       <section class="card">
         <h3>Ride</h3>
         <div class="device-summary">
-          Trainer: {t ? `${t.name} (${t.state})` : 'none'} · HR: {devices.value.hr?.name ?? 'none'} · Cadence:{' '}
+          Trainer: {t ? `${t.name} (${deviceStates.value.trainer})` : 'none'} · HR: {devices.value.hr?.name ?? 'none'} · Cadence:{' '}
           {devices.value.cadence?.name ?? 'none'}
           {!t && (
             <div class="btns">

@@ -4,6 +4,9 @@ dist/
 .env.*
 !.env.example
 data/
+.e2e-data/
+test-results/
+playwright-report/
 traces/
 *.fit
 *.local.*

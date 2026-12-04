@@ -9,6 +9,7 @@ import {
   connectBle,
   connectReplay,
   connectSimulator,
+  connectTacxFec,
   describe,
   devices,
   deviceStates,
@@ -47,6 +48,11 @@ function DeviceRow({ kind }: { kind: DeviceKind }) {
             <button class="primary" onClick={() => connectBle(kind)} disabled={!bluetoothAvailable()}>
               Pair (Bluetooth)
             </button>
+            {kind === 'trainer' && (
+              <button onClick={() => connectTacxFec()} disabled={!bluetoothAvailable()} title="Fallback if FTMS misbehaves">
+                Pair (Tacx FE-C)
+              </button>
+            )}
             {kind === 'trainer' && <button onClick={() => connectSimulator()}>Simulator</button>}
           </>
         )}
