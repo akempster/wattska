@@ -18,9 +18,10 @@ export const DEFAULT_FEEL: TrainerFeel = { difficultyPct: 50, minGrade: -0.08, m
 
 /** Gradient (fraction) to send to the trainer for a given road gradient. */
 export function trainerGrade(roadGrade: number, feel: TrainerFeel): number {
-  // Difficulty scales climbs; descents are scaled the same way so the
-  // feel is symmetric, then clamped.
-  const g = roadGrade * (feel.difficultyPct / 100);
+  // Difficulty scales climbs only. Descents go through in full (down to
+  // minGrade) so the trainer's motor can spin the flywheel and you can coast,
+  // as other apps do; halving them made the Neo brake to a stop.
+  const g = roadGrade > 0 ? roadGrade * (feel.difficultyPct / 100) : roadGrade;
   return Math.min(feel.maxGrade, Math.max(feel.minGrade, g));
 }
 

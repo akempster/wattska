@@ -23,6 +23,13 @@ export interface RiderProfile {
   cassette: number[];
   /** Wheel circumference in metres (virtual; direct-drive trainers have no wheel). */
   wheelCircumferenceM: number;
+  /**
+   * 'virtual': one fixed physical gear (e.g. the Zwift Cog) and app gears shifted with the Click or keys.
+   * 'real': the bike's own gears do the work, as on a normal cassette.
+   */
+  shifting: 'virtual' | 'real';
+  /** Teeth on the trainer's single cog when shifting is virtual (the physical gear is chainrings[0] × this). */
+  cogTeeth: number;
 }
 
 export const DEFAULT_PROFILE: RiderProfile = {
@@ -33,6 +40,8 @@ export const DEFAULT_PROFILE: RiderProfile = {
   chainrings: [50, 34],
   cassette: [11, 12, 13, 14, 15, 17, 19, 21, 23, 25, 28],
   wheelCircumferenceM: 2.105,
+  shifting: 'real',
+  cogTeeth: 14,
 };
 
 /** Merge a partial profile over the defaults, ignoring invalid numbers. */
@@ -54,6 +63,8 @@ export function normaliseProfile(p: Partial<RiderProfile> | null | undefined): R
       ? (a as number[])
       : undefined;
   out.chainrings = teeth(p.chainrings) ?? out.chainrings;
+  out.shifting = p.shifting === 'virtual' ? 'virtual' : 'real';
+  out.cogTeeth = Number.isInteger(p.cogTeeth) && p.cogTeeth! >= 9 && p.cogTeeth! <= 40 ? p.cogTeeth! : out.cogTeeth;
   out.cassette = teeth(p.cassette) ?? out.cassette;
   return out;
 }
@@ -73,4 +84,9 @@ export function effectiveCdA(p: RiderProfile): number {
 
 export function totalMassKg(p: RiderProfile): number {
   return p.riderMassKg + p.bikeMassKg;
+}
+
+/** Physical gear ratio when shifting is virtual: front ring over the single cog. */
+export function physicalRatio(p: RiderProfile): number {
+  return (p.chainrings[0] ?? 50) / p.cogTeeth;
 }

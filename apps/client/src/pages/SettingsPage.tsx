@@ -106,6 +106,22 @@ export function SettingsPage({ section }: { section?: string | null }) {
           Cassette (teeth, smallest first)
           <input value={p.cassette.join(', ')} onChange={(e) => set({ cassette: parseTeeth((e.target as HTMLInputElement).value) ?? p.cassette })} />
         </label>
+        <label>
+          Shifting
+          <select value={p.shifting} onChange={(e) => set({ shifting: (e.target as HTMLSelectElement).value as 'virtual' | 'real' })}>
+            <option value="real">Real gears (the bike's cassette on the trainer)</option>
+            <option value="virtual">Virtual (one fixed cog, e.g. Zwift Cog): shift with the Click, ↑/↓ or on screen</option>
+          </select>
+        </label>
+        {p.shifting === 'virtual' && (
+          <div class="form-grid">
+            <Num label="Cog teeth (fixed gear)" value={p.cogTeeth} onChange={(v) => set({ cogTeeth: v ?? 14 })} />
+            <p class="hint">
+              Physical gear {p.chainrings[0]}×{p.cogTeeth}. Use the chainring you ride on (first in the list above). 24 virtual
+              gears; you start in gear 14.
+            </p>
+          </div>
+        )}
         <p class="hint">
           With these settings: 200 W on the flat ≈ {v200.toFixed(1)} km/h; 300 W up 5% ≈ {v300at5.toFixed(1)} km/h.
         </p>
@@ -139,6 +155,7 @@ export function SettingsPage({ section }: { section?: string | null }) {
         </label>
         <p class="hint">
           Part of the active setup. Game speed always uses the full real gradient; this only changes what your legs feel.
+          Difficulty scales climbs only: descents are sent in full so the trainer can spin you downhill.
         </p>
       </section>
       <StandUpSettingsCard />
@@ -328,8 +345,8 @@ function ControlsCard() {
       <h3>Controls &amp; remotes</h3>
       <p class="hint">
         Bluetooth media/page-turner remotes pair with the phone or laptop as keyboards; game controllers work through the
-        browser's gamepad support. "Up/down" change ERG watts, workout intensity, or trainer difficulty depending on the ride
-        mode.
+        browser's gamepad support. "Up/down" change ERG watts or workout intensity; on a route they shift gear when virtual
+        shifting is on (Rider settings), otherwise they change trainer difficulty.
       </p>
       <table class="laps">
         <thead>
@@ -370,7 +387,7 @@ function ControlsCard() {
       </p>
       <p class="hint">
         Android may keep the volume keys for itself; the other keys work on every platform. Pair a Zwift Click on the Devices
-        page. Until virtual shifting arrives (M2), its + and − act like Up and Down here.
+        page. Its + and − act like Up and Down here, so with virtual shifting they change gear.
       </p>
     </section>
   );

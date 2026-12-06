@@ -131,7 +131,7 @@ docs/            PLAN.md, protocol.md, hardware-checklist.md
 - **Connection manager.** Remembered devices per setup, auto-reconnect with backoff, auto-pause when the trainer drops.
 - **Simulator.** Rider power from slider/keys/script/FIT replay; a flywheel model reacting to grade and the real gear (chainring/cog configured); honours the same commands; can inject faults.
 - **Trace logger and Replay**, as described above.
-- **Controls:** keyboard, on-screen, gamepad, and the Zwift Click as a remote (+/− = up/down; added before M0, hardware-unverified). Using the Click for virtual shifting comes with M2. Reference: BikeControl on GitHub.
+- **Controls:** keyboard, on-screen, gamepad, and the Zwift Click as a remote (+/− = up/down). Basic virtual shifting (grade scaling, 24 gears) was pulled forward before M0, because the first ride showed the Zwift Cog's single gear spins out on descents. Reference: BikeControl on GitHub.
 
 ### Ride engine
 
@@ -147,7 +147,7 @@ docs/            PLAN.md, protocol.md, hardware-checklist.md
   - Max +20%.
 - **Modes:** sim (route or synthetic road), manual ERG (target watts with +/−), and fixed resistance.
 - **Gears.**
-  - **M0 uses the real drivetrain** (11-speed 11–28 cassette, 50/34 chainrings) with no virtual shifting. The trainer simply simulates the grade.
+  - **M0** supports both: real gears (the trainer simulates the grade), or basic virtual shifting for the single Zwift Cog (grade scaling; Settings → Rider → Shifting).
   - The configured gearing is used only by the Simulator and for an optional gear estimate from cadence and speed.
   - Virtual shifting (Zwift Cog + Click, gear tables, grade-scaling or cadence-ERG strategies) moves to M2.
 - **Ride state machine:** idle → countdown → riding ⇄ paused (auto) → finishing → saved.
@@ -188,7 +188,7 @@ docs/            PLAN.md, protocol.md, hardware-checklist.md
    - Sim mode sent to the trainer; manual ERG mode.
 5. FIT recording, upload, download and a ride list.
 
-**Not in M0:** virtual shifting, the Click, DEM, 3D, ghosts, workouts, gamification, HA fan, remote render, phone-as-remote.
+**Not in M0:** advanced virtual shifting (Cog-native gear tables, cadence-ERG), road feel, DEM, 3D, ghosts, workouts, gamification, HA fan, remote render, phone-as-remote.
 
 **Schedule:**
 

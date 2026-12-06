@@ -689,9 +689,13 @@ export function controlAction(a: ControlAction): void {
     case 'up':
     case 'down': {
       const sign = a === 'up' ? 1 : -1;
-      if (eng.mode === 'workout') eng.intensityPct = Math.max(50, Math.min(150, eng.intensityPct + sign * 5));
+      if (eng.mode === 'workout' && eng.workoutTarget() != null)
+        eng.intensityPct = Math.max(50, Math.min(150, eng.intensityPct + sign * 5));
       else if (eng.mode === 'erg') adjustErg(sign * 10);
-      else saveFeel({ ...feel.value, difficultyPct: Math.max(0, Math.min(100, feel.value.difficultyPct + sign * 10)) });
+      else if (eng.virtualShifting) {
+        // Send the new gear's feel at once rather than waiting for the throttle.
+        if (eng.shift(sign)) throttle.reset();
+      } else saveFeel({ ...feel.value, difficultyPct: Math.max(0, Math.min(100, feel.value.difficultyPct + sign * 10)) });
       break;
     }
   }

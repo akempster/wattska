@@ -96,6 +96,7 @@ describe('trainer control', () => {
   it('scales and clamps grade', () => {
     expect(trainerGrade(0.1, DEFAULT_FEEL)).toBeCloseTo(0.05);
     expect(trainerGrade(-0.3, DEFAULT_FEEL)).toBeCloseTo(-0.08);
+    expect(trainerGrade(-0.04, DEFAULT_FEEL)).toBeCloseTo(-0.04); // descents are not scaled down
     expect(trainerGrade(0.6, DEFAULT_FEEL)).toBeCloseTo(0.2);
   });
 

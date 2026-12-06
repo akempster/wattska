@@ -46,6 +46,8 @@ export interface RideSnapshot {
   mode: 'sim' | 'erg' | 'resistance' | 'workout';
   ergWatts: number;
   difficultyPct: number;
+  /** Virtual gear, when virtual shifting is on (added in 0.2; optional for older senders). */
+  gear?: { n: number; of: number; ratio: number } | null;
   routeId: string;
   distanceM: number;
   routeLengthM: number;

@@ -36,6 +36,10 @@ export function Hud({ s, ftp, tiles }: { s: RideSnapshot; ftp?: number; tiles?: 
               ? `Power · target ${s.workout.targetW}`
               : 'Power 3s'
         } value={dash(s.power3sW)} unit="W" big tone={powerTone} />}
+      {/* The gear is how virtual shifting talks back, so it always shows while shifting is on and the trainer simulates the road. */}
+      {s.gear && (s.mode === 'sim' || (s.mode === 'workout' && s.workout?.targetW == null)) && (
+        <Tile label={`Gear · ratio ${s.gear.ratio.toFixed(2)}`} value={String(s.gear.n)} unit={`/${s.gear.of}`} />
+      )}
       {show('hr') && <Tile label="Heart rate" value={dash(s.heartRateBpm)} unit="bpm" />}
       {show('cadence') && <Tile label="Cadence" value={dash(s.cadenceRpm)} unit="rpm" />}
       {show('speed') && <Tile label="Speed" value={fmtKmh(s.speedMs)} unit="km/h" />}

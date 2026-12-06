@@ -5,7 +5,8 @@
  */
 import { DEFAULT_FEEL, trainerGrade, type RideMode, type TrainerCommand, type TrainerFeel } from './control.ts';
 import { advance, DEFAULT_PHYSICS, type PhysicsParams } from './physics.ts';
-import { effectiveCdA, totalMassKg, type RiderProfile } from './profile.ts';
+import { effectiveCdA, physicalRatio, totalMassKg, type RiderProfile } from './profile.ts';
+import { clampGear, DEFAULT_GEAR, gearRatio, GEAR_COUNT, shiftedGrade } from './shifting.ts';
 import { elevationAt, gradeAt, positionAt, type Route } from './route.ts';
 import type { RideSnapshot } from './snapshot.ts';
 import { computeStats, type RideStats } from './stats.ts';
@@ -80,6 +81,8 @@ export interface RideOptions {
   intensityPct?: number;
   /** Lower ERG targets while heart rate is above this. */
   hrCapBpm?: number;
+  /** Starting virtual gear (1-based), when the profile uses virtual shifting. */
+  gear?: number;
 }
 
 const STALE_MS = 3000;
@@ -123,6 +126,8 @@ export class RideEngine {
   private lastStepIdx = -1;
   private skipOffsetS = 0;
   standUp = { prompted: 0, completed: 0 };
+  /** Current virtual gear (1-based). Only used when the profile's shifting is 'virtual'. */
+  gear: number;
 
   constructor(opts: RideOptions) {
     this.route = opts.route;
@@ -139,6 +144,19 @@ export class RideEngine {
     this.intensityPct = opts.intensityPct ?? 100;
     this.hrCapBpm = opts.hrCapBpm ?? null;
     if (this.workout && !opts.mode) this.mode = 'workout';
+    this.gear = clampGear(opts.gear ?? DEFAULT_GEAR);
+  }
+
+  get virtualShifting(): boolean {
+    return this.profile.shifting === 'virtual';
+  }
+
+  /** Shift by n gears (positive = harder). Returns true if the gear changed. */
+  shift(n: number): boolean {
+    const g = clampGear(this.gear + n);
+    if (g === this.gear) return false;
+    this.gear = g;
+    return true;
   }
 
   get ftpW(): number {
@@ -347,10 +365,21 @@ export class RideEngine {
 
   private simCommand(): TrainerCommand {
     const road = this.state === 'ready' ? gradeAt(this.route, 0) : gradeAt(this.route, this.distanceM);
+    let grade = trainerGrade(road, this.feel);
+    if (this.virtualShifting) {
+      grade = shiftedGrade({
+        grade,
+        speedMs: this.speedMs,
+        virtualRatio: gearRatio(this.gear),
+        physicalRatio: physicalRatio(this.profile),
+        phys: this.phys,
+      });
+      grade = Math.min(this.feel.maxGrade, Math.max(this.feel.minGrade, grade));
+    }
     return {
       kind: 'sim',
       params: {
-        grade: trainerGrade(road, this.feel),
+        grade,
         crr: this.phys.crr,
         cw: 0.5 * this.phys.rho * this.phys.cdaM2,
         windMs: 0,
@@ -400,6 +429,7 @@ export class RideEngine {
       mode: this.mode,
       ergWatts: this.ergWatts,
       difficultyPct: this.feel.difficultyPct,
+      gear: this.virtualShifting ? { n: this.gear, of: GEAR_COUNT, ratio: gearRatio(this.gear) } : null,
       routeId: this.route.id,
       distanceM: this.distanceM,
       routeLengthM: this.route.lengthM,

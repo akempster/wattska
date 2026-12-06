@@ -498,7 +498,18 @@ function Riding() {
                 <button onClick={() => controlAction('up')}>+10 W</button>
               </>
             )}
-            {s.mode === 'sim' && <span class="hint">Difficulty {feel.value.difficultyPct}% (↑/↓)</span>}
+            {s.mode === 'sim' && s.gear && (
+              <>
+                <button onClick={() => controlAction('down')} aria-label="Shift to an easier gear">
+                  − Gear
+                </button>
+                <span class="erg-target">{s.gear.n}</span>
+                <button onClick={() => controlAction('up')} aria-label="Shift to a harder gear">
+                  Gear +
+                </button>
+              </>
+            )}
+            {s.mode === 'sim' && !s.gear && <span class="hint">Difficulty {feel.value.difficultyPct}% (↑/↓)</span>}
             {!confirmEnd.value ? (
               <button class="danger" onClick={() => (confirmEnd.value = true)}>
                 End
