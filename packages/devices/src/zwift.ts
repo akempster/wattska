@@ -111,7 +111,8 @@ const RIDE_BITS: [number, ZwiftButton][] = [
   [0x00010, 'a'],
   [0x00020, 'b'],
   [0x00040, 'y'],
-  [0x00100, 'z'],
+  [0x00080, 'z'], // Click v2 (confirmed on hardware)
+  [0x00100, 'z'], // Ride, per community notes
   [0x00200, 'shiftUpLeft'],
   [0x00400, 'shiftDownLeft'],
   [0x00800, 'powerUpLeft'],

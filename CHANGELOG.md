@@ -10,7 +10,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - `GET/PUT /api/setups`.
 
 ### Fixed
-- Zwift Click v2 battery level (protobuf field 2) and repeated "unknown message" log lines; unmapped Click buttons now show as `bitN` on the Devices page.
+- Zwift Click v2 battery level (protobuf field 2) and repeated "unknown message" log lines; Z (bit 7) is mapped, and any unmapped button shows as `bitN` on the Devices page.
 
 ### Changed
 - Trainer feel and stand-up prompt settings are now part of the active setup (carried over from earlier per-device settings).

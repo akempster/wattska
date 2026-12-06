@@ -52,7 +52,7 @@ describe('Zwift controllers', () => {
     expect(decodeZwift(hex('2308ffffffff0f'))).toMatchObject({ source: 'ride', pressed: [] });
     expect(decodeZwift(hex('2308feffffff0f'))).toMatchObject({ pressed: ['left'] });
     expect(decodeZwift(hex('2308fdffffff0f'))).toMatchObject({ pressed: ['up'] });
-    expect(decodeZwift(hex('2308fffeffff0f'))).toMatchObject({ pressed: ['bit7'] }); // not in the Ride table
+    expect(decodeZwift(hex('2308fffeffff0f'))).toMatchObject({ pressed: ['z'] }); // Click v2 Z is bit 7
     expect(decodeZwift(hex('2308bfffffff0f'))).toMatchObject({ pressed: ['y'] });
   });
 
