@@ -51,6 +51,38 @@ class GattQueue {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** How long to wait for the radio link, and then for service setup, before giving up. */
+export const CONNECT_TIMEOUT_MS = 20_000;
+export const SETUP_TIMEOUT_MS = 20_000;
+
+export class TimeoutError extends Error {
+  override name = 'TimeoutError';
+}
+
+export function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const t = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new TimeoutError(`${what} timed out after ${Math.round(ms / 1000)} s`)), ms);
+  });
+  return Promise.race([p, t]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * Android's Bluetooth stack copes badly with several connection attempts at
+ * once (one hung attempt can stall the others), so connects are done one at
+ * a time across all devices.
+ */
+const connectLock = new GattQueue();
+
+/**
+ * Live device objects per physical device. One device can fill two roles
+ * (the trainer also used as the cadence sensor; FTMS then FE-C on the same
+ * Neo), and they share one radio link: only drop it when the last one goes.
+ */
+const linkUsers = new Map<string, Set<BleDevice>>();
+
+const secs = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+
 export abstract class BleDevice extends Emitter<DeviceEvents> implements Device {
   abstract readonly kind: DeviceKind;
   readonly transport = 'ble' as const;
@@ -85,8 +117,18 @@ export abstract class BleDevice extends Emitter<DeviceEvents> implements Device 
     this.emit('log', msg);
   }
 
+  /** Other live objects using the same physical device. */
+  private sharers(): BleDevice[] {
+    return [...(linkUsers.get(this.id) ?? [])].filter((d) => d !== this);
+  }
+
   async connect(): Promise<void> {
     this.userDisconnect = false;
+    let users = linkUsers.get(this.id);
+    if (!users) linkUsers.set(this.id, (users = new Set()));
+    users.add(this);
+    const other = this.sharers()[0];
+    if (other) this.log(`"${this.name}" is also in use as the ${other.kind}; sharing its link`);
     this.setState('connecting');
     try {
       await this.open();
@@ -98,30 +140,72 @@ export abstract class BleDevice extends Emitter<DeviceEvents> implements Device 
     }
   }
 
-  private async open(): Promise<void> {
-    const gatt = this.device.gatt;
-    if (!gatt) throw new Error('device has no GATT server');
-    this.server = await gatt.connect();
-    await this.setup(this.server);
+  private open(): Promise<void> {
+    return connectLock.run(async () => {
+      const gatt = this.device.gatt;
+      if (!gatt) throw new Error('device has no GATT server');
+      if (this.userDisconnect) throw new Error('cancelled');
+      const t0 = Date.now();
+      this.log(`connecting to "${this.name}" (id ${this.id.slice(0, 8)})${gatt.connected ? ', link already up' : ''}`);
+      try {
+        this.server = await withTimeout(gatt.connect(), CONNECT_TIMEOUT_MS, 'Bluetooth connect');
+      } catch (e) {
+        if (!this.sharers().length) gatt.disconnect(); // cancel the pending attempt
+        if (e instanceof TimeoutError)
+          throw new Error(
+            `no answer from "${this.name}" after ${secs(CONNECT_TIMEOUT_MS)}. It is probably connected to another app ` +
+              '(Tacx Training, Zwift, Zwift Companion, Garmin Connect, an Edge or a watch), or asleep. Close those apps, ' +
+              'wake it (pedal, or wet the strap) and try again. If it still fails, turn the phone\'s Bluetooth off and on.',
+          );
+        throw e;
+      }
+      this.log(`link up after ${secs(Date.now() - t0)}`);
+      await this.logServices(this.server);
+      try {
+        await withTimeout(this.setup(this.server), SETUP_TIMEOUT_MS, 'setup');
+      } catch (e) {
+        if (e instanceof TimeoutError && !this.sharers().length) gatt.disconnect();
+        throw e;
+      }
+      this.log(`ready after ${secs(Date.now() - t0)}`);
+    });
+  }
+
+  /** Record which services the device offers (only those we asked permission for are visible). */
+  private async logServices(server: BluetoothRemoteGATTServer): Promise<void> {
+    try {
+      const svcs = await withTimeout(
+        this.q.run(() => server.getPrimaryServices()),
+        10_000,
+        'service discovery',
+      );
+      this.log(`services: ${svcs.map((s) => s.uuid.replace(/^0000(....)-0000-1000-8000-00805f9b34fb$/, '0x$1')).join(', ') || 'none'}`);
+    } catch (e) {
+      this.log(`service discovery: ${(e as Error).message}`);
+    }
   }
 
   async disconnect(): Promise<void> {
     this.userDisconnect = true;
+    linkUsers.get(this.id)?.delete(this);
     try {
       await this.teardown();
     } catch {
       /* ignore */
     }
-    this.device.gatt?.disconnect();
+    // Keep the link if another role (e.g. the trainer as cadence sensor) still uses it.
+    if (!this.sharers().some((d) => d.state !== 'disconnected' && d.state !== 'error')) this.device.gatt?.disconnect();
     this.setState('disconnected');
   }
 
   private async onDropped(): Promise<void> {
-    if (this.userDisconnect || this.reconnecting) return;
+    // During the first connect, connect() itself reports the failure.
+    if (this.userDisconnect || this.reconnecting || this.state !== 'connected') return;
     this.reconnecting = true;
     this.setState('reconnecting');
     for (let attempt = 1; attempt <= 10 && !this.userDisconnect; attempt++) {
       await sleep(Math.min(10000, 500 * 2 ** (attempt - 1)));
+      if (this.userDisconnect) break;
       try {
         this.log(`reconnect attempt ${attempt}`);
         await this.open();
@@ -149,7 +233,8 @@ export abstract class BleDevice extends Emitter<DeviceEvents> implements Device 
     const ch = await this.q.run(() => service.getCharacteristic(uuid));
     ch.addEventListener('characteristicvaluechanged', () => {
       const dv = ch.value;
-      if (!dv) return;
+      // A replaced object (e.g. FTMS swapped for FE-C on the same trainer) may share characteristics: stay quiet.
+      if (!dv || this.userDisconnect) return;
       tracer.rx(this.kind, uuid, dv);
       handler(dv);
     });

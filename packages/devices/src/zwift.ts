@@ -62,7 +62,9 @@ export type ZwiftButton =
   | 'onOffLeft'
   | 'onOffRight'
   | 'shift'
-  | 'on';
+  | 'on'
+  /** A bitmap bit we have no name for yet (shown on the device page so it can be identified). */
+  | `bit${number}`;
 
 // ------------------------------------------------------------ protobuf
 
@@ -170,10 +172,18 @@ export function decodeZwift(bytes: Uint8Array): ZwiftMessage {
       case ZWIFT_MSG.RIDE_KEYPAD: {
         const map = protoVarints(body).get(1);
         if (map == null) return { type: 'buttons', source: 'ride', pressed: [] };
-        return { type: 'buttons', source: 'ride', pressed: RIDE_BITS.filter(([bit]) => (map & bit) === 0).map(([, b]) => b) };
+        const pressed: ZwiftButton[] = RIDE_BITS.filter(([bit]) => (map & bit) === 0).map(([, b]) => b);
+        // Bits 0–17 are buttons; report clear bits we don't know by number.
+        for (let n = 0; n < 18; n++) {
+          const bit = 1 << n;
+          if ((map & bit) === 0 && !RIDE_BITS.some(([b]) => b === bit)) pressed.push(`bit${n}`);
+        }
+        return { type: 'buttons', source: 'ride', pressed };
       }
       case ZWIFT_MSG.BATTERY: {
-        const level = protoVarints(body).get(1);
+        // Field 2 on the Click v2 (seen: 19 10 64 = 100 %); field 1 in older notes.
+        const f = protoVarints(body);
+        const level = f.get(2) ?? f.get(1);
         return level == null ? { type: 'unknown', id } : { type: 'battery', level };
       }
       case ZWIFT_MSG.EMPTY:
@@ -219,6 +229,8 @@ export class ZwiftController extends BleDevice {
   lastRaw: string | null = null;
   private tracker = new ZwiftButtonTracker();
   private rideOnSeen = false;
+  /** Unknown message types already logged (each is logged once; all stay in the trace). */
+  private seenUnknown = new Set<number>();
 
   static async request(): Promise<ZwiftController> {
     const dev = await navigator.bluetooth.requestDevice({
@@ -231,6 +243,7 @@ export class ZwiftController extends BleDevice {
   protected async setup(server: BluetoothRemoteGATTServer): Promise<void> {
     this.tracker.reset();
     this.rideOnSeen = false;
+    this.seenUnknown.clear();
     let svc: BluetoothRemoteGATTService;
     try {
       svc = await this.q.run(() => server.getPrimaryService(ZWIFT_UUID.SERVICE));
@@ -275,13 +288,21 @@ export class ZwiftController extends BleDevice {
     if (m.type === 'empty') return;
     this.lastRaw = raw;
     if (m.type === 'battery') {
+      if (m.level !== this.battery) this.log(`battery ${m.level}%`);
       this.battery = m.level;
       return;
     }
     if (m.type === 'unknown') {
-      this.log(`unknown ${from} message ${raw}`);
+      // Status and log messages (0x2a, 0xff…) arrive now and then; they don't affect the buttons.
+      if (!this.seenUnknown.has(m.id)) {
+        this.seenUnknown.add(m.id);
+        this.log(`unknown ${from} message type 0x${m.id.toString(16)} (${raw}); further ones go to the trace only`);
+      }
       return;
     }
-    for (const button of this.tracker.update(m)) this.emit('button', { button, raw });
+    for (const button of this.tracker.update(m)) {
+      tracer.event(this.kind, `button ${button}`); // trace only: lets a trace show which press was which
+      this.emit('button', { button, raw });
+    }
   }
 }

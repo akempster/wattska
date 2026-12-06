@@ -41,9 +41,19 @@ describe('Zwift controllers', () => {
 
   it('decodes battery and flags unknown messages', () => {
     expect(decodeZwift(msg(0x19, 0x08, 0x55))).toEqual({ type: 'battery', level: 85 });
+    expect(decodeZwift(msg(0x19, 0x10, 0x64))).toEqual({ type: 'battery', level: 100 }); // Click v2, from a real trace
     expect(decodeZwift(msg(0x15))).toEqual({ type: 'empty' });
     expect(decodeZwift(msg(0x99, 0x01))).toEqual({ type: 'unknown', id: 0x99 });
     expect(decodeZwift(msg(0x37, 0x08))).toEqual({ type: 'unknown', id: 0x37 }); // truncated
+  });
+
+  it('decodes real Click v2 bitmaps from the first hardware trace', () => {
+    const hex = (h: string) => new Uint8Array(h.match(/../g)!.map((x) => parseInt(x, 16)));
+    expect(decodeZwift(hex('2308ffffffff0f'))).toMatchObject({ source: 'ride', pressed: [] });
+    expect(decodeZwift(hex('2308feffffff0f'))).toMatchObject({ pressed: ['left'] });
+    expect(decodeZwift(hex('2308fdffffff0f'))).toMatchObject({ pressed: ['up'] });
+    expect(decodeZwift(hex('2308fffeffff0f'))).toMatchObject({ pressed: ['bit7'] }); // not in the Ride table
+    expect(decodeZwift(hex('2308bfffffff0f'))).toMatchObject({ pressed: ['y'] });
   });
 
   it('emits a press once per button-down', () => {

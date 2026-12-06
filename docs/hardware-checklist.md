@@ -20,6 +20,14 @@ The aim is to get the most information out of each session on the real trainer. 
 
 4. **Start the dev server** on the desktop with `npm run dev`. It serves the app on port 5173 and the API on 8787 (proxied through 5173).
 5. **On the phone:** allow Chrome to use Bluetooth and Nearby devices. Android may also want Location turned on to scan.
+6. **Free the devices on the phone itself.** A Bluetooth device that another app on the same phone holds shows up in Chrome's chooser but never answers a connect (the first session hung for minutes this way):
+   - Force-stop Zwift Companion, Tacx Training, Zwift and Garmin Connect (Settings → Apps → … → Force stop).
+   - In Android Settings → Connected devices, *Forget* the trainer and the HR strap if they appear there.
+   - Turn the phone's Bluetooth off and on.
+   - Wake the devices: pedal the trainer, wet and wear the strap.
+
+   If a connect still fails, the app now says so after 20 s and the log shows how far it got (`connecting to …`, `link up`, `services: …`, `ready`).
+7. **Pair one device at a time** and wait for *connected* (or the error) before starting the next.
 
 ## Session script (~15 minutes)
 
