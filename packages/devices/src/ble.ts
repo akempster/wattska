@@ -91,8 +91,11 @@ export abstract class BleDevice extends Emitter<DeviceEvents> implements Device 
   protected q = new GattQueue();
   private userDisconnect = false;
   private reconnecting = false;
-  /** Pause between link-up and the first GATT request. */
-  protected settleMs = 0;
+  /**
+   * Pause between link-up and the first GATT request. Without it a Garmin HRM 200 on Android Chrome never
+   * enabled notifications; with 1 s it worked at once (traces of 6 Dec 2026).
+   */
+  protected settleMs = 1000;
 
   protected readonly device: BluetoothDevice;
   constructor(device: BluetoothDevice) {
@@ -443,7 +446,6 @@ export class BleFtmsTrainer extends BleDevice implements Trainer {
 
 export class BleHeartRate extends BleDevice {
   readonly kind = 'hr' as const;
-  protected override settleMs = 1000;
 
   static async request(): Promise<BleHeartRate> {
     const dev = await navigator.bluetooth.requestDevice({

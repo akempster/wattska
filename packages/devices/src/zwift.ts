@@ -225,6 +225,7 @@ export class ZwiftButtonTracker {
  */
 export class ZwiftController extends BleDevice {
   readonly kind = 'controller' as const;
+  protected override settleMs = 0; // the Click worked without a pause
   battery: number | null = null;
   /** Last raw notification (hex), shown on the device page. */
   lastRaw: string | null = null;

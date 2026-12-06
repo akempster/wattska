@@ -15,6 +15,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ### Changed
 - Trainer feel and stand-up prompt settings are now part of the active setup (carried over from earlier per-device settings).
 - Bluetooth connects now time out after 20 s with a hint (the device is usually held by another app) instead of hanging; they run one at a time, and each step (link up, services, ready) is logged to the trace.
+- Bluetooth devices get a 1 s pause after the link comes up before any requests. This made a Garmin HRM 200 work on Android Chrome; without it, heart-rate notifications never started. HR and cadence sensors also stay connected if Chrome doesn't confirm notifications, and log whether data arrives.
 - A trainer used for two roles (e.g. also as the cadence sensor, or FTMS then FE-C) shares one link; disconnecting one role no longer drops the other.
 - `npm run dev` stops with a clear message if its ports are taken or either process dies, and prints the server's version when it is up.
 
