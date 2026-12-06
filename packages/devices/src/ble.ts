@@ -229,6 +229,7 @@ export abstract class BleDevice extends Emitter<DeviceEvents> implements Device 
     service: BluetoothRemoteGATTService,
     uuid: number | string,
     handler: (dv: DataView) => void,
+    opts: { softNotify?: boolean } = {},
   ): Promise<BluetoothRemoteGATTCharacteristic> {
     const name = chKey(uuid);
     const ch = await this.step(`characteristic ${name}`, () => service.getCharacteristic(uuid));
@@ -244,6 +245,12 @@ export abstract class BleDevice extends Emitter<DeviceEvents> implements Device 
     try {
       await this.step(`notifications on ${name}`, () => ch.startNotifications());
     } catch (e) {
+      if (e instanceof TimeoutError && opts.softNotify) {
+        // Seen with a Garmin HRM 200 on Android Chrome: the strap streams fine in nRF Connect, but Chrome never
+        // confirms. Stay connected: if the notifications were in fact enabled, data still arrives.
+        this.log(`${name}: Chrome did not confirm notifications; staying connected in case data arrives anyway`);
+        return ch;
+      }
       if (e instanceof TimeoutError)
         throw new Error(
           `${(e as Error).message}. The device may want to pair with the phone first: look for an Android pairing ` +
@@ -252,6 +259,13 @@ export abstract class BleDevice extends Emitter<DeviceEvents> implements Device 
       throw e;
     }
     return ch;
+  }
+
+  /** Log once if a sensor stays silent after connecting. */
+  protected watchForData(got: () => boolean, what: string, ms = 15_000): void {
+    setTimeout(() => {
+      if (!got() && this.state === 'connected') this.log(`no ${what} data ${Math.round(ms / 1000)} s after connecting`);
+    }, ms);
   }
 
   /** One logged GATT step with its own timeout, so a trace shows exactly where setup stalls. */
@@ -428,7 +442,18 @@ export class BleHeartRate extends BleDevice {
 
   protected async setup(server: BluetoothRemoteGATTServer): Promise<void> {
     const svc = await this.step('heart rate service', () => server.getPrimaryService(UUID.HEART_RATE));
-    await this.subscribe(svc, UUID.HEART_RATE_MEASUREMENT, (dv) => this.emit('data', parseHeartRate(dv)));
+    let got = false;
+    await this.subscribe(
+      svc,
+      UUID.HEART_RATE_MEASUREMENT,
+      (dv) => {
+        if (!got) this.log('first heart rate data');
+        got = true;
+        this.emit('data', parseHeartRate(dv));
+      },
+      { softNotify: true },
+    );
+    this.watchForData(() => got, 'heart rate');
   }
 }
 
@@ -449,9 +474,18 @@ export class BleCadence extends BleDevice {
   protected async setup(server: BluetoothRemoteGATTServer): Promise<void> {
     this.decoder = new CscDecoder();
     const svc = await this.step('cadence service', () => server.getPrimaryService(UUID.CSC));
-    await this.subscribe(svc, UUID.CSC_MEASUREMENT, (dv) => {
-      const d = this.decoder.parse(dv, Date.now());
-      if (d.cadenceRpm != null) this.emit('data', d);
-    });
+    let got = false;
+    await this.subscribe(
+      svc,
+      UUID.CSC_MEASUREMENT,
+      (dv) => {
+        if (!got) this.log('first cadence data');
+        got = true;
+        const d = this.decoder.parse(dv, Date.now());
+        if (d.cadenceRpm != null) this.emit('data', d);
+      },
+      { softNotify: true },
+    );
+    this.watchForData(() => got, 'cadence');
   }
 }
