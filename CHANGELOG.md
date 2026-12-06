@@ -5,7 +5,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ## [Unreleased]
 
 ### Added
-- Career page: level and XP (2 per minute, 5 per km, 1 per 10 m climbed, plus achievement bonuses), totals for all time and the past 12 months, weekly streak, records (fastest 5/10/20/40/50/100 km, top speed, longest ride and time, most climbing and work, 5 s to 60 min power) for all time and the past 12 months, and 28 achievements with progress. All worked out from stored rides, so past rides count. The end-of-ride screen shows the XP, level, achievements and records the ride earned.
+- Career page: level and XP (base: 2 per minute, 5 per km, 1 per 10 m climbed; effort bonus per minute against your FTP: tempo +1, threshold +3, above threshold +5; plus achievement bonuses; levels have no cap), totals for all time and the past 12 months, weekly streak, records (fastest 5/10/20/40/50/100 km, top speed, longest ride and time, most climbing and work, 5 s to 60 min power) for all time and the past 12 months, and 30 achievements with progress. All worked out from stored rides, so past rides count. The end-of-ride screen shows the XP, level, achievements and records the ride earned.
 - `GET /api/career`; ride uploads also return what the ride earned. Each stored ride gains `facts` (top speed, fastest efforts), worked out once for older rides.
 - Remappable controls: Settings → Controls lists every Zwift controller button, key and gamepad button with what it does; change any of them, add a new one by pressing it, or reset. Stored per setup.
 - Shift feedback: a gear tile with a bar from easiest to hardest, and a brief "▲ 15 · Click up" on each shift.
@@ -15,6 +15,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - `GET/PUT /api/setups`.
 
 ### Fixed
+- Route profile: a road at exactly 5 % no longer flickers between yellow and orange, and the ground no longer shows thin vertical stripes.
 - Zwift Click v2 battery level (protobuf field 2) and repeated "unknown message" log lines; Z (bit 7) is mapped, and any unmapped button shows as `bitN` on the Devices page.
 
 ### Changed

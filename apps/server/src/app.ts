@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import {
   careerDelta,
   computeCareer,
+  FACTS_VERSION,
   rideFacts,
   type CareerRide,
   type RideFacts,
@@ -86,9 +87,19 @@ export function newBests(prev: RideIndexEntry[], ride: RideIndexEntry): Personal
 }
 
 /** Power curve and career facts from a ride's samples (one decode). */
-function analyse(bytes: Uint8Array): { curve: Record<string, number>; facts: RideFacts } {
+function analyse(bytes: Uint8Array, ftpW: number | null): { curve: Record<string, number>; facts: RideFacts } {
   const d = decodeFitDetail(bytes);
-  return { curve: powerCurve(d.power.map((p) => p ?? 0), CURVE_DURATIONS), facts: rideFacts(d) };
+  return { curve: powerCurve(d.power.map((p) => p ?? 0), CURVE_DURATIONS), facts: rideFacts(d, ftpW) };
+}
+
+/**
+ * FTP for the effort bonus: the rider's own setting, else 95 % of their best
+ * 20-minute power, else none (rides then earn base XP only).
+ */
+function ftpFor(profileFtp: number | undefined, rides: RideIndexEntry[]): number | null {
+  if (profileFtp) return profileFtp;
+  const best20 = Math.max(0, ...rides.map((r) => r.curve?.['1200'] ?? 0));
+  return best20 > 0 ? Math.round(best20 * 0.95) : null;
 }
 
 export function careerRide(r: RideIndexEntry): CareerRide {
@@ -192,16 +203,18 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
 
   // ------------------------------------------------------------- rides
   const readRides = () => store.readJson<RideIndexEntry[]>('rides.json', []);
+  const profileFtp = async () => normaliseProfile((await store.readJson<unknown>('profile.json', null)) as never).ftpW;
   /** The ride index; rides stored before career facts existed get them worked out once and saved. */
   let backfilled = false;
   const loadRides = async () => {
     const rides = await readRides();
     if (backfilled) return rides;
     let changed = false;
+    const ftp = ftpFor(await profileFtp(), rides);
     for (const r of rides) {
-      if (r.facts) continue;
+      if (r.facts && r.facts.v >= FACTS_VERSION && (r.facts.ftpW || !ftp)) continue;
       try {
-        const a = analyse(new Uint8Array(await store.read(r.file)));
+        const a = analyse(new Uint8Array(await store.read(r.file)), ftp);
         r.facts = a.facts;
         r.curve ??= a.curve;
         changed = true;
@@ -237,7 +250,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
       uploadedAt: new Date().toISOString(),
       name: typeof q.name === 'string' ? q.name.slice(0, 120) : undefined,
       summary,
-      ...analyse(bytes),
+      ...analyse(bytes, ftpFor(await profileFtp(), rides)),
       clientVersion: clientVersionOf(req.headers),
       serverVersion: build.version,
     };

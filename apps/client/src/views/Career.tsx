@@ -1,14 +1,14 @@
 import { fmtDuration, fmtKm, fmtKmh, type AchievementStatus, type Career, type RecordEntry } from '@neutron/core';
 
-export function LevelBar({ level, gained }: { level: Career['level']; gained?: number }) {
+export function LevelBar({ level, gained, parts }: { level: Career['level']; gained?: number; parts?: string }) {
   const pct = Math.round(level.progress * 100);
   return (
     <div class="level">
       <div class="level-head">
         <span class="level-n">Level {level.n}</span>
         <span class="hint">
-          {level.next ? `${(level.xp - level.floor).toLocaleString()} / ${(level.next - level.floor).toLocaleString()} XP to level ${level.n + 1}` : 'Top level'}
-          {gained ? ` · +${gained.toLocaleString()} XP this ride` : ''}
+          {`${(level.xp - level.floor).toLocaleString()} / ${(level.next - level.floor).toLocaleString()} XP to level ${level.n + 1}`}
+          {gained ? ` · +${gained.toLocaleString()} XP this ride${parts ? ` (${parts})` : ''}` : ''}
         </span>
       </div>
       <div class="level-bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>

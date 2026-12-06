@@ -14,12 +14,48 @@ export const EFFORT_DISTANCES = [5000, 10000, 20000, 40000, 50000, 100000] as co
 /** Durations (s) for power records (must be in the stored power curve). */
 export const POWER_RECORD_DURATIONS = [5, 60, 300, 1200, 3600] as const;
 
+/** Current version of RideFacts; stored facts with a lower version are worked out again. */
+export const FACTS_VERSION = 2;
+
+/** Seconds spent in the hard power zones (share of FTP). */
+export interface HardSeconds {
+  /** 76–90 % of FTP. */
+  tempo: number;
+  /** 91–105 %. */
+  threshold: number;
+  /** Above 105 %. */
+  vo2: number;
+}
+
 /** Extra facts worked out once per ride from its samples. */
 export interface RideFacts {
-  v: 1;
+  v: number;
   maxSpeedMs: number;
   /** Distance (m, as a string key) → fastest time (s) to cover it within the ride. */
   efforts: Record<string, number>;
+  /** Time in hard zones, against `ftpW` (the FTP known when the facts were worked out). */
+  hard?: HardSeconds;
+  ftpW?: number;
+}
+
+/**
+ * Seconds in each hard zone from 1 Hz power. Uses a 30 s rolling average so
+ * a few spiky seconds don't count as an interval.
+ */
+export function hardSeconds(power: (number | null)[], ftpW: number): HardSeconds {
+  const out: HardSeconds = { tempo: 0, threshold: 0, vo2: 0 };
+  if (!(ftpW > 0)) return out;
+  let sum = 0;
+  for (let i = 0; i < power.length; i++) {
+    sum += power[i] ?? 0;
+    if (i >= 30) sum -= power[i - 30] ?? 0;
+    const avg = sum / Math.min(i + 1, 30);
+    const r = avg / ftpW;
+    if (r > 1.05) out.vo2++;
+    else if (r > 0.9) out.threshold++;
+    else if (r > 0.75) out.tempo++;
+  }
+  return out;
 }
 
 /**
@@ -56,14 +92,18 @@ export function fastestEfforts(
   return out;
 }
 
-export function rideFacts(detail: {
-  t: number[];
-  speedMs: (number | null)[];
-  distanceM: (number | null)[];
-}): RideFacts {
+export function rideFacts(
+  detail: { t: number[]; speedMs: (number | null)[]; distanceM: (number | null)[]; power?: (number | null)[] },
+  ftpW?: number | null,
+): RideFacts {
   let maxSpeedMs = 0;
   for (const v of detail.speedMs) if (v != null && v > maxSpeedMs && v < 40) maxSpeedMs = v;
-  return { v: 1, maxSpeedMs: +maxSpeedMs.toFixed(2), efforts: fastestEfforts(detail.t, detail.distanceM) };
+  return {
+    v: FACTS_VERSION,
+    maxSpeedMs: +maxSpeedMs.toFixed(2),
+    efforts: fastestEfforts(detail.t, detail.distanceM),
+    ...(ftpW && detail.power ? { hard: hardSeconds(detail.power, ftpW), ftpW } : {}),
+  };
 }
 
 // ------------------------------------------------------------ input
@@ -85,24 +125,45 @@ export interface CareerRide {
 
 // ------------------------------------------------------------ XP and levels
 
-/** XP for one ride: time in the saddle, distance and climbing all count. */
-export function rideXp(r: CareerRide): number {
+/**
+ * Base XP: every ride earns it, long and easy ones included.
+ * 2 per minute, 5 per km, 1 per 10 m climbed.
+ */
+export function baseXp(r: CareerRide): number {
   return Math.round((r.movingS / 60) * 2 + (r.distanceM / 1000) * 5 + r.ascentM / 10);
 }
 
-export const MAX_LEVEL = 100;
+/** Extra XP per minute in each hard zone, on top of the base. */
+export const EFFORT_XP_PER_MIN: Readonly<HardSeconds> = { tempo: 1, threshold: 3, vo2: 5 };
 
-/** Total XP needed to reach a level (level 1 = 0). Grows a bit faster than linearly. */
+/** Effort bonus: hard minutes earn extra, so intervals and races pay off. */
+export function effortXp(r: CareerRide): number {
+  const h = r.facts?.hard;
+  if (!h) return 0;
+  return Math.round(
+    (h.tempo / 60) * EFFORT_XP_PER_MIN.tempo +
+      (h.threshold / 60) * EFFORT_XP_PER_MIN.threshold +
+      (h.vo2 / 60) * EFFORT_XP_PER_MIN.vo2,
+  );
+}
+
+export function rideXp(r: CareerRide): number {
+  return baseXp(r) + effortXp(r);
+}
+
+/** Total XP needed to reach a level (level 1 = 0). Grows a bit faster than linearly, with no top level. */
 export function xpForLevel(n: number): number {
   return n <= 1 ? 0 : Math.round(500 * Math.pow(n - 1, 1.5));
 }
 
-export function levelFor(xp: number): { n: number; xp: number; floor: number; next: number | null; progress: number } {
-  let n = 1;
-  while (n < MAX_LEVEL && xp >= xpForLevel(n + 1)) n++;
+export function levelFor(xp: number): { n: number; xp: number; floor: number; next: number; progress: number } {
+  // Invert xpForLevel, then correct for rounding.
+  let n = Math.max(1, Math.floor(Math.pow(Math.max(0, xp) / 500, 2 / 3)) + 1);
+  while (n > 1 && xp < xpForLevel(n)) n--;
+  while (xp >= xpForLevel(n + 1)) n++;
   const floor = xpForLevel(n);
-  const next = n < MAX_LEVEL ? xpForLevel(n + 1) : null;
-  return { n, xp, floor, next, progress: next ? (xp - floor) / (next - floor) : 1 };
+  const next = xpForLevel(n + 1);
+  return { n, xp, floor, next, progress: (xp - floor) / (next - floor) };
 }
 
 // ------------------------------------------------------------ achievements
@@ -186,6 +247,9 @@ export const ACHIEVEMENTS: AchievementRule[] = [
   single('tt40-75', 'Time trialist', 'Cover 40 km in under 1 h 15', 'silver', (r) => (effort(r, 40000) ?? Infinity) < 4500),
   single('tt40-60', 'The hour', 'Cover 40 km in under 1 hour', 'gold', (r) => (effort(r, 40000) ?? Infinity) < 3600),
   single('speed-60', 'Sixty', 'Reach 60 km/h', 'bronze', (r) => (r.facts?.maxSpeedMs ?? 0) * 3.6 >= 60),
+  // Hard efforts (against your FTP)
+  single('hard-20', 'Threshold', 'Ride 20 minutes at threshold or harder in one ride', 'silver', (r) => (r.facts?.hard?.threshold ?? 0) + (r.facts?.hard?.vo2 ?? 0) >= 1200),
+  single('vo2-10', 'Red line', 'Ride 10 minutes above threshold in one ride', 'gold', (r) => (r.facts?.hard?.vo2 ?? 0) >= 600),
   // Power
   single('sprint-800', 'Sprinter', 'Hold 800 W for 5 seconds', 'silver', (r) => power(r, 5) >= 800),
   single('sprint-1000', 'Kilowatt', 'Hold 1,000 W for 5 seconds', 'gold', (r) => power(r, 5) >= 1000),
@@ -249,8 +313,9 @@ export interface Totals {
 
 export interface Career {
   level: ReturnType<typeof levelFor>;
-  /** XP from rides and from achievements, separately. */
+  /** XP from riding (base + effort) and from achievements, separately. */
   xpFromRides: number;
+  xpFromEffort: number;
   xpFromAchievements: number;
   totals: Totals;
   /** Last 365 days. */
@@ -286,6 +351,7 @@ export function computeCareer(input: CareerRide[], now = Date.now()): Career {
   const tally: Tally = { rides: 0, distanceM: 0, ascentM: 0, movingS: 0, weekStreak: 0, ridesThisWeek: 0 };
   let lastWeek: number | null = null;
   let xpFromRides = 0;
+  let xpFromEffort = 0;
 
   for (const r of rides) {
     tally.rides++;
@@ -303,6 +369,7 @@ export function computeCareer(input: CareerRide[], now = Date.now()): Career {
       }
     }
     xpFromRides += rideXp(r);
+    xpFromEffort += effortXp(r);
     for (const a of ACHIEVEMENTS) if (!unlocked.has(a.id) && a.test(tally, r)) unlocked.set(a.id, { date: r.date, rideId: r.id });
   }
 
@@ -325,6 +392,7 @@ export function computeCareer(input: CareerRide[], now = Date.now()): Career {
   return {
     level: levelFor(xpFromRides + xpFromAchievements),
     xpFromRides,
+    xpFromEffort,
     xpFromAchievements,
     totals: totalsOf(rides),
     year: totalsOf(yearRides),
@@ -337,6 +405,8 @@ export function computeCareer(input: CareerRide[], now = Date.now()): Career {
 /** What one new ride changed: shown on the end-of-ride screen. */
 export interface CareerDelta {
   xpGained: number;
+  /** Parts of xpGained: riding, hard-effort bonus, achievements. */
+  xp: { base: number; effort: number; achievements: number };
   levelBefore: number;
   level: Career['level'];
   newAchievements: AchievementStatus[];
@@ -353,11 +423,16 @@ export function careerDelta(before: Career, after: Career, rideId: string): Care
       .filter((r) => r.rideId === rideId)
       .map((r) => ({ ...r, previous: prev.find((p) => p.id === r.id)?.value ?? null }));
   const newRecords = changed(before.records.allTime, after.records.allTime);
+  const newAchievements = after.achievements.filter((a) => a.unlocked && !was.has(a.id));
+  const effort = after.xpFromEffort - before.xpFromEffort;
+  const achievements = after.xpFromAchievements - before.xpFromAchievements;
+  const xpGained = after.level.xp - before.level.xp;
   return {
-    xpGained: after.level.xp - before.level.xp,
+    xpGained,
+    xp: { base: xpGained - effort - achievements, effort, achievements },
     levelBefore: before.level.n,
     level: after.level,
-    newAchievements: after.achievements.filter((a) => a.unlocked && !was.has(a.id)),
+    newAchievements,
     newRecords,
     newYearRecords: changed(before.records.year, after.records.year).filter((r) => !newRecords.some((n) => n.id === r.id)),
   };

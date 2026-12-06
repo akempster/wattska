@@ -575,7 +575,17 @@ function CareerGains({ d }: { d: CareerDelta }) {
   return (
     <div class="career-gains">
       {levelUp && <div class="level-up">⬆ Level {d.level.n}!</div>}
-      <LevelBar level={d.level} gained={d.xpGained} />
+      <LevelBar
+        level={d.level}
+        gained={d.xpGained}
+        parts={[
+          `${d.xp.base} riding`,
+          d.xp.effort ? `${d.xp.effort} hard effort` : '',
+          d.xp.achievements ? `${d.xp.achievements} achievements` : '',
+        ]
+          .filter(Boolean)
+          .join(' + ')}
+      />
       {d.newAchievements.length > 0 && (
         <div class="badges">
           {d.newAchievements.map((a) => (

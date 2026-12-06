@@ -29,7 +29,8 @@ function GearTile({ n, of }: { n: number; of: number }) {
 
 const dash = (v: number | null | undefined, digits = 0) => (v == null ? '–' : v.toFixed(digits));
 
-function gradeTone(g: number): string | undefined {
+function gradeTone(raw: number): string | undefined {
+  const g = Math.round(raw * 1000) / 1000; // steady at colour boundaries (e.g. exactly 5 %)
   if (g >= 0.08) return '#ff6b8b';
   if (g >= 0.05) return '#ffa94d';
   if (g >= 0.02) return '#ffd43b';

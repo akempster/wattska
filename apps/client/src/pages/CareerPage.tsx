@@ -94,8 +94,9 @@ export function CareerPage() {
         <h3>Career</h3>
         <LevelBar level={c.level} />
         <p class="hint">
-          XP: {c.xpFromRides.toLocaleString()} from riding (2 per minute, 5 per km, 1 per 10 m climbed) +{' '}
-          {c.xpFromAchievements.toLocaleString()} from achievements.
+          {c.level.xp.toLocaleString()} XP: {(c.xpFromRides - c.xpFromEffort).toLocaleString()} from riding (2 per minute, 5 per
+          km, 1 per 10 m climbed) + {c.xpFromEffort.toLocaleString()} for hard efforts (per minute: tempo +1, threshold +3,
+          above threshold +5, against your FTP) + {c.xpFromAchievements.toLocaleString()} from achievements. Levels keep going.
           {c.weekStreak > 0 && ` Weekly streak: ${c.weekStreak} week${c.weekStreak > 1 ? 's' : ''} in a row.`}
         </p>
         <TotalsRow t={c.totals} title="All time" />

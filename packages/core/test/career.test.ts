@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  baseXp,
   careerDelta,
+  effortXp,
+  hardSeconds,
   computeCareer,
   fastestEfforts,
   levelFor,
@@ -52,11 +55,34 @@ describe('levels', () => {
     expect(levelFor(xpForLevel(2)).n).toBe(2);
     expect(levelFor(xpForLevel(2) - 1).n).toBe(1);
     expect(xpForLevel(11) - xpForLevel(10)).toBeGreaterThan(xpForLevel(3) - xpForLevel(2));
-    expect(levelFor(1e12).next).toBeNull();
   });
 
-  it('gives a typical hour about 300 XP', () => {
+  it('has no top level', () => {
+    for (const n of [2, 50, 100, 101, 500, 2000]) {
+      expect(levelFor(xpForLevel(n)).n).toBe(n);
+      expect(levelFor(xpForLevel(n) - 1).n).toBe(n - 1);
+    }
+    const big = levelFor(1e12);
+    expect(big.n).toBeGreaterThan(100);
+    expect(big.next).toBeGreaterThan(big.xp);
+  });
+
+  it('gives a typical hour about 300 base XP', () => {
     expect(rideXp({ id: 'x', distanceM: 30000, movingS: 3600, ascentM: 300, workKj: 700 })).toBe(300);
+  });
+
+  it('adds an effort bonus for hard minutes on top of the base', () => {
+    // 10 min easy, 20 min at threshold, 5 min above, against FTP 250 (30 s smoothing blurs the edges).
+    const p = [...Array(600).fill(150), ...Array(1200).fill(250), ...Array(300).fill(300)];
+    const h = hardSeconds(p, 250);
+    expect(h.threshold).toBeGreaterThan(1150);
+    expect(h.vo2).toBeGreaterThan(270);
+    const easy: CareerRide = { id: 'e', distanceM: 20000, movingS: 2100, ascentM: 0, workKj: 300 };
+    const hard: CareerRide = { ...easy, id: 'h', facts: { v: 2, maxSpeedMs: 10, efforts: {}, hard: h, ftpW: 250 } };
+    expect(baseXp(hard)).toBe(baseXp(easy));
+    expect(effortXp(easy)).toBe(0);
+    expect(effortXp(hard)).toBeGreaterThan(80); // ~20 × 3 + 5 × 5 + a little tempo
+    expect(rideXp(hard)).toBe(baseXp(hard) + effortXp(hard));
   });
 });
 
@@ -102,6 +128,7 @@ describe('career', () => {
     const next = ride('b', 1, 42, { facts: { v: 1, maxSpeedMs: 16, efforts: { '40000': 4400 } } });
     const d = careerDelta(computeCareer(prev, NOW), computeCareer([...prev, next], NOW), 'b');
     expect(d.xpGained).toBeGreaterThan(rideXp(next));
+    expect(d.xp.base + d.xp.effort + d.xp.achievements).toBe(d.xpGained);
     expect(d.newAchievements.map((a) => a.id)).toContain('ride-40');
     expect(d.newAchievements.map((a) => a.id)).toContain('tt40-75');
     const speed = d.newRecords.find((r) => r.id === 'max-speed');

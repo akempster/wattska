@@ -10,8 +10,12 @@ import { snap } from '../store.ts';
 const BEHIND_M = 250;
 const AHEAD_M = 1750;
 
-function gradeColour(g: number): string {
-  // Flat → teal, 4 % → amber, 8 %+ → red, descents → blue.
+/** Grade rounded to 0.1 %, so a road at exactly 5 % doesn't flicker across a colour boundary. */
+export const steadyGrade = (g: number) => Math.round(g * 1000) / 1000;
+
+function gradeColour(raw: number): string {
+  // Flat → teal, 2 % → amber, 5 % → orange, 8 %+ → red, descents → blue. Opaque, so strips never double up.
+  const g = steadyGrade(raw);
   if (g < -0.01) return '#3b82f6';
   if (g < 0.02) return '#2bb38a';
   if (g < 0.05) return '#d9a400';
@@ -64,15 +68,19 @@ function render(ctx: CanvasRenderingContext2D, w: number, h: number, route: Rout
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, w, mainH);
 
-  // Sample the visible window.
+  // Sample the visible window at points fixed to the road (not to the screen), so colours
+  // don't shimmer as the view scrolls. One extra column covers the right edge.
   const from = d - BEHIND_M;
   const to = d + AHEAD_M;
-  const cols = Math.max(60, Math.min(400, Math.round(w / 3)));
+  const cols0 = Math.max(60, Math.min(400, Math.round(w / 3)));
+  const spanM = (to - from) / cols0;
+  const start = Math.floor(from / spanM) * spanM;
+  const cols = cols0 + 1;
   const eles: number[] = [];
   let lo = Infinity;
   let hi = -Infinity;
   for (let i = 0; i <= cols; i++) {
-    const x = from + ((to - from) * i) / cols;
+    const x = start + spanM * i;
     const e = route.loop || (x >= 0 && x <= route.lengthM) ? elevationAt(route, x) : elevationAt(route, Math.max(0, Math.min(route.lengthM, x)));
     eles.push(e);
     lo = Math.min(lo, e);
@@ -84,33 +92,34 @@ function render(ctx: CanvasRenderingContext2D, w: number, h: number, route: Rout
   const top = mainH * 0.28;
   const bottom = mainH * 0.86;
   const yOf = (e: number) => bottom - ((e - (mid - range / 2)) / range) * (bottom - top);
-  const xOf = (i: number) => (w * i) / cols;
+  const xOf = (i: number) => (w * (start + spanM * i - from)) / (to - from);
 
   // Distant hills for depth.
   ctx.fillStyle = 'rgba(255,255,255,0.04)';
   ctx.beginPath();
   ctx.moveTo(0, mainH);
   for (let i = 0; i <= cols; i++) {
-    const x = from + ((to - from) * i) / cols;
+    const x = start + spanM * i;
     ctx.lineTo(xOf(i), mainH * 0.45 + Math.sin(x / 420) * 22 + Math.sin(x / 170) * 9);
   }
   ctx.lineTo(w, mainH);
   ctx.fill();
 
-  // Ground, coloured by local grade.
-  const spanM = (to - from) / cols;
+  // Ground, coloured by local grade: each run of one colour is a single shape.
+  let i0 = 0;
   for (let i = 0; i < cols; i++) {
-    const g = (eles[i + 1]! - eles[i]!) / spanM;
-    ctx.fillStyle = gradeColour(g);
-    ctx.globalAlpha = 0.85;
+    const c = gradeColour((eles[i + 1]! - eles[i]!) / spanM);
+    const next = i + 1 < cols ? gradeColour((eles[i + 2]! - eles[i + 1]!) / spanM) : null;
+    if (c === next) continue;
+    ctx.fillStyle = c;
     ctx.beginPath();
-    ctx.moveTo(xOf(i), yOf(eles[i]!));
-    ctx.lineTo(xOf(i + 1) + 0.5, yOf(eles[i + 1]!));
-    ctx.lineTo(xOf(i + 1) + 0.5, mainH);
-    ctx.lineTo(xOf(i), mainH);
+    ctx.moveTo(xOf(i0), mainH);
+    for (let k = i0; k <= i + 1; k++) ctx.lineTo(xOf(k), yOf(eles[k]!));
+    ctx.lineTo(xOf(i + 1), mainH);
+    ctx.closePath();
     ctx.fill();
+    i0 = i + 1;
   }
-  ctx.globalAlpha = 1;
   ctx.strokeStyle = 'rgba(255,255,255,0.85)';
   ctx.lineWidth = 2;
   ctx.beginPath();
