@@ -4,6 +4,10 @@
  */
 import { computed, signal } from '@preact/signals';
 import {
+  actionFor,
+  inputId,
+  keyCode,
+  type ControlAction as CoreControlAction,
   BUILTIN_WORKOUTS,
   CommandThrottle,
   DEFAULT_STANDUP,
@@ -241,9 +245,17 @@ export const standUpPrompt = signal<StandUpPrompt | null>(null);
 export const standUpScore = signal({ completed: 0, prompted: 0, streak: 0 });
 export const workouts = signal<WorkoutSummary[]>(BUILTIN_WORKOUTS.map(summariseWorkout));
 /** Last remote/gamepad/key action, for the controls test panel. */
-export const lastInput = signal<{ source: string; code: string; action: string | null; at: number; raw?: string } | null>(
-  null,
-);
+export const lastInput = signal<{
+  source: string;
+  code: string;
+  /** Binding id, e.g. click:up, key:ArrowUp, pad:12. */
+  input: string;
+  action: string | null;
+  at: number;
+  raw?: string;
+} | null>(null);
+/** Shown briefly on the ride screen after each shift. */
+export const shiftFlash = signal<{ gear: number; dir: 1 | -1; by: string; at: number; limit: boolean } | null>(null);
 
 export interface FinishedRide {
   record: RideRecord;
@@ -325,9 +337,10 @@ function attach(kind: DeviceKind, dev: Device): void {
   });
   dev.on('log', (m) => log(`${kind}: ${m}`));
   dev.on('button', ({ button, raw }) => {
-    const action = ZWIFT_MAP[button] ?? null;
-    lastInput.value = { source: dev.name, code: button, action, at: Date.now(), raw };
-    if (action) controlAction(action);
+    const input = inputId('click', button);
+    const action = actionFor(activeSetup.value.controls, input);
+    lastInput.value = { source: dev.name, code: button, input, action, at: Date.now(), raw };
+    if (action) controlAction(action, `Click ${button}`);
   });
 }
 
@@ -656,14 +669,14 @@ function rideName(r: RideRecord): string {
 
 // ------------------------------------------------------- remote controls
 
-export type ControlAction = 'up' | 'down' | 'lap' | 'pause' | 'skip' | 'standup-skip' | 'start';
+export type ControlAction = CoreControlAction | 'start';
 
 /**
  * Context-sensitive controls shared by keyboard, Bluetooth remotes (which
  * appear as keyboards) and gamepads. "up"/"down" adjust ERG watts, workout
  * intensity, or trainer difficulty depending on the ride mode.
  */
-export function controlAction(a: ControlAction): void {
+export function controlAction(a: ControlAction, by = 'screen'): void {
   const eng = ride.value;
   if (!eng) return;
   const now = Date.now();
@@ -686,6 +699,9 @@ export function controlAction(a: ControlAction): void {
       coach?.skip(eng.movingMs / 1000);
       standUpPrompt.value = null;
       break;
+    case 'turn-left':
+    case 'turn-right':
+      break; // reserved for route navigation (junctions), not built yet
     case 'up':
     case 'down': {
       const sign = a === 'up' ? 1 : -1;
@@ -694,41 +710,17 @@ export function controlAction(a: ControlAction): void {
       else if (eng.mode === 'erg') adjustErg(sign * 10);
       else if (eng.virtualShifting) {
         // Send the new gear's feel at once rather than waiting for the throttle.
-        if (eng.shift(sign)) throttle.reset();
+        const moved = eng.shift(sign);
+        if (moved) throttle.reset();
+        shiftFlash.value = { gear: eng.gear, dir: sign as 1 | -1, by, at: Date.now(), limit: !moved };
       } else saveFeel({ ...feel.value, difficultyPct: Math.max(0, Math.min(100, feel.value.difficultyPct + sign * 10)) });
       break;
     }
   }
 }
 
-/** Key → action. Cheap Bluetooth remotes send media/volume/page/arrow keys. */
-const KEY_MAP: Record<string, ControlAction> = {
-  ArrowUp: 'up',
-  ArrowRight: 'up',
-  PageUp: 'up',
-  AudioVolumeUp: 'up',
-  MediaTrackNext: 'up',
-  '+': 'up',
-  '=': 'up',
-  ArrowDown: 'down',
-  ArrowLeft: 'down',
-  PageDown: 'down',
-  AudioVolumeDown: 'down',
-  MediaTrackPrevious: 'down',
-  '-': 'down',
-  ' ': 'pause',
-  Enter: 'pause',
-  MediaPlayPause: 'pause',
-  l: 'lap',
-  L: 'lap',
-  s: 'skip',
-  S: 'skip',
-  x: 'standup-skip',
-  X: 'standup-skip',
-};
-
 export function keyAction(e: KeyboardEvent): ControlAction | null {
-  return KEY_MAP[e.key] ?? null;
+  return actionFor(activeSetup.value.controls, inputId('key', keyCode(e.key)));
 }
 
 /** Only typing fields swallow keys; checkboxes, sliders and buttons keep remote keys working. */
@@ -742,46 +734,13 @@ function isTextEntry(t: EventTarget | null): boolean {
 
 window.addEventListener('keydown', (e) => {
   if (isTextEntry(e.target)) return;
+  const code = keyCode(e.key);
   const action = keyAction(e);
-  lastInput.value = { source: 'key', code: e.key === ' ' ? 'Space' : e.key, action, at: Date.now() };
+  lastInput.value = { source: 'key', code, input: inputId('key', code), action, at: Date.now() };
   if (!action || !ride.value) return;
   e.preventDefault();
-  controlAction(action);
+  controlAction(action, `key ${code}`);
 });
-
-/** Standard-mapping gamepad buttons → actions. */
-const PAD_MAP: Record<number, ControlAction> = {
-  0: 'pause', // A / cross
-  1: 'lap', // B / circle
-  2: 'skip', // X / square
-  3: 'standup-skip', // Y / triangle
-  4: 'down', // LB
-  5: 'up', // RB
-  12: 'up', // d-pad up
-  13: 'down', // d-pad down
-  14: 'down', // d-pad left
-  15: 'up', // d-pad right
-};
-/**
- * Zwift controller buttons → actions. Click: + / −. Play and Ride: shift
- * paddles and d-pad shift; A/B/Y/Z mirror the gamepad face buttons.
- */
-export const ZWIFT_MAP: Record<string, ControlAction> = {
-  plus: 'up',
-  minus: 'down',
-  shiftUpRight: 'up',
-  shiftUpLeft: 'up',
-  shiftDownRight: 'down',
-  shiftDownLeft: 'down',
-  up: 'up',
-  right: 'up',
-  down: 'down',
-  left: 'down',
-  a: 'pause',
-  b: 'lap',
-  z: 'skip',
-  y: 'standup-skip',
-};
 
 const padDown = new Map<string, boolean>();
 
@@ -793,9 +752,10 @@ export function pollGamepads(): void {
       const key = `${gp.index}:${i}`;
       const was = padDown.get(key) ?? false;
       if (b.pressed && !was) {
-        const action = PAD_MAP[i] ?? null;
-        lastInput.value = { source: `gamepad ${gp.id.slice(0, 40)}`, code: `button ${i}`, action, at: Date.now() };
-        if (action) controlAction(action);
+        const input = inputId('pad', i);
+        const action = actionFor(activeSetup.value.controls, input);
+        lastInput.value = { source: `gamepad ${gp.id.slice(0, 40)}`, code: `button ${i}`, input, action, at: Date.now() };
+        if (action) controlAction(action, `pad ${i}`);
       }
       padDown.set(key, b.pressed);
     });

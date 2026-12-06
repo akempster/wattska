@@ -12,6 +12,21 @@ function Tile({ label, value, unit, big, tone }: { label: string; value: string;
   );
 }
 
+/** Gear number with a bar showing where it sits between easiest (left) and hardest (right). */
+function GearTile({ n, of }: { n: number; of: number }) {
+  return (
+    <div class="tile gear-tile" aria-label={`Gear ${n} of ${of}`}>
+      <div class="tile-label">Gear</div>
+      <div class="tile-value">{n}</div>
+      <div class="gear-bar" aria-hidden="true">
+        {Array.from({ length: of }, (_, i) => (
+          <span key={i} class={i + 1 === n ? 'on' : i + 1 < n ? 'below' : ''} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 const dash = (v: number | null | undefined, digits = 0) => (v == null ? '–' : v.toFixed(digits));
 
 function gradeTone(g: number): string | undefined {
@@ -37,9 +52,7 @@ export function Hud({ s, ftp, tiles }: { s: RideSnapshot; ftp?: number; tiles?: 
               : 'Power 3s'
         } value={dash(s.power3sW)} unit="W" big tone={powerTone} />}
       {/* The gear is how virtual shifting talks back, so it always shows while shifting is on and the trainer simulates the road. */}
-      {s.gear && (s.mode === 'sim' || (s.mode === 'workout' && s.workout?.targetW == null)) && (
-        <Tile label={`Gear · ratio ${s.gear.ratio.toFixed(2)}`} value={String(s.gear.n)} unit={`/${s.gear.of}`} />
-      )}
+      {s.gear && (s.mode === 'sim' || (s.mode === 'workout' && s.workout?.targetW == null)) && <GearTile n={s.gear.n} of={s.gear.of} />}
       {show('hr') && <Tile label="Heart rate" value={dash(s.heartRateBpm)} unit="bpm" />}
       {show('cadence') && <Tile label="Cadence" value={dash(s.cadenceRpm)} unit="rpm" />}
       {show('speed') && <Tile label="Speed" value={fmtKmh(s.speedMs)} unit="km/h" />}

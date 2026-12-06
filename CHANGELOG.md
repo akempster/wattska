@@ -5,6 +5,8 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ## [Unreleased]
 
 ### Added
+- Remappable controls: Settings → Controls lists every Zwift controller button, key and gamepad button with what it does; change any of them, add a new one by pressing it, or reset. Stored per setup.
+- Shift feedback: a gear tile with a bar from easiest to hardest, and a brief "▲ 15 · Click up" on each shift.
 - Virtual shifting for a fixed physical gear such as the Zwift Cog: 24 gears, shifted with the Click's + and −, the arrow keys or on-screen buttons, and shown on the ride screen. Turn it on in Settings → Rider → Shifting. Works through the trainer's simulation mode, so it suits FE-C and FTMS alike.
 - Zwift Click (and Play/Ride) as a Bluetooth remote: + and − act as Up/Down (ERG watts, workout intensity or trainer difficulty). Untested on real hardware; raw messages are logged and shown on the Devices page.
 - Setups: named presets for the view, which devices to pair, ride screen tiles, trainer feel, stand-up prompts and the last ride choices. Stored on the server; each device picks its own. Edit them in Settings → Setups and choose one on the Ride page.
@@ -14,6 +16,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - Zwift Click v2 battery level (protobuf field 2) and repeated "unknown message" log lines; Z (bit 7) is mapped, and any unmapped button shows as `bitN` on the Devices page.
 
 ### Changed
+- Default controls: Up/Down shift (harder/easier); Left/Right on the Click, arrow keys and d-pad no longer shift, and are kept for turning at junctions later.
 - Trainer difficulty now scales climbs only. Descents are sent in full, so the trainer's motor can keep the flywheel turning when you coast.
 - Trainer feel and stand-up prompt settings are now part of the active setup (carried over from earlier per-device settings).
 - Bluetooth connects now time out after 20 s with a hint (the device is usually held by another app) instead of hanging; they run one at a time, and each step (link up, services, ready) is logged to the trace.

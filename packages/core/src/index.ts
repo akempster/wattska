@@ -12,3 +12,4 @@ export * from './standup.ts';
 export * from './version.ts';
 export * from './setup.ts';
 export * from './shifting.ts';
+export * from './controls.ts';

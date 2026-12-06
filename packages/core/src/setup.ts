@@ -7,6 +7,7 @@
  * client remembers which one it uses.
  */
 import { DEFAULT_FEEL, type RideMode, type TrainerFeel } from './control.ts';
+import { normaliseBindings, type Bindings } from './controls.ts';
 import { DEFAULT_STANDUP, type StandUpSettings } from './standup.ts';
 
 /** Ride views. Only the profile view (A) exists so far; the others come with M2+. */
@@ -51,6 +52,8 @@ export interface Setup {
   ride: SetupRideDefaults;
   feel: TrainerFeel;
   standUp: StandUpSettings;
+  /** Button and key bindings that differ from the defaults (see controls.ts). */
+  controls: Bindings;
 }
 
 export const DEFAULT_SETUP: Setup = {
@@ -62,6 +65,7 @@ export const DEFAULT_SETUP: Setup = {
   ride: { mode: 'sim', routeId: 'rolling', ergWatts: 150, workoutId: 'recovery-30', intensityPct: 100 },
   feel: { ...DEFAULT_FEEL },
   standUp: { ...DEFAULT_STANDUP },
+  controls: {},
 };
 
 const MAX_SETUPS = 50;
@@ -136,6 +140,7 @@ export function normaliseSetup(raw: unknown, fallbackId = DEFAULT_SETUP.id): Set
       onClimbs: bool(su.onClimbs, D.standUp.onClimbs),
       climbGrade: num(su.climbGrade, 0.01, 0.2, D.standUp.climbGrade),
     },
+    controls: normaliseBindings(r.controls),
   };
 }
 

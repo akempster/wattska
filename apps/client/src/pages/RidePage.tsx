@@ -1,8 +1,9 @@
 import { useSignal } from '@preact/signals';
-import { useEffect } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { fmtDuration, fmtKm, guessFtp, type RideMode, type Route, type Workout } from '@neutron/core';
 import { api, downloadBytes, type PersonalBest } from '../api.ts';
 import {
+  shiftFlash,
   activateSetup,
   activeSetup,
   connectBle,
@@ -471,6 +472,7 @@ function Riding() {
       {s && <Hud s={s} ftp={s.workout?.ftpW ?? profile.value.ftpW} tiles={activeSetup.value.hud} />}
       <WorkoutPanel />
       <StandUpOverlay />
+      <ShiftFlash />
       <div class="ride-controls">
         {s?.state === 'ready' && (
           <button class="primary big" onClick={startRide}>
@@ -503,7 +505,7 @@ function Riding() {
                 <button onClick={() => controlAction('down')} aria-label="Shift to an easier gear">
                   − Gear
                 </button>
-                <span class="erg-target">{s.gear.n}</span>
+                <span class="erg-target">Gear {s.gear.n}</span>
                 <button onClick={() => controlAction('up')} aria-label="Shift to a harder gear">
                   Gear +
                 </button>
@@ -542,4 +544,23 @@ function Riding() {
 
 export function RidePage({ go }: { go: (page: string) => void }) {
   return ride.value ? <Riding /> : <Setup key={activeSetup.value.id} go={go} />;
+}
+
+/** Brief "▲ 15 · Click up" after each shift, so you learn which button does what. */
+function ShiftFlash() {
+  const f = shiftFlash.value;
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!f) return;
+    const t = setTimeout(() => tick((n) => n + 1), 1300);
+    return () => clearTimeout(t);
+  }, [f?.at]);
+  if (!f || Date.now() - f.at > 1200) return null;
+  return (
+    <div class={`shift-flash${f.limit ? ' limit' : ''}`} key={f.at} role="status">
+      <span class="shift-arrow">{f.dir > 0 ? '▲' : '▼'}</span>
+      <span class="shift-gear">{f.gear}</span>
+      <span class="shift-by">{f.limit ? (f.dir > 0 ? 'hardest gear' : 'easiest gear') : f.by}</span>
+    </div>
+  );
 }

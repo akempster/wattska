@@ -6,8 +6,14 @@ import {
   estimateCdA,
   steadySpeed,
   DEFAULT_PHYSICS,
+  bindingsFor,
+  CONTROL_ACTIONS,
+  DEFAULT_BINDINGS,
   HUD_TILES,
+  normaliseBindings,
   setupIdFromName,
+  type ControlActionId,
+  type InputSource,
   totalMassKg,
   VIEWS,
   type RiderProfile,
@@ -33,6 +39,7 @@ import {
   serverBuild,
   serverOnline,
   standUpSettings,
+  updateActiveSetup,
 } from '../store.ts';
 
 function Num({
@@ -338,56 +345,129 @@ function StandUpSettingsCard() {
   );
 }
 
+const SOURCES: { id: InputSource; label: string }[] = [
+  { id: 'click', label: 'Zwift Click / Play / Ride' },
+  { id: 'key', label: 'Keyboard & remotes' },
+  { id: 'pad', label: 'Gamepad' },
+];
+
+/** Friendlier names for input codes. */
+function inputLabel(input: string): string {
+  const [src, code = ''] = input.split(/:(.*)/s);
+  if (src === 'pad') {
+    const names: Record<string, string> = {
+      '0': 'A / ✕', '1': 'B / ○', '2': 'X / □', '3': 'Y / △', '4': 'LB', '5': 'RB', '6': 'LT', '7': 'RT',
+      '12': 'D-pad ↑', '13': 'D-pad ↓', '14': 'D-pad ←', '15': 'D-pad →',
+    };
+    return names[code] ?? `Button ${code}`;
+  }
+  if (src === 'click') {
+    const names: Record<string, string> = {
+      up: 'Up', down: 'Down', left: 'Left', right: 'Right', a: 'A', b: 'B', y: 'Y', z: 'Z', plus: '+ (Click v1)',
+      minus: '− (Click v1)', shiftUpLeft: 'Shift up (left)', shiftUpRight: 'Shift up (right)',
+      shiftDownLeft: 'Shift down (left)', shiftDownRight: 'Shift down (right)',
+    };
+    return names[code] ?? code;
+  }
+  const keys: Record<string, string> = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Space: 'Space' };
+  return keys[code] ?? code;
+}
+
 function ControlsCard() {
   const li = lastInput.value;
+  const source = useSignal<InputSource>('click');
+  const learning = useSignal<number | null>(null);
+  const overrides = activeSetup.value.controls;
+  const setBinding = (input: string, action: ControlActionId) =>
+    updateActiveSetup({ controls: normaliseBindings({ ...overrides, [input]: action }) });
+
+  // "Add a button": the next input pressed that has no row yet gets one (set to Nothing until you pick an action).
+  useEffect(() => {
+    if (learning.value == null || !li || li.at <= learning.value) return;
+    learning.value = null;
+    if (!(li.input in DEFAULT_BINDINGS) && !(li.input in overrides)) setBinding(li.input, 'none');
+    source.value = li.input.split(':')[0] as InputSource;
+  }, [li?.at]);
+
+  const rows = bindingsFor(overrides, source.value);
+  const changed = Object.keys(overrides).length;
   return (
-    <section class="card">
-      <h3>Controls &amp; remotes</h3>
+    <section class="card" id="controls">
+      <h3>Controls &amp; remotes · {activeSetup.value.name}</h3>
       <p class="hint">
-        Bluetooth media/page-turner remotes pair with the phone or laptop as keyboards; game controllers work through the
-        browser's gamepad support. "Up/down" change ERG watts or workout intensity; on a route they shift gear when virtual
-        shifting is on (Rider settings), otherwise they change trainer difficulty.
+        What each button or key does. Part of the active setup. "Up/down" change ERG watts or workout intensity; on a
+        route they shift gear when virtual shifting is on (Rider settings), otherwise they change trainer difficulty.
+        Left and right are kept for turning at junctions, which comes later.
       </p>
-      <table class="laps">
+      <div class="seg wrap">
+        {SOURCES.map((src) => (
+          <button key={src.id} class={source.value === src.id ? 'on' : ''} onClick={() => (source.value = src.id)}>
+            {src.label}
+          </button>
+        ))}
+      </div>
+      <table class="laps bindings">
         <thead>
           <tr>
-            <th style={{ textAlign: 'left' }}>Action</th>
-            <th style={{ textAlign: 'left' }}>Keyboard / remote</th>
-            <th style={{ textAlign: 'left' }}>Gamepad</th>
-            <th style={{ textAlign: 'left' }}>Zwift Click / Play</th>
+            <th style={{ textAlign: 'left' }}>Button</th>
+            <th style={{ textAlign: 'left' }}>Does</th>
           </tr>
         </thead>
         <tbody>
-          {[
-            ['Up', '↑ → PgUp + Vol+ Next', 'RB, d-pad ↑/→', '+, shift up'],
-            ['Down', '↓ ← PgDn − Vol− Prev', 'LB, d-pad ↓/←', '−, shift down'],
-            ['Start / pause', 'Space, Enter, Play/Pause', 'A', 'A'],
-            ['Lap', 'L', 'B', 'B'],
-            ['Skip workout step', 'S', 'X', 'Z'],
-            ['Skip stand-up prompt', 'X', 'Y', 'Y'],
-          ].map(([a, k, g, z]) => (
-            <tr key={a}>
-              <td style={{ textAlign: 'left' }}>{a}</td>
-              <td style={{ textAlign: 'left' }}>{k}</td>
-              <td style={{ textAlign: 'left' }}>{g}</td>
-              <td style={{ textAlign: 'left' }}>{z}</td>
-            </tr>
-          ))}
+          {rows.map(([input, action]) => {
+            const custom = input in overrides;
+            const lit = li && li.input === input && Date.now() - li.at < 2000;
+            return (
+              <tr key={input} class={lit ? 'lit' : ''}>
+                <td style={{ textAlign: 'left' }}>
+                  <span class="kbd">{inputLabel(input)}</span>
+                  {custom && <span class="hint"> · changed</span>}
+                </td>
+                <td style={{ textAlign: 'left' }}>
+                  <select
+                    value={action}
+                    aria-label={`Action for ${inputLabel(input)}`}
+                    onChange={(e) => setBinding(input, (e.target as HTMLSelectElement).value as ControlActionId)}
+                  >
+                    {CONTROL_ACTIONS.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.label}
+                      </option>
+                    ))}
+                  </select>
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
+      <div class="btns">
+        <button onClick={() => (learning.value = Date.now())} disabled={learning.value != null}>
+          {learning.value != null ? 'Press the button now…' : 'Add a button (press it)'}
+        </button>
+        <button
+          disabled={!changed}
+          onClick={() => {
+            if (confirm('Reset all buttons and keys to the defaults for this setup?')) updateActiveSetup({ controls: {} });
+          }}
+        >
+          Reset to defaults{changed ? ` (${changed} changed)` : ''}
+        </button>
+      </div>
       <p>
         Press a button to test:{' '}
         {li ? (
           <>
-            <span class="kbd">{li.code}</span> from {li.source} → {li.action ?? <i>not mapped</i>}
+            <span class="kbd">{inputLabel(li.input)}</span> from {li.source} →{' '}
+            {li.action ? CONTROL_ACTIONS.find((a) => a.id === li.action)?.label ?? li.action : <i>nothing</i>}
           </>
         ) : (
           <span class="hint">nothing yet</span>
         )}
       </p>
       <p class="hint">
-        Android may keep the volume keys for itself; the other keys work on every platform. Pair a Zwift Click on the Devices
-        page. Its + and − act like Up and Down here, so with virtual shifting they change gear.
+        Android may keep the volume keys for itself. Pair a Zwift Click on the Devices page; its buttons show up in the
+        test line above when pressed.
       </p>
     </section>
   );

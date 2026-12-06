@@ -657,3 +657,73 @@ dl.about dd {
   gap: 4px 16px;
   margin: 10px 0;
 }
+
+/* Virtual shifting */
+.gear-tile .gear-bar {
+  display: flex;
+  gap: 2px;
+  margin-top: 4px;
+}
+.gear-bar span {
+  flex: 1;
+  height: 5px;
+  border-radius: 2px;
+  background: #ffffff1f;
+}
+.gear-bar span.below {
+  background: #4dabf766;
+}
+.gear-bar span.on {
+  background: #4dabf7;
+  transform: scaleY(1.6);
+}
+.shift-flash {
+  position: absolute;
+  top: 38%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 10px 22px;
+  border-radius: 14px;
+  background: #0d1117dd;
+  border: 1px solid #4dabf7;
+  pointer-events: none;
+  animation: shift-fade 1.2s ease-out forwards;
+  z-index: 5;
+}
+.shift-flash.limit {
+  border-color: #ffa94d;
+}
+.shift-arrow {
+  font-size: 28px;
+  color: #4dabf7;
+}
+.shift-flash.limit .shift-arrow {
+  color: #ffa94d;
+}
+.shift-gear {
+  font-size: 48px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.shift-by {
+  font-size: 14px;
+  color: var(--muted);
+}
+@keyframes shift-fade {
+  0%,
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.bindings select {
+  width: 100%;
+}
+.bindings tr.lit td {
+  background: #4dabf722;
+}
