@@ -28,6 +28,7 @@ export class TacxFecTrainer extends BleDevice implements Trainer {
   private lastCw: number | null = null;
   private rider: { riderKg: number; bikeKg: number } | null = null;
   private merged: DeviceData = {};
+  private lastStatus = '';
 
   static async request(): Promise<TacxFecTrainer> {
     const dev = await navigator.bluetooth.requestDevice({
@@ -62,7 +63,11 @@ export class TacxFecTrainer extends BleDevice implements Trainer {
     if (!p) return;
     const st = fecCommandStatus(p);
     if (st) {
-      if (st.status !== 'pass') this.log(`command 0x${st.lastCommand.toString(16)}: ${st.status}`);
+      // 0xff = no command received yet: the trainer reports that every couple of seconds until the first one.
+      const key = `${st.lastCommand}:${st.status}`;
+      if (st.lastCommand !== 0xff && st.status !== 'pass' && key !== this.lastStatus)
+        this.log(`command 0x${st.lastCommand.toString(16)}: ${st.status}`);
+      this.lastStatus = key;
       return;
     }
     const d = fecDecode(p);
