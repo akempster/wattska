@@ -1,4 +1,4 @@
-import type { BuildInfo, FitDetail, FitSummary, RiderProfile, Route, RouteSummary, Setup, Workout, WorkoutSummary } from '@neutron/core';
+import type { BuildInfo, Career, CareerDelta, FitDetail, FitSummary, RiderProfile, Route, RouteSummary, Setup, Workout, WorkoutSummary } from '@neutron/core';
 import { BUILD } from './build.ts';
 import type { Trace } from '@neutron/devices';
 
@@ -77,7 +77,8 @@ export const api = {
       method: 'POST',
       headers: { 'content-type': 'application/octet-stream' },
       body: fit as Uint8Array<ArrayBuffer>,
-    }).then((r) => json<{ ride: RideIndexEntry; duplicate: boolean; pbs: PersonalBest[] }>(r)),
+    }).then((r) => json<{ ride: RideIndexEntry; duplicate: boolean; pbs: PersonalBest[]; career?: CareerDelta }>(r)),
+  career: () => call('/api/career').then((r) => json<Career>(r)),
   rideDetail: (id: string) =>
     call(`/api/rides/${encodeURIComponent(id)}/detail`).then((r) =>
       json<{ ride: RideIndexEntry; detail: FitDetail; allTime: CurveBest }>(r),

@@ -727,3 +727,84 @@ dl.about dd {
 .bindings tr.lit td {
   background: #4dabf722;
 }
+
+/* Career */
+.level {
+  margin: 8px 0;
+}
+.level-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.level-n {
+  font-size: 22px;
+  font-weight: 700;
+}
+.level-bar,
+.badge-progress {
+  display: block;
+  height: 10px;
+  border-radius: 5px;
+  background: #ffffff14;
+  overflow: hidden;
+  margin-top: 4px;
+}
+.badge-progress {
+  height: 5px;
+}
+.level-bar span,
+.badge-progress span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #4dabf7, #8ce99a);
+}
+.level-up {
+  font-size: 20px;
+  font-weight: 700;
+  color: #ffd43b;
+}
+.badges {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+  margin: 8px 0;
+}
+.badge {
+  display: flex;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid #ffffff14;
+  opacity: 0.55;
+}
+.badge.got {
+  opacity: 1;
+}
+.badge.got.bronze {
+  border-color: #c08457;
+}
+.badge.got.silver {
+  border-color: #ced4da;
+}
+.badge.got.gold {
+  border-color: #ffd43b;
+}
+.badge-icon {
+  font-size: 26px;
+}
+.badge-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.career-gains {
+  margin-top: 10px;
+}
+.records td {
+  vertical-align: top;
+}

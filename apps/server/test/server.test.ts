@@ -166,6 +166,15 @@ describe('power curve, bests and detail', () => {
     expect(d.allTime['60'].watts).toBe(150);
     r = await app.inject({ method: 'GET', url: '/api/stats/bests' });
     expect(r.json().distance.value).toBeGreaterThan(0);
+    // Career: the upload reports what the ride earned, and /api/career sums up every ride.
+    expect(first.career.newAchievements.map((a: { id: string }) => a.id)).toContain('rides-1');
+    expect(first.career.xpGained).toBeGreaterThan(0);
+    expect(second.ride.facts.maxSpeedMs).toBeGreaterThan(0);
+    r = await app.inject({ method: 'GET', url: '/api/career' });
+    const c = r.json();
+    expect(c.totals.rides).toBe(2);
+    expect(c.level.n).toBeGreaterThanOrEqual(1);
+    expect(c.records.allTime.some((x: { id: string }) => x.id === 'max-speed')).toBe(true);
   });
 });
 

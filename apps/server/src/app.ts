@@ -2,6 +2,11 @@ import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { existsSync } from 'node:fs';
 import {
+  careerDelta,
+  computeCareer,
+  rideFacts,
+  type CareerRide,
+  type RideFacts,
   normaliseSetups,
   BUILTIN_WORKOUTS,
   buildRoute,
@@ -35,6 +40,8 @@ export interface RideIndexEntry {
   summary: FitSummary;
   /** Mean-maximal power by duration (s → W). */
   curve?: Record<string, number>;
+  /** Max speed and fastest efforts, worked out once from the samples (see core career.ts). */
+  facts?: RideFacts;
   /** App version that recorded the ride, and server version that stored it. */
   clientVersion?: string;
   serverVersion?: string;
@@ -78,9 +85,25 @@ export function newBests(prev: RideIndexEntry[], ride: RideIndexEntry): Personal
   return out;
 }
 
-function curveFor(bytes: Uint8Array): Record<string, number> {
+/** Power curve and career facts from a ride's samples (one decode). */
+function analyse(bytes: Uint8Array): { curve: Record<string, number>; facts: RideFacts } {
   const d = decodeFitDetail(bytes);
-  return powerCurve(d.power.map((p) => p ?? 0), CURVE_DURATIONS);
+  return { curve: powerCurve(d.power.map((p) => p ?? 0), CURVE_DURATIONS), facts: rideFacts(d) };
+}
+
+export function careerRide(r: RideIndexEntry): CareerRide {
+  const t = totals(r);
+  return {
+    id: r.id,
+    date: r.summary.startTime,
+    name: r.name,
+    distanceM: t.distance,
+    movingS: t.duration,
+    ascentM: t.climb,
+    workKj: t.work,
+    curve: r.curve,
+    facts: r.facts,
+  };
 }
 
 export interface AppOptions {
@@ -168,7 +191,28 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   });
 
   // ------------------------------------------------------------- rides
-  const loadRides = () => store.readJson<RideIndexEntry[]>('rides.json', []);
+  const readRides = () => store.readJson<RideIndexEntry[]>('rides.json', []);
+  /** The ride index; rides stored before career facts existed get them worked out once and saved. */
+  let backfilled = false;
+  const loadRides = async () => {
+    const rides = await readRides();
+    if (backfilled) return rides;
+    let changed = false;
+    for (const r of rides) {
+      if (r.facts) continue;
+      try {
+        const a = analyse(new Uint8Array(await store.read(r.file)));
+        r.facts = a.facts;
+        r.curve ??= a.curve;
+        changed = true;
+      } catch (e) {
+        app.log.warn({ ride: r.id, err: (e as Error).message }, 'could not work out ride facts');
+      }
+    }
+    if (changed) await store.writeJson('rides.json', rides);
+    backfilled = true;
+    return rides;
+  };
 
   app.post('/api/rides', async (req, reply) => {
     const body = req.body as Buffer;
@@ -193,18 +237,23 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
       uploadedAt: new Date().toISOString(),
       name: typeof q.name === 'string' ? q.name.slice(0, 120) : undefined,
       summary,
-      curve: curveFor(bytes),
+      ...analyse(bytes),
       clientVersion: clientVersionOf(req.headers),
       serverVersion: build.version,
     };
     const pbs = newBests(rides, entry);
+    const before = computeCareer(rides.map(careerRide));
     rides.unshift(entry);
     rides.sort((a, b) => (b.summary.startTime ?? '').localeCompare(a.summary.startTime ?? ''));
     await store.writeJson('rides.json', rides);
-    return reply.code(201).send({ ride: entry, duplicate: false, pbs });
+    const career = careerDelta(before, computeCareer(rides.map(careerRide)), entry.id);
+    return reply.code(201).send({ ride: entry, duplicate: false, pbs, career });
   });
 
   app.get('/api/rides', async () => ({ rides: await loadRides() }));
+
+  /** Level, totals, records (all time and past year) and achievements, worked out from every ride. */
+  app.get('/api/career', async () => computeCareer((await loadRides()).map(careerRide)));
 
   app.get('/api/rides/:id/fit', async (req, reply) => {
     const { id } = req.params as { id: string };
@@ -375,21 +424,8 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     return { ok: true };
   });
 
-  // Backfill power curves for rides uploaded before curves existed.
-  {
-    const rides = await loadRides();
-    let changed = false;
-    for (const r of rides) {
-      if (r.curve) continue;
-      try {
-        r.curve = curveFor(new Uint8Array(await store.read(r.file)));
-        changed = true;
-      } catch {
-        /* unreadable file: skip */
-      }
-    }
-    if (changed) await store.writeJson('rides.json', rides);
-  }
+  // Work out power curves and career facts for rides stored before they existed.
+  await loadRides();
 
   // ------------------------------------------------------------ client
   if (opts.clientDist && existsSync(opts.clientDist)) {

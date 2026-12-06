@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals';
 import { render } from 'preact';
+import { CareerPage } from './pages/CareerPage.tsx';
 import { DevicesPage } from './pages/DevicesPage.tsx';
 import { RideDetailPage } from './pages/RideDetailPage.tsx';
 import { RidePage } from './pages/RidePage.tsx';
@@ -9,8 +10,8 @@ import { BUILD } from './build.ts';
 import { compatibility, deviceStates, init, reloadApp, serverBuild, serverOnline, snap } from './store.ts';
 import './styles.css';
 
-type Page = 'ride' | 'devices' | 'rides' | 'settings';
-const PAGES: Page[] = ['ride', 'devices', 'rides', 'settings'];
+type Page = 'ride' | 'devices' | 'rides' | 'career' | 'settings';
+const PAGES: Page[] = ['ride', 'devices', 'rides', 'career', 'settings'];
 
 interface RouteState {
   page: Page;
@@ -81,6 +82,7 @@ function App() {
       {page === 'ride' && <RidePage go={go} />}
       {page === 'devices' && <DevicesPage />}
       {page === 'rides' && (sub ? <RideDetailPage id={sub} /> : <RidesPage />)}
+      {page === 'career' && <CareerPage />}
       {page === 'settings' && <SettingsPage section={sub} />}
     </>
   );

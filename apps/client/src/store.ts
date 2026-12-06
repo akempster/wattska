@@ -4,6 +4,7 @@
  */
 import { computed, signal } from '@preact/signals';
 import {
+  type CareerDelta,
   actionFor,
   inputId,
   keyCode,
@@ -261,6 +262,8 @@ export interface FinishedRide {
   record: RideRecord;
   fit: Uint8Array;
   pbs?: PersonalBest[];
+  /** XP, level, achievements and records this ride earned (from the server). */
+  career?: CareerDelta;
   /** Suggested FTP after a ramp test. */
   ftpEstimate?: number | null;
   upload: 'pending' | 'ok' | 'error' | 'offline';
@@ -654,7 +657,7 @@ async function uploadPending(id: string, fit: Uint8Array): Promise<void> {
     await kv.del(`pending-upload:${id}`);
     await kv.del(`pending-name:${id}`);
     if (finished.value?.record.id === id)
-      finished.value = { ...finished.value, upload: 'ok', serverId: res.ride.id, pbs: res.pbs };
+      finished.value = { ...finished.value, upload: 'ok', serverId: res.ride.id, pbs: res.pbs, career: res.career };
     log(`ride ${id} uploaded${res.duplicate ? ' (already on server)' : ''}`);
   } catch (e) {
     if (finished.value?.record.id === id)

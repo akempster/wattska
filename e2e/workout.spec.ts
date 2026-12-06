@@ -11,7 +11,7 @@ test('workout ride follows ERG targets and opens the ride detail page', async ({
   await expect(page.getByText('Simulated trainer (connected)')).toBeVisible();
 
   await page.getByRole('button', { name: 'Workout' }).click();
-  await page.getByRole('combobox').first().selectOption('sweetspot-3x10');
+  await page.getByRole('combobox', { name: 'Workout' }).selectOption('sweetspot-3x10');
   await page.getByRole('button', { name: 'Go to start line' }).click();
   await page.getByRole('button', { name: 'Start' }).click();
 

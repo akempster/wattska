@@ -5,6 +5,8 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ## [Unreleased]
 
 ### Added
+- Career page: level and XP (2 per minute, 5 per km, 1 per 10 m climbed, plus achievement bonuses), totals for all time and the past 12 months, weekly streak, records (fastest 5/10/20/40/50/100 km, top speed, longest ride and time, most climbing and work, 5 s to 60 min power) for all time and the past 12 months, and 28 achievements with progress. All worked out from stored rides, so past rides count. The end-of-ride screen shows the XP, level, achievements and records the ride earned.
+- `GET /api/career`; ride uploads also return what the ride earned. Each stored ride gains `facts` (top speed, fastest efforts), worked out once for older rides.
 - Remappable controls: Settings → Controls lists every Zwift controller button, key and gamepad button with what it does; change any of them, add a new one by pressing it, or reset. Stored per setup.
 - Shift feedback: a gear tile with a bar from easiest to hardest, and a brief "▲ 15 · Click up" on each shift.
 - Virtual shifting for a fixed physical gear such as the Zwift Cog: 24 gears, shifted with the Click's + and −, the arrow keys or on-screen buttons, and shown on the ride screen. Turn it on in Settings → Rider → Shifting. Works through the trainer's simulation mode, so it suits FE-C and FTMS alike.

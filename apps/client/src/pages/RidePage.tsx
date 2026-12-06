@@ -1,6 +1,7 @@
 import { useSignal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
-import { fmtDuration, fmtKm, guessFtp, type RideMode, type Route, type Workout } from '@neutron/core';
+import { fmtDuration, fmtKm, guessFtp, type CareerDelta, type RideMode, type Route, type Workout } from '@neutron/core';
+import { AchievementBadge, LevelBar, recordValue } from '../views/Career.tsx';
 import { api, downloadBytes, type PersonalBest } from '../api.ts';
 import {
   shiftFlash,
@@ -321,7 +322,8 @@ function Finished() {
   const s = f.record.stats;
   const name = `neutron-${new Date(f.record.startedAt).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.fit`;
   const powerPbs = (f.pbs ?? []).filter((p) => p.kind === 'power');
-  const otherPbs = (f.pbs ?? []).filter((p) => p.kind !== 'power');
+  // With the career summary below, distance/time/climb/work bests show there as records.
+  const otherPbs = f.career ? [] : (f.pbs ?? []).filter((p) => p.kind !== 'power');
   return (
     <section class="card finished">
       <h3>Last ride · {f.record.workout?.name ?? f.record.routeName}</h3>
@@ -356,7 +358,7 @@ function Finished() {
           </div>
         )}
       </div>
-      {(f.pbs?.length ?? 0) > 0 && (
+      {otherPbs.length + powerPbs.length > 0 && (
         <div class="pbs">
           <b>🏆 New personal bests</b>
           <ul class="plain">
@@ -367,6 +369,7 @@ function Finished() {
           </ul>
         </div>
       )}
+      {f.career && <CareerGains d={f.career} />}
       {f.ftpEstimate != null && (
         <div class="pbs">
           <b>Ramp test result: estimated FTP {f.ftpEstimate} W</b>
@@ -561,6 +564,35 @@ function ShiftFlash() {
       <span class="shift-arrow">{f.dir > 0 ? '▲' : '▼'}</span>
       <span class="shift-gear">{f.gear}</span>
       <span class="shift-by">{f.limit ? (f.dir > 0 ? 'hardest gear' : 'easiest gear') : f.by}</span>
+    </div>
+  );
+}
+
+/** XP, level, achievements and records this ride earned. */
+function CareerGains({ d }: { d: CareerDelta }) {
+  const levelUp = d.level.n > d.levelBefore;
+  const records = [...d.newRecords.map((r) => ({ ...r, scope: 'all time' })), ...d.newYearRecords.map((r) => ({ ...r, scope: 'past 12 months' }))];
+  return (
+    <div class="career-gains">
+      {levelUp && <div class="level-up">⬆ Level {d.level.n}!</div>}
+      <LevelBar level={d.level} gained={d.xpGained} />
+      {d.newAchievements.length > 0 && (
+        <div class="badges">
+          {d.newAchievements.map((a) => (
+            <AchievementBadge key={a.id} a={a} />
+          ))}
+        </div>
+      )}
+      {records.length > 0 && (
+        <ul class="plain">
+          {records.map((r) => (
+            <li key={`${r.id}-${r.scope}`}>
+              ⭐ {r.label}: <b>{recordValue(r)}</b> <span class="hint">({r.scope}{r.previous != null ? `, was ${recordValue({ kind: r.kind, value: r.previous })}` : ''})</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <a href="#career">Career →</a>
     </div>
   );
 }
