@@ -53,7 +53,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** How long to wait for the radio link, and then for service setup, before giving up. */
 export const CONNECT_TIMEOUT_MS = 20_000;
-export const SETUP_TIMEOUT_MS = 20_000;
+export const SETUP_TIMEOUT_MS = 30_000;
 
 export class TimeoutError extends Error {
   override name = 'TimeoutError';
@@ -91,6 +91,8 @@ export abstract class BleDevice extends Emitter<DeviceEvents> implements Device 
   protected q = new GattQueue();
   private userDisconnect = false;
   private reconnecting = false;
+  /** Pause between link-up and the first GATT request. */
+  protected settleMs = 0;
 
   protected readonly device: BluetoothDevice;
   constructor(device: BluetoothDevice) {
@@ -160,6 +162,8 @@ export abstract class BleDevice extends Emitter<DeviceEvents> implements Device 
         throw e;
       }
       this.log(`link up after ${secs(Date.now() - t0)}`);
+      // Give the device a moment (and Android time to re-encrypt a bonded link) before GATT requests.
+      await sleep(this.settleMs);
       await this.logServices(this.server);
       try {
         await withTimeout(this.setup(this.server), SETUP_TIMEOUT_MS, 'setup');
@@ -247,8 +251,16 @@ export abstract class BleDevice extends Emitter<DeviceEvents> implements Device 
     } catch (e) {
       if (e instanceof TimeoutError && opts.softNotify) {
         // Seen with a Garmin HRM 200 on Android Chrome: the strap streams fine in nRF Connect, but Chrome never
-        // confirms. Stay connected: if the notifications were in fact enabled, data still arrives.
-        this.log(`${name}: Chrome did not confirm notifications; staying connected in case data arrives anyway`);
+        // confirms and no data comes. Try once more after a pause (outside the queue, which the stuck call holds),
+        // then stay connected: if notifications do get enabled, data still arrives.
+        this.log(`${name}: Chrome did not confirm notifications; retrying once after 2 s`);
+        await sleep(2000);
+        try {
+          await withTimeout(ch.startNotifications(), 8000, `second notifications on ${name}`);
+          this.log(`${name}: notifications on at the second try`);
+        } catch (e2) {
+          this.log(`${name}: ${(e2 as Error).message}; staying connected in case data arrives anyway`);
+        }
         return ch;
       }
       if (e instanceof TimeoutError)
@@ -431,6 +443,7 @@ export class BleFtmsTrainer extends BleDevice implements Trainer {
 
 export class BleHeartRate extends BleDevice {
   readonly kind = 'hr' as const;
+  protected override settleMs = 1000;
 
   static async request(): Promise<BleHeartRate> {
     const dev = await navigator.bluetooth.requestDevice({
