@@ -27,6 +27,9 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - A trainer used for two roles (e.g. also as the cadence sensor, or FTMS then FE-C) shares one link; disconnecting one role no longer drops the other.
 - `npm run dev` stops with a clear message if its ports are taken or either process dies, and prints the server's version when it is up.
 
+### Security
+- `@fastify/static` 9 → 11, which also brings `glob` 14 and `minimatch` 10.2.x: fixes an authorization bypass and a path traversal in static file serving (GHSA-8pvw-jcv7-9cmj, GHSA-83w8-p2f5-377r) and two moderate `glob`/`minimatch` advisories. `npm audit` is clean. Dotfiles in the client build are no longer served (11's new default); there are none.
+
 ## [0.1.0] - 2026-12-04
 
 ### Added

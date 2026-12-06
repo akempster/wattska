@@ -7,8 +7,8 @@
     "start": "node src/main.ts"
   },
   "dependencies": {
+    "@fastify/static": "^11.0.0",
     "@neutron/core": "*",
-    "fastify": "^5.8.0",
-    "@fastify/static": "^9.0.0"
+    "fastify": "^5.8.0"
   }
 }
