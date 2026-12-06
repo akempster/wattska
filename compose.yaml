@@ -1,8 +1,8 @@
-# Usage:
-#   cp .env.example .env    # then edit
+# Usage (see docs/deploy.md):
+#   cp .env.example .env                         # then edit; .env is git-ignored
 #   npm run docker:build                         # build the image with its version baked in
 #   docker compose up -d                         # app only, http://<host>:8787
-#   docker compose --profile tls up -d           # app + Caddy HTTPS on 443
+#   docker compose --profile tls up -d --build   # app + Caddy HTTPS
 services:
   neutron:
     build:
@@ -21,17 +21,28 @@ services:
       - "${NEUTRON_PORT:-8787}:8787"
 
   caddy:
-    image: caddy:2.10
+    build:
+      context: docker
+      dockerfile: caddy.Dockerfile
+      args:
+        CADDY_DNS_PROVIDER: "${CADDY_DNS_PROVIDER:-}"
+    image: "neutron-caddy:${CADDY_DNS_PROVIDER:-internal}"
     profiles: ["tls"]
     restart: unless-stopped
     depends_on: [neutron]
     environment:
       NEUTRON_HOST: "${NEUTRON_HOST:-localhost}"
+      NEUTRON_TLS: "${NEUTRON_TLS:-internal}"
+      CADDY_DNS_PROVIDER: "${CADDY_DNS_PROVIDER:-}"
+      CADDY_DNS_TOKEN: "${CADDY_DNS_TOKEN:-}"
+      ACME_CA: "${ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}"
     ports:
       - "${NEUTRON_HTTPS_PORT:-443}:443"
     volumes:
       - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
+      # Certificates, keys and (for NEUTRON_TLS=internal) the root CA. A folder
+      # path here keeps them on the host, e.g. for backups.
+      - "${CADDY_DATA:-caddy_data}:/data"
 
 volumes:
   caddy_data:

@@ -5,6 +5,8 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ## [Unreleased]
 
 ### Added
+- HTTPS for deploys: the `tls` profile takes `NEUTRON_TLS=internal` (Caddy's own CA, root certificate also served at `/neutron-ca.crt`) or `NEUTRON_TLS=dns` (publicly trusted Let's Encrypt certificate through ACME DNS-01, with the `CADDY_DNS_PROVIDER` module built into a small Caddy image and its token read from `.env`). `CADDY_DATA` can keep Caddy's certificates and CA key in a host folder.
+- `docs/deploy.md` rewritten: first deploy, both certificate options with Android, Linux and Windows steps, version checks, updates, data and backups, rollback, running behind an existing reverse proxy, and troubleshooting.
 - Career page: level and XP (base: 2 per minute, 5 per km, 1 per 10 m climbed; effort bonus per minute against your FTP: tempo +1, threshold +3, above threshold +5; plus achievement bonuses; levels have no cap), totals for all time and the past 12 months, weekly streak, records (fastest 5/10/20/40/50/100 km, top speed, longest ride and time, most climbing and work, 5 s to 60 min power) for all time and the past 12 months, and 30 achievements with progress. All worked out from stored rides, so past rides count. The end-of-ride screen shows the XP, level, achievements and records the ride earned.
 - `GET /api/career`; ride uploads also return what the ride earned. Each stored ride gains `facts` (top speed, fastest efforts), worked out once for older rides.
 - Remappable controls: Settings → Controls lists every Zwift controller button, key and gamepad button with what it does; change any of them, add a new one by pressing it, or reset. Stored per setup.

@@ -1,8 +1,40 @@
-# TLS front for Web Bluetooth (needs a secure context).
-# Default: Caddy's internal CA. Install its root certificate on each client
-# (see docs/deploy.md). Swap `tls internal` for a DNS-01 setup later.
-{$NEUTRON_HOST} {
+# HTTPS front for Web Bluetooth, which needs a secure context.
+# Settings come from .env (see .env.example and docs/deploy.md):
+#   NEUTRON_HOST        hostname the clients use, e.g. neutron.home.example.org
+#   NEUTRON_TLS         internal: certificate from Caddy's own CA (install its root on each client)
+#                       dns:      publicly trusted certificate through ACME DNS-01
+#   CADDY_DNS_PROVIDER  for dns: the caddy-dns module built into the image, e.g. cloudflare, ionos
+#   CADDY_DNS_TOKEN     for dns: that provider's API token, read when Caddy runs
+#   ACME_CA             for dns: ACME directory; defaults to Let's Encrypt
+{
+	acme_ca {$ACME_CA:https://acme-v02.api.letsencrypt.org/directory}
+}
+
+# (a) ACME DNS-01. The server needs no open ports and the name needs no public
+# A record. Most caddy-dns modules take the token as their one argument; a few
+# want named fields, see the module's README. Public resolvers are used to check
+# the TXT record, so a LAN DNS server with local overrides doesn't get in the way.
+(tls_dns) {
+	tls {
+		dns {$CADDY_DNS_PROVIDER:none} {env.CADDY_DNS_TOKEN}
+		resolvers 1.1.1.1 9.9.9.9
+	}
+}
+
+# (b) Caddy's internal CA. Its root certificate is also served at
+# /neutron-ca.crt, to make installing it on a phone easier.
+(tls_internal) {
 	tls internal
+	handle /neutron-ca.crt {
+		root * /data/caddy/pki/authorities/local
+		rewrite * /root.crt
+		header Content-Type application/x-x509-ca-cert
+		file_server
+	}
+}
+
+{$NEUTRON_HOST:localhost} {
+	import tls_{$NEUTRON_TLS:internal}
 	encode gzip
 	reverse_proxy neutron:8787
 }

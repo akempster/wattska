@@ -12,3 +12,4 @@ traces/
 *.local.*
 .DS_Store
 build-info.json
+caddy-data/
