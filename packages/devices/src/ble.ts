@@ -21,7 +21,7 @@ import {
   UUID,
   type CpResponse,
 } from './protocol.ts';
-import { tracer } from './trace.ts';
+import { chKey, tracer } from './trace.ts';
 import {
   Emitter,
   type ConnState,
@@ -230,7 +230,10 @@ export abstract class BleDevice extends Emitter<DeviceEvents> implements Device 
     uuid: number | string,
     handler: (dv: DataView) => void,
   ): Promise<BluetoothRemoteGATTCharacteristic> {
-    const ch = await this.q.run(() => service.getCharacteristic(uuid));
+    const name = chKey(uuid);
+    const ch = await this.step(`characteristic ${name}`, () => service.getCharacteristic(uuid));
+    const p = ch.properties;
+    this.log(`${name}: ${['read', 'write', 'notify', 'indicate'].filter((k) => p[k as keyof typeof p]).join('/') || 'no properties'}`);
     ch.addEventListener('characteristicvaluechanged', () => {
       const dv = ch.value;
       // A replaced object (e.g. FTMS swapped for FE-C on the same trainer) may share characteristics: stay quiet.
@@ -238,8 +241,26 @@ export abstract class BleDevice extends Emitter<DeviceEvents> implements Device 
       tracer.rx(this.kind, uuid, dv);
       handler(dv);
     });
-    await this.q.run(() => ch.startNotifications());
+    try {
+      await this.step(`notifications on ${name}`, () => ch.startNotifications());
+    } catch (e) {
+      if (e instanceof TimeoutError)
+        throw new Error(
+          `${(e as Error).message}. The device may want to pair with the phone first: look for an Android pairing ` +
+            'request (dialog or notification) and accept it, or pair it once in Android Settings → Connected devices, then try again.',
+        );
+      throw e;
+    }
     return ch;
+  }
+
+  /** One logged GATT step with its own timeout, so a trace shows exactly where setup stalls. */
+  protected async step<T>(label: string, fn: () => Promise<T>, ms = 8000): Promise<T> {
+    const t0 = Date.now();
+    this.log(`${label}…`);
+    const r = await withTimeout(this.q.run(fn), ms, label);
+    this.log(`${label} ok (${secs(Date.now() - t0)})`);
+    return r;
   }
 }
 
@@ -264,7 +285,7 @@ export class BleFtmsTrainer extends BleDevice implements Trainer {
 
   protected async setup(server: BluetoothRemoteGATTServer): Promise<void> {
     this.haveControl = false;
-    const svc = await this.q.run(() => server.getPrimaryService(UUID.FTMS));
+    const svc = await this.step('FTMS service', () => server.getPrimaryService(UUID.FTMS));
     await this.readCapabilities(svc);
     await this.subscribe(svc, UUID.INDOOR_BIKE_DATA, (dv) => this.emit('data', parseIndoorBikeData(dv)));
     try {
@@ -406,7 +427,7 @@ export class BleHeartRate extends BleDevice {
   }
 
   protected async setup(server: BluetoothRemoteGATTServer): Promise<void> {
-    const svc = await this.q.run(() => server.getPrimaryService(UUID.HEART_RATE));
+    const svc = await this.step('heart rate service', () => server.getPrimaryService(UUID.HEART_RATE));
     await this.subscribe(svc, UUID.HEART_RATE_MEASUREMENT, (dv) => this.emit('data', parseHeartRate(dv)));
   }
 }
@@ -427,7 +448,7 @@ export class BleCadence extends BleDevice {
 
   protected async setup(server: BluetoothRemoteGATTServer): Promise<void> {
     this.decoder = new CscDecoder();
-    const svc = await this.q.run(() => server.getPrimaryService(UUID.CSC));
+    const svc = await this.step('cadence service', () => server.getPrimaryService(UUID.CSC));
     await this.subscribe(svc, UUID.CSC_MEASUREMENT, (dv) => {
       const d = this.decoder.parse(dv, Date.now());
       if (d.cadenceRpm != null) this.emit('data', d);

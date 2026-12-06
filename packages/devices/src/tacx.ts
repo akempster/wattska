@@ -45,7 +45,7 @@ export class TacxFecTrainer extends BleDevice implements Trainer {
   }
 
   protected async setup(server: BluetoothRemoteGATTServer): Promise<void> {
-    const svc = await this.q.run(() => server.getPrimaryService(FEC_UUID.SERVICE));
+    const svc = await this.step('FE-C service', () => server.getPrimaryService(FEC_UUID.SERVICE));
     this.tx = await this.q.run(() => svc.getCharacteristic(FEC_UUID.TX));
     await this.subscribe(svc, FEC_UUID.RX, (dv) => this.onPacket(dv));
     this.lastCw = null;
