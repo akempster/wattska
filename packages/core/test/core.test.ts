@@ -228,3 +228,21 @@ describe('FIT', () => {
     expect(normalizedPower([1, 2])).toBeNull();
   });
 });
+
+describe('sample routes', () => {
+  it('are loops that close, with sensible grades, enough for an hour of riding', () => {
+    const routes = syntheticRoutes();
+    expect(routes.length).toBeGreaterThanOrEqual(8);
+    for (const r of routes) {
+      const first = r.points[0]!.ele;
+      const last = r.points[r.points.length - 1]!.ele;
+      const lastStep = (first - last) / r.spacingM; // grade across the loop's join
+      expect(Math.abs(lastStep), `${r.id} join`).toBeLessThan(0.1);
+      let maxG = 0;
+      for (let d = 0; d < r.lengthM; d += 50) maxG = Math.max(maxG, Math.abs(gradeAt(r, d, 50, 0)));
+      expect(maxG, `${r.id} max grade`).toBeLessThan(0.09);
+    }
+    // At least four routes are 30 km or more (about an hour at 30 km/h) without looping.
+    expect(routes.filter((r) => r.lengthM >= 30000).length).toBeGreaterThanOrEqual(4);
+  });
+});
