@@ -15,6 +15,7 @@
  * - Messages start with a type byte followed by a protobuf body.
  */
 import { BleDevice } from './ble.ts';
+import { requestDevice } from './bluetooth.ts';
 import { toHex, UUID } from './protocol.ts';
 import { tracer } from './trace.ts';
 
@@ -235,10 +236,14 @@ export class ZwiftController extends BleDevice {
   private seenUnknown = new Set<number>();
 
   static async request(): Promise<ZwiftController> {
-    const dev = await navigator.bluetooth.requestDevice({
-      filters: [{ namePrefix: 'Zwift' }, { manufacturerData: [{ companyIdentifier: ZWIFT_COMPANY_ID }] }],
-      optionalServices: [ZWIFT_UUID.SERVICE, ZWIFT_UUID.SERVICE_FC82, UUID.BATTERY, UUID.DEVICE_INFO],
-    });
+    const dev = await requestDevice(
+      {
+        filters: [{ namePrefix: 'Zwift' }, { manufacturerData: [{ companyIdentifier: ZWIFT_COMPANY_ID }] }],
+        optionalServices: [ZWIFT_UUID.SERVICE, ZWIFT_UUID.SERVICE_FC82, UUID.BATTERY, UUID.DEVICE_INFO],
+      },
+      // The native picker takes one filter; the Click advertises 0xFC82 (spike, Dec 2026).
+      { services: [ZWIFT_UUID.SERVICE_FC82] },
+    );
     return new ZwiftController(dev);
   }
 

@@ -5,6 +5,8 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ## [Unreleased]
 
 ### Added
+- Android app support: inside the new Android app ([`neutron/android`](https://git.example.org/neutron/android)), Bluetooth goes through Android's own API instead of Chromium's Web Bluetooth, which since an Android 17 update can't turn on the Tacx Neo's FE-C notifications. The device code is unchanged; a small adapter (`packages/devices/src/bluetooth.ts`) stands in for Web Bluetooth and rediscovers services when Android 17 returns an empty list after connecting. The plugin's code loads only inside the app. See `docs/deploy.md` → Android app.
+- Traces record whether Bluetooth went through the Android app or the browser (`shell: native | browser`), and Settings → About shows it in the bug-report text.
 - Traces record each Bluetooth device's firmware and software revision when it offers them.
 - Five more sample routes, about an hour each at 200 W: Valley loop (30 km), Coast road (36 km, short sharp kickers), Two climbs (32 km, 4 % and 6 %), Hill repeats (8 km lap, 2 km at 7 %) and Endurance ramble (40 km, gentle).
 - HTTPS for deploys: the `tls` profile takes `NEUTRON_TLS=internal` (Caddy's own CA, root certificate also served at `/neutron-ca.crt`) or `NEUTRON_TLS=dns` (publicly trusted Let's Encrypt certificate through ACME DNS-01, with the `CADDY_DNS_PROVIDER` module built into a small Caddy image and its token read from `.env`). `CADDY_DATA` can keep Caddy's certificates and CA key in a host folder.

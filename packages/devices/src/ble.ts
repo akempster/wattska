@@ -21,6 +21,7 @@ import {
   UUID,
   type CpResponse,
 } from './protocol.ts';
+import { isNativeShell, requestDevice } from './bluetooth.ts';
 import { chKey, tracer } from './trace.ts';
 import {
   Emitter,
@@ -33,7 +34,7 @@ import {
 } from './types.ts';
 
 export function bluetoothAvailable(): boolean {
-  return typeof navigator !== 'undefined' && 'bluetooth' in navigator;
+  return isNativeShell() || (typeof navigator !== 'undefined' && 'bluetooth' in navigator);
 }
 
 export function secureContextOk(): boolean {
@@ -367,7 +368,7 @@ export class BleFtmsTrainer extends BleDevice implements Trainer {
   private haveControl = false;
 
   static async request(): Promise<BleFtmsTrainer> {
-    const dev = await navigator.bluetooth.requestDevice({
+    const dev = await requestDevice({
       filters: [{ services: [UUID.FTMS] }],
       optionalServices: [UUID.CYCLING_POWER, UUID.DEVICE_INFO, UUID.BATTERY, UUID.TACX_FEC],
     });
@@ -510,7 +511,7 @@ export class BleHeartRate extends BleDevice {
   readonly kind = 'hr' as const;
 
   static async request(): Promise<BleHeartRate> {
-    const dev = await navigator.bluetooth.requestDevice({
+    const dev = await requestDevice({
       filters: [{ services: [UUID.HEART_RATE] }],
       optionalServices: [UUID.BATTERY, UUID.DEVICE_INFO],
     });
@@ -541,7 +542,7 @@ export class BleCadence extends BleDevice {
   private decoder = new CscDecoder();
 
   static async request(): Promise<BleCadence> {
-    const dev = await navigator.bluetooth.requestDevice({
+    const dev = await requestDevice({
       filters: [{ services: [UUID.CSC] }],
       optionalServices: [UUID.BATTERY, UUID.DEVICE_INFO],
     });

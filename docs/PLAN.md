@@ -69,6 +69,15 @@
    - HUD layout
    - fan rules
    - default ride mode
+7. **Android app for Bluetooth (Dec 2026).**
+   - Since an Android 17 update, Chromium on Android can't turn on the Tacx Neo's FE-C notifications. Native apps can.
+   - A thin Capacitor app ([`neutron/android`](https://git.example.org/neutron/android)) opens the server's own
+     client in a WebView, so it has the same origin, API, IndexedDB and update flow as the PWA. Client updates still
+     ship by deploying the server.
+   - Only Bluetooth changes: `packages/devices/src/bluetooth.ts` gives the device classes `navigator.bluetooth` in a
+     browser, or a Web Bluetooth-shaped adapter over `@capacitor-community/bluetooth-le` in the app. The GATT queue,
+     timeouts, stall recovery and traces are shared. Details in [native-android.md](native-android.md).
+   - The browser PWA stays for desktops and for when Chromium is fixed.
 
 ### Remote rendering (wanted after M0)
 
@@ -251,4 +260,6 @@ docs/            PLAN.md, protocol.md, hardware-checklist.md
 | FTMS quirks on the Neo 2T | Traces + Replay; Tacx FE-C-over-BLE fallback in M1 |
 | Tuesday scope is tight | Drop order above; the device test page and FIT come first |
 | Phone thermals in 3D | Phone defaults to view A; the remote render node puts 3D on the desktop GPU |
+| Chromium's Web Bluetooth breaks on Android (it did with Android 17, Dec 2026) | Android app with native Bluetooth behind the same device classes (`neutron/android`) |
+| Capacitor's `server.url` is meant for live reload, not production | Fine for a sideloaded app; fallback is bundling the client into the APK |
 | Personal data leaking into the repo before open-sourcing | `.gitignore` for `.env`, `data/` and `traces/`; synthetic fixtures; a pre-release scrub check |

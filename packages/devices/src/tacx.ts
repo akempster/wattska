@@ -5,6 +5,7 @@
  */
 import type { TrainerCommand } from '@neutron/core';
 import { BleDevice, NotifyStallError } from './ble.ts';
+import { requestDevice } from './bluetooth.ts';
 
 /** After an unconfirmed notification request, how long to wait for the first FE-C packet. */
 export const DATA_WAIT_MS = 6000;
@@ -37,12 +38,16 @@ export class TacxFecTrainer extends BleDevice implements Trainer {
   protected override settleMs = 0;
 
   static async request(): Promise<TacxFecTrainer> {
-    const dev = await navigator.bluetooth.requestDevice({
+    const dev = await requestDevice(
+      {
       // Tacx trainers advertise FTMS and/or their name; the FE-C service is often not advertised.
       filters: [{ services: [UUID.FTMS] }, { namePrefix: 'Tacx' }, { namePrefix: 'NEO' }, { namePrefix: 'Neo' }],
       // FTMS and cycling power are listed only so the trace shows whether the trainer offers them.
-      optionalServices: [FEC_UUID.SERVICE, UUID.FTMS, UUID.CYCLING_POWER, UUID.DEVICE_INFO, UUID.BATTERY],
-    });
+        optionalServices: [FEC_UUID.SERVICE, UUID.FTMS, UUID.CYCLING_POWER, UUID.DEVICE_INFO, UUID.BATTERY],
+      },
+      // The native picker takes one filter: the name covers "Tacx Neo 2T …" (spike, Dec 2026).
+      { namePrefix: 'Tacx' },
+    );
     return new TacxFecTrainer(dev);
   }
 

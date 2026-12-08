@@ -4,6 +4,7 @@
  * Traces can contain device names/ids: they are stored on the server's data
  * volume and must never be committed to the repository.
  */
+import { shell } from './bluetooth.ts';
 import { toHex } from './protocol.ts';
 
 export interface TraceEntry {
@@ -25,6 +26,8 @@ export interface Trace {
   userAgent?: string;
   /** App version that recorded the trace. */
   app?: string;
+  /** Bluetooth path: the Android shell app's native plugin, or the browser's Web Bluetooth. */
+  shell?: 'native' | 'browser';
   entries: TraceEntry[];
 }
 
@@ -83,6 +86,7 @@ export class TraceRecorder {
       startedAt: this.startedAt,
       userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : undefined,
       app: TraceRecorder.appVersion,
+      shell: shell(),
       entries: this.entries.slice(),
     };
   }

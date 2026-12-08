@@ -162,6 +162,24 @@ If the server already runs a reverse proxy (Caddy, Traefik, nginx) with its own 
 2. Point the proxy at `http://<server>:8787`. If the proxy runs in Docker, use the app's container on a shared network, or `host.docker.internal:8787` with `extra_hosts: ["host.docker.internal:host-gateway"]`.
 3. The proxy must accept request bodies up to 64 MB, because traces are uploaded in one request. Caddy and Traefik have no limit by default; nginx needs `client_max_body_size 64m;`.
 
+## Android app
+
+Since an Android 17 update (December 2026), Chrome and Brave on Android can't run the Tacx Neo's FE-C connection.
+The Android app gets around that: it opens this server's client in a WebView and does Bluetooth through Android's own
+API. It lives in its own repo, [`neutron/android`](https://git.example.org/neutron/android); its README has the
+details.
+
+- **Nothing to deploy for it.** The app loads the client from this server, so client changes reach it with a normal
+  [update](#updates). Only native changes need a new APK.
+- **Build** on a PC with JDK 21 and the Android SDK, in a checkout of that repo: `npm install`, then `npm run apk`.
+  For a server other than the default, set `NEUTRON_SHELL_URL=https://<NEUTRON_HOST>` when building, or change it in
+  the app later.
+- **Install:** `adb install -r build/neutron-<version>-debug.apk` with USB debugging on, or copy the APK to the phone
+  and open it. Allow *Nearby devices* when the app first asks.
+- **Change the server:** long-press the app icon → *Change server*. The same dialog appears with *Retry* if the server
+  can't be reached.
+- Both certificate options work. For (b), install the root certificate on the phone first, as for Chrome.
+
 ## Troubleshooting
 
 | Symptom | Likely cause |
@@ -171,4 +189,5 @@ If the server already runs a reverse proxy (Caddy, Traefik, nginx) with its own 
 | Certificate warning with option (b) | Root not installed, or `CADDY_DATA` was lost and Caddy made a new root. |
 | Caddy log: `no such host` or timeouts during DNS-01 | The token can't edit the zone, or the provider is slow: check the token, then restart `caddy`. |
 | Bluetooth pairing isn't available in the app | The page isn't a secure context: use the `https://` address, not `http://…:8787`. |
+| On Android, the trainer connects but never sends data (Chrome or Brave) | Chromium's Bluetooth on Android 17 can't enable the Neo's FE-C notifications. Use the [Android app](#android-app). |
 | `permission denied` writing to `/data` | `NEUTRON_DATA` isn't owned by `NEUTRON_UID`/`NEUTRON_GID`. |

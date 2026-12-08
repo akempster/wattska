@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { fmtDuration, fmtKm, guessFtp, type CareerDelta, type RideMode, type Route, type Workout } from '@neutron/core';
 import { AchievementBadge, LevelBar, recordValue } from '../views/Career.tsx';
 import { api, downloadBytes, type PersonalBest } from '../api.ts';
+import { bluetoothAvailable } from '@neutron/devices';
 import {
   shiftFlash,
   activateSetup,
@@ -129,7 +130,7 @@ function SetupDevices({ go }: { go: (page: string) => void }) {
   const want = activeSetup.value.devices;
   const d = devices.value;
   const t = trainer.value;
-  const ble = typeof navigator !== 'undefined' && 'bluetooth' in navigator;
+  const ble = bluetoothAvailable();
   const buttons: preact.JSX.Element[] = [];
   if (!t) {
     if (want.trainer === 'sim')

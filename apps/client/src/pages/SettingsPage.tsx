@@ -1,6 +1,7 @@
 import { useSignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import { BUILD } from '../build.ts';
+import { shell } from '@neutron/devices';
 import {
   effectiveCdA,
   estimateCdA,
@@ -483,6 +484,7 @@ export function bugReportText(): string {
     `Neutron app: ${BUILD.version} (built ${BUILD.builtAt})`,
     `Neutron server: ${s ? `${s.version} (built ${s.builtAt || 'unknown'})` : 'not reachable'}`,
     `Browser: ${navigator.userAgent}`,
+    `Bluetooth: ${shell() === 'native' ? 'Android app (native)' : 'Web Bluetooth'}`,
     `Screen: ${screen.width}×${screen.height} @${devicePixelRatio}x, viewport ${innerWidth}×${innerHeight}`,
   ].join('\n');
 }

@@ -1,11 +1,35 @@
-# Native Android shell (plan)
+# Native Android shell
 
-Status: spike passed 2026-12-08; the adapter and shell app are next.
+Status: built 2026-12-08, waiting for its hardware run. The shell app is its own repo,
+[`neutron/android`](https://git.example.org/neutron/android) (build, install and server settings are in its README).
+The adapter is `packages/devices/src/bluetooth.ts` here.
+
+## As built (2026-12-08)
+
+- **Adapter.** `bluetooth()` returns `navigator.bluetooth`, or in the app an adapter over `BleClient`. The device
+  classes call `requestDevice(options, nativeFilter)` from the same file, so each one says what the native picker
+  looks for: Tacx `namePrefix: 'Tacx'`, Zwift service `0xFC82`, HR and cadence their standard services. Without a
+  hint the adapter uses the filters' services, or else the first name prefix.
+- **Rediscovery.** After `connect`, an empty `getServices` list means wait 500 ms × the try number, then
+  `discoverServices`, up to 5 times.
+- **Same object per device.** The adapter keeps one device object per MAC address, as Chrome does, so roles sharing a
+  link see the same `connected` state. Service and characteristic objects are made fresh on each connect, so
+  listeners from the previous link don't pile up.
+- **Cancelled picker** comes back as `NotFoundError`, as in Web Bluetooth. `gattserverdisconnected` fires on a dropped
+  link and on our own `disconnect()`. A connect that finishes after being cancelled is dropped (`AbortError`).
+- **Lazy plugin.** The plugin's JavaScript is a separate chunk, loaded only inside the app.
+- **Traces and bug reports** say which path was used: trace header `shell: native | browser`, and a *Bluetooth* line
+  in Settings → About.
+- **Shell.** Capacitor 8.6, app id `uk.neutron.trainer`. The server URL is set at build time (`NEUTRON_SHELL_URL`,
+  default `https://neutron.home.example.org`, https only) and can be changed in the app: long-press the icon →
+  *Change server*. The same dialog offers *Retry* when the server can't be reached. `allowNavigation` and the bridge
+  are limited to that host. The app also trusts user-installed CAs, so the internal-CA deploy option works.
+- **Not done yet:** the plugin version in the trace header, and the hardware run (step 4).
 
 ## Spike result (2026-12-08)
 
 A bare Capacitor 8 app with `@capacitor-community/bluetooth-le` 8.4.0 ran on the Pixel 6a (Android 17, WebView Chrome
-158). It lives outside the repo, in `../android-spike`.
+158). Its code is the first commits of the `neutron/android` repo.
 
 - **Neo:** FE-C notifications on in 41 ms, and data arrived continuously: pages 0x19, 0x10 and 0x47, about 4 a second.
 - **Click:** connected, both channels on, the "RideOn" handshake worked and button data came in. It also worked after
@@ -87,21 +111,18 @@ which is an improvement on Web Bluetooth's ids, which change per origin. Saved s
 ## Steps
 
 1. **Spike: done.** See above.
-2. **Shim (1 day).**
+2. **Shim: done** (2026-12-08).
    - `bluetooth.ts` adapter, with unit tests against a fake `BleClient` (the same fake-timer style as
      `ble.test.ts`).
    - Switch the three `requestDevice` calls over.
    - Trace header records `shell: native | browser` and the plugin version.
-3. **Shell app (half a day).**
-   - `apps/android` workspace: `capacitor.config.ts` reads `NEUTRON_SHELL_URL` and sets `allowNavigation`.
+3. **Shell app: done** (2026-12-08), in its own repo `neutron/android` rather than an `apps/android` workspace.
+   - `capacitor.config.ts` reads `NEUTRON_SHELL_URL` and sets `allowNavigation`; the URL can also be changed in the app.
    - Icon and name from the PWA manifest.
-   - `npm run android:apk` builds a signed release APK with a key kept outside the repo.
+   - `npm run apk` builds a debug APK; `npm run apk:release` signs with a key kept outside the repo.
 4. **Hardware run (half a day).** Work through `docs/hardware-checklist.md` in the shell: Neo FE-C, HRM 200, Click
    (including disconnect and reconnect, which also failed in Brave), virtual shifting, coasting and the FIT upload.
-5. **Docs.**
-   - `docs/deploy.md`: how to install the APK (sideload with adb, or open the file on the phone).
-   - `docs/PLAN.md`: architecture note and risks.
-   - `CHANGELOG`.
+5. **Docs: done.** `docs/deploy.md` (Android app section), `docs/PLAN.md` (architecture note and risks), `CHANGELOG`.
 
 About 2.5 to 3 days in all. Step 1 decides whether to carry on.
 
