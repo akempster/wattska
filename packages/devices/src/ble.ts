@@ -165,8 +165,9 @@ export abstract class BleDevice extends Emitter<DeviceEvents> implements Device 
           throw new Error(
             `"${this.name}" accepts the connection but won't start sending data, twice. Usually another app or ` +
               'device is using it: MyWhoosh, Zwift, Tacx Training, a Garmin Edge or watch, or another browser tab ' +
-              'with this app open. Close those, unplug the trainer (or take the sensor\'s battery out) for 10 s, turn ' +
-              "the phone's Bluetooth off and on, then try again. A heart-rate strap may also need pairing in Android settings.",
+              'with this app open. If those connect fine, Android may have a stale or missing pairing with it: in Android ' +
+              'Settings → Connected devices, Forget it if it is listed (or pair it there if it is not, as the heart-rate ' +
+              "strap needed), turn the phone's Bluetooth off and on, then try again.",
           );
         }
       }

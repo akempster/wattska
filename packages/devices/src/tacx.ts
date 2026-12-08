@@ -59,7 +59,6 @@ export class TacxFecTrainer extends BleDevice implements Trainer {
     this.packets = 0;
     await this.subscribe(svc, FEC_UUID.RX, (dv) => this.onPacket(dv), { unconfirmedOk: true });
     this.lastCw = null;
-    if (this.rider) await this.write(fecUserConfig(this.rider.riderKg, this.rider.bikeKg));
     if (this.unconfirmed) {
       // The Neo sends a status page every couple of seconds even before the first command, so a few seconds
       // of silence means notifications really are off.
@@ -68,6 +67,8 @@ export class TacxFecTrainer extends BleDevice implements Trainer {
       if (!this.packets) throw new NotifyStallError(`no data from the trainer ${DATA_WAIT_MS / 1000} s after asking for it`);
       this.log('data is arriving even though Chrome never confirmed notifications');
     }
+    // Only write once data flows: after a stalled request Android queues writes behind it and they hang too.
+    if (this.rider) await this.write(fecUserConfig(this.rider.riderKg, this.rider.bikeKg));
     this.log('FE-C over BLE ready');
   }
 
