@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BleHeartRate, CONNECT_TIMEOUT_MS } from '../src/index.ts';
+import { BleHeartRate, CONNECT_TIMEOUT_MS, FEC_UUID, TacxFecTrainer } from '../src/index.ts';
 
 /** A fake BluetoothDevice whose connect() never answers, like the first hardware session. */
 function hungDevice(id = 'dev-1') {
@@ -48,5 +48,58 @@ describe('BLE connect', () => {
     expect(b.gatt.connect).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(CONNECT_TIMEOUT_MS + 10);
     await Promise.all([pa, pb]);
+  });
+});
+
+/** A fake FE-C trainer whose notifications hang on the first `hangs` attempts, as seen on the Neo. */
+function stallingTrainer(hangs: number) {
+  let attempts = 0;
+  const rx = {
+    properties: { notify: true },
+    addEventListener: vi.fn(),
+    startNotifications: vi.fn(() => (attempts++ < hangs ? new Promise<never>(() => {}) : Promise.resolve(rx))),
+  };
+  const tx = { properties: { write: true }, writeValueWithResponse: vi.fn(async () => {}) };
+  const svc = { uuid: FEC_UUID.SERVICE, getCharacteristic: vi.fn(async (u: string) => (u === FEC_UUID.RX ? rx : tx)) };
+  const gatt = {
+    connected: false,
+    connect: vi.fn(async () => {
+      gatt.connected = true;
+      return gatt;
+    }),
+    disconnect: vi.fn(() => {
+      gatt.connected = false;
+    }),
+    getPrimaryService: vi.fn(async () => svc),
+    getPrimaryServices: vi.fn(async () => [svc]),
+  };
+  const device = { id: 'neo', name: 'Tacx Neo 2T', gatt, addEventListener: vi.fn() };
+  return { device: device as unknown as BluetoothDevice, gatt, rx };
+}
+
+describe('notification stall recovery', () => {
+  it('drops the link and connects again once when data never starts', async () => {
+    vi.useFakeTimers();
+    const { device, gatt, rx } = stallingTrainer(1);
+    const t = new TacxFecTrainer(device);
+    const p = t.connect();
+    await vi.advanceTimersByTimeAsync(30_000);
+    await p;
+    expect(t.state).toBe('connected');
+    expect(gatt.connect).toHaveBeenCalledTimes(2);
+    expect(gatt.disconnect).toHaveBeenCalledTimes(1);
+    expect(rx.startNotifications).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives up after the second stall and names the likely causes', async () => {
+    vi.useFakeTimers();
+    const { device, gatt } = stallingTrainer(5);
+    const t = new TacxFecTrainer(device);
+    const caught = t.connect().catch((e: Error) => e);
+    await vi.advanceTimersByTimeAsync(60_000);
+    const err = (await caught) as Error;
+    expect(err.message).toMatch(/won't start sending data.*MyWhoosh/);
+    expect(gatt.connect).toHaveBeenCalledTimes(2);
+    expect(t.state).toBe('error');
   });
 });

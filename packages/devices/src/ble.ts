@@ -59,6 +59,14 @@ export class TimeoutError extends Error {
   override name = 'TimeoutError';
 }
 
+/** The link is up but the device never confirmed notifications, so no data will come. */
+export class NotifyStallError extends Error {
+  override name = 'NotifyStallError';
+}
+
+/** Wait before the one automatic retry after a notification stall. */
+export const STALL_RETRY_MS = 3000;
+
 export function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const t = new Promise<never>((_, reject) => {
@@ -136,7 +144,30 @@ export abstract class BleDevice extends Emitter<DeviceEvents> implements Device 
     if (other) this.log(`"${this.name}" is also in use as the ${other.kind}; sharing its link`);
     this.setState('connecting');
     try {
-      await this.open();
+      try {
+        await this.open();
+      } catch (e) {
+        if (!(e instanceof NotifyStallError) || this.userDisconnect) throw e;
+        // Seen on Android: data never starts on the first try, but a fresh link often works.
+        // Drop the link (unless another role shares it), start a fresh queue, and try once more.
+        this.log(`${e.message}; dropping the link and trying once more in ${secs(STALL_RETRY_MS)}`);
+        if (!this.sharers().length) this.device.gatt?.disconnect();
+        this.q = new GattQueue();
+        await sleep(STALL_RETRY_MS);
+        if (this.userDisconnect) throw new Error('cancelled');
+        try {
+          await this.open();
+        } catch (e2) {
+          if (!(e2 instanceof NotifyStallError)) throw e2;
+          if (!this.sharers().length) this.device.gatt?.disconnect();
+          throw new Error(
+            `"${this.name}" accepts the connection but won't start sending data, twice. Usually another app or ` +
+              'device is using it: MyWhoosh, Zwift, Tacx Training, a Garmin Edge or watch, or another browser tab ' +
+              'with this app open. Close those, unplug the trainer (or take the sensor\'s battery out) for 10 s, turn ' +
+              "the phone's Bluetooth off and on, then try again. A heart-rate strap may also need pairing in Android settings.",
+          );
+        }
+      }
       this.setState('connected');
     } catch (e) {
       this.log(`connect failed: ${(e as Error).message}`);
@@ -266,11 +297,7 @@ export abstract class BleDevice extends Emitter<DeviceEvents> implements Device 
         }
         return ch;
       }
-      if (e instanceof TimeoutError)
-        throw new Error(
-          `${(e as Error).message}. The device may want to pair with the phone first: look for an Android pairing ` +
-            'request (dialog or notification) and accept it, or pair it once in Android Settings → Connected devices, then try again.',
-        );
+      if (e instanceof TimeoutError) throw new NotifyStallError((e as Error).message);
       throw e;
     }
     return ch;
