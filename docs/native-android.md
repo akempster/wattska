@@ -1,6 +1,21 @@
 # Native Android shell (plan)
 
-Status: proposed, 2026-12-08. Not started.
+Status: spike passed 2026-12-08; the adapter and shell app are next.
+
+## Spike result (2026-12-08)
+
+A bare Capacitor 8 app with `@capacitor-community/bluetooth-le` 8.4.0 ran on the Pixel 6a (Android 17, WebView Chrome
+158). It lives outside the repo, in `../android-spike`.
+
+- **Neo:** FE-C notifications on in 41 ms, and data arrived continuously: pages 0x19, 0x10 and 0x47, about 4 a second.
+- **Click:** connected, both channels on, the "RideOn" handshake worked and button data came in. It also worked after
+  disconnecting and reconnecting, which failed in Brave.
+- **Android 17 quirk.** Straight after `connect()`, or a quick reconnect, `getServices()` can return **no services**.
+  It happened every time on the Neo, whose link was already up (MTU 107 from another client). Calling
+  `discoverServices()` again fixed it: about 1.35 s, after a 500 ms wait. The adapter must do this: when the list is
+  empty, wait and rediscover, up to 5 times.
+- **Device picker.** The plugin's picker only lists devices that are advertising. The first try at picking the Neo was
+  cancelled, probably because it hadn't shown up in the list yet. Leave the picker a few seconds.
 
 ## Why
 
@@ -71,9 +86,7 @@ which is an improvement on Web Bluetooth's ids, which change per origin. Saved s
 
 ## Steps
 
-1. **Spike (half a day).** Make a bare Capacitor app with only the plugin and a button that connects to the Neo,
-   subscribes to `6e40fec2` and logs packets. This proves native Bluetooth works on Android 17 from our own APK before
-   any further work.
+1. **Spike: done.** See above.
 2. **Shim (1 day).**
    - `bluetooth.ts` adapter, with unit tests against a fake `BleClient` (the same fake-timer style as
      `ble.test.ts`).
@@ -94,15 +107,15 @@ About 2.5 to 3 days in all. Step 1 decides whether to carry on.
 
 ## Needs on the dev PC
 
-JDK 21, Android SDK command-line tools (Android Studio optional), and `adb` for installing and reading logs (`adb
+Installed on 2026-12-08: OpenJDK 21 (apt) and the Android SDK in `~/Android/Sdk`: command-line tools, platform 36,
+build-tools 35 and 36, and platform-tools. `sdkmanager` is now replaced by `android sdk install …`; use `--no-metrics`.
+Android Studio is optional. Also needed: `adb` for installing and reading logs (`adb
 logcat` shows the plugin's Bluetooth calls, which is better than anything Chrome gave us).
 
 ## Risks
 
 - **`server.url` is meant for live reload.** Capacitor documents it as not for production. For a sideloaded personal
   app it works, but if it gets in the way, fall back to the bundled option above.
-- **Android 17 could break native Bluetooth too.** Unlikely, because nRF and MyWhoosh work, and the spike proves it
-  first.
 - **Plugin quirks with several devices connected at once (trainer, HR and Click).** The plugin serialises operations
   per device. Our queue already serialises too, so there's no conflict.
 - **Open source later.** Nothing private goes in the shell config: the URL, keystore and signing passwords stay out of
