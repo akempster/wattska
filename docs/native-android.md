@@ -1,6 +1,6 @@
 # Native Android shell
 
-Status: built 2026-12-08, waiting for its hardware run. The shell app is its own repo,
+Status: built 2026-12-08; first hardware check passed the same day (see step 4). The shell app is its own repo,
 [`neutron/android`](https://git.example.org/neutron/android) (build, install and server settings are in its README).
 The adapter is `packages/devices/src/bluetooth.ts` here.
 
@@ -24,7 +24,7 @@ The adapter is `packages/devices/src/bluetooth.ts` here.
   default `https://neutron.home.example.org`, https only) and can be changed in the app: long-press the icon →
   *Change server*. The same dialog offers *Retry* when the server can't be reached. `allowNavigation` and the bridge
   are limited to that host. The app also trusts user-installed CAs, so the internal-CA deploy option works.
-- **Not done yet:** the plugin version in the trace header, and the hardware run (step 4).
+- **Not done yet:** the plugin version in the trace header, and the rest of the hardware run (step 4).
 
 ## Spike result (2026-12-08)
 
@@ -120,7 +120,10 @@ which is an improvement on Web Bluetooth's ids, which change per origin. Saved s
    - `capacitor.config.ts` reads `NEUTRON_SHELL_URL` and sets `allowNavigation`; the URL can also be changed in the app.
    - Icon and name from the PWA manifest.
    - `npm run apk` builds a debug APK; `npm run apk:release` signs with a key kept outside the repo.
-4. **Hardware run (half a day).** Work through `docs/hardware-checklist.md` in the shell: Neo FE-C, HRM 200, Click
+4. **Hardware run: started.** 2026-12-08 on the Pixel 6a (Android 17), in the app: the Neo over FE-C moved the bike
+   when the pedals were turned by hand, and virtual shifting with the Click worked. Still to check: HRM 200, Click
+   disconnect and reconnect, coasting, a real ride and the FIT upload.
+   Plan: Work through `docs/hardware-checklist.md` in the shell: Neo FE-C, HRM 200, Click
    (including disconnect and reconnect, which also failed in Brave), virtual shifting, coasting and the FIT upload.
 5. **Docs: done.** `docs/deploy.md` (Android app section), `docs/PLAN.md` (architecture note and risks), `CHANGELOG`.
 
