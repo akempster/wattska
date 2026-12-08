@@ -17,8 +17,8 @@ afterAll(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-function fakeRideFit(watts = 200, seconds = 60, startHour = 9): Uint8Array {
-  const eng = new RideEngine({ route: syntheticRoutes()[1]!, profile: DEFAULT_PROFILE });
+function fakeRideFit(watts = 200, seconds = 60, startHour = 9, routeIndex = 1): Uint8Array {
+  const eng = new RideEngine({ route: syntheticRoutes()[routeIndex]!, profile: DEFAULT_PROFILE });
   let now = Date.UTC(2026, 11, 5, startHour);
   eng.start(now);
   for (let i = 0; i < seconds * 10; i++) {
@@ -194,5 +194,26 @@ describe('workouts API', () => {
     expect(r.json().steps).toHaveLength(1);
     r = await app.inject({ method: 'DELETE', url: `/api/workouts/${id}` });
     expect(r.json().ok).toBe(true);
+  });
+});
+
+describe('ghosts', () => {
+  const headers = { 'content-type': 'application/octet-stream' };
+  it('serves the best and the last ride on a route', async () => {
+    const route = syntheticRoutes()[0]!.id; // flat, 10 km: a best ride must cover 8 km
+    let r = await app.inject({ method: 'GET', url: `/api/ghosts?route=${route}` });
+    expect(r.json().ghosts).toEqual([]);
+    // A fast full lap, then a short slower spin later the same day (too short to count as the best).
+    r = await app.inject({ method: 'POST', url: `/api/rides?route=${route}`, headers, payload: Buffer.from(fakeRideFit(300, 900, 14, 0)) });
+    expect(r.json().ride.routeId).toBe(route);
+    await app.inject({ method: 'POST', url: `/api/rides?route=${route}`, headers, payload: Buffer.from(fakeRideFit(150, 120, 15, 0)) });
+    r = await app.inject({ method: 'GET', url: `/api/ghosts?route=${route}` });
+    const ghosts = r.json().ghosts as { kind: string; label: string; t: number[]; d: number[]; avgPowerW: number }[];
+    expect(ghosts.map((g) => g.kind)).toEqual(['pr', 'self']);
+    expect(ghosts[0]!.avgPowerW).toBeGreaterThan(ghosts[1]!.avgPowerW);
+    expect(ghosts[0]!.d.at(-1)).toBeGreaterThan(ghosts[1]!.d.at(-1)!);
+    expect(ghosts[0]!.t.length).toBeGreaterThan(10);
+    r = await app.inject({ method: 'GET', url: '/api/ghosts?route=../x' });
+    expect(r.statusCode).toBe(400);
   });
 });

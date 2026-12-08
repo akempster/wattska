@@ -3,6 +3,9 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { existsSync } from 'node:fs';
 import {
   careerDelta,
+  ghostFromRecords,
+  thinGhost,
+  type GhostTrack,
   computeCareer,
   FACTS_VERSION,
   rideFacts,
@@ -38,6 +41,8 @@ export interface RideIndexEntry {
   sha256: string;
   uploadedAt: string;
   name?: string;
+  /** Route the ride was on (sent by the client since 0.1.1; older rides matched by name). */
+  routeId?: string;
   summary: FitSummary;
   /** Mean-maximal power by duration (s → W). */
   curve?: Record<string, number>;
@@ -205,12 +210,23 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   const readRides = () => store.readJson<RideIndexEntry[]>('rides.json', []);
   const profileFtp = async () => normaliseProfile((await store.readJson<unknown>('profile.json', null)) as never).ftpW;
   /** The ride index; rides stored before career facts existed get them worked out once and saved. */
+  const synthetic = syntheticRoutes();
+  const loadRouteIndex = () => store.readJson<RouteSummary[]>('routes.json', []);
   let backfilled = false;
   const loadRides = async () => {
     const rides = await readRides();
     if (backfilled) return rides;
     let changed = false;
     const ftp = ftpFor(await profileFtp(), rides);
+    // Older rides didn't record their route: match it by name (route rides are named after their route).
+    const byName = new Map<string, string>();
+    for (const r of [...synthetic, ...(await loadRouteIndex())]) if (!byName.has(r.name)) byName.set(r.name, r.id);
+    for (const r of rides) {
+      if (!r.routeId && r.name && byName.has(r.name)) {
+        r.routeId = byName.get(r.name);
+        changed = true;
+      }
+    }
     for (const r of rides) {
       if (r.facts && r.facts.v >= FACTS_VERSION && (r.facts.ftpW || !ftp)) continue;
       try {
@@ -242,13 +258,14 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     const id = `${stamp}-${hash.slice(0, 8)}`;
     const file = `fit/${start.getUTCFullYear()}/${String(start.getUTCMonth() + 1).padStart(2, '0')}/${id}.fit`;
     await store.writeAtomic(file, bytes);
-    const q = req.query as { name?: string };
+    const q = req.query as { name?: string; route?: string };
     const entry: RideIndexEntry = {
       id,
       file,
       sha256: hash,
       uploadedAt: new Date().toISOString(),
       name: typeof q.name === 'string' ? q.name.slice(0, 120) : undefined,
+      routeId: typeof q.route === 'string' && ID_RE.test(q.route) ? q.route : undefined,
       summary,
       ...analyse(bytes, ftpFor(await profileFtp(), rides)),
       clientVersion: clientVersionOf(req.headers),
@@ -286,6 +303,45 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     const detail = decodeFitDetail(new Uint8Array(await store.read(ride.file)));
     const others = rides.filter((r) => r.id !== id);
     return { ride, detail, allTime: bestCurve(others) };
+  });
+
+  /**
+   * Ghosts for a route: your best ride on it (highest average moving speed over a decent share of the route)
+   * and your most recent one, as thinned distance-over-moving-time tracks.
+   */
+  app.get('/api/ghosts', async (req, reply) => {
+    const { route } = req.query as { route?: string };
+    if (typeof route !== 'string' || !ID_RE.test(route)) return reply.code(400).send({ error: 'route needed' });
+    const on = (await loadRides()).filter((r) => r.routeId === route && (r.summary.totalDistanceM ?? 0) > 500);
+    if (!on.length) return { ghosts: [] };
+    const routeLen = synthetic.find((r) => r.id === route)?.lengthM ?? (await store.readJson<Route | null>(`routes/${route}.json`, null))?.lengthM ?? 0;
+    // A best ride must have covered most of the route (or 5 km on long loops), so a short spin can't be the PR.
+    const minM = Math.min(routeLen * 0.8 || 5000, 5000 + routeLen * 0.5);
+    const speed = (r: RideIndexEntry) => (r.summary.totalDistanceM ?? 0) / Math.max(1, r.summary.totalTimerS ?? r.summary.totalElapsedS ?? 1);
+    const best = on.filter((r) => (r.summary.totalDistanceM ?? 0) >= minM).sort((a, b) => speed(b) - speed(a))[0];
+    const last = on[0]!; // rides are newest first
+    const picks: { ride: RideIndexEntry; kind: GhostTrack['kind']; label: string }[] = [];
+    if (best) picks.push({ ride: best, kind: 'pr', label: best.id === last.id ? 'Best (last ride)' : 'Best' });
+    if (!best || best.id !== last.id) picks.push({ ride: last, kind: 'self', label: 'Last ride' });
+    const ghosts = [];
+    for (const p of picks) {
+      try {
+        const d = decodeFitDetail(new Uint8Array(await store.read(p.ride.file)));
+        const g = ghostFromRecords({ id: p.ride.id, label: p.label, kind: p.kind }, d.t, d.distanceM);
+        if (!g) continue;
+        ghosts.push({
+          ...thinGhost(g, 2),
+          rideId: p.ride.id,
+          date: p.ride.summary.startTime,
+          distanceM: g.d.at(-1),
+          movingS: g.t.at(-1),
+          avgPowerW: p.ride.summary.avgPowerW,
+        });
+      } catch (e) {
+        app.log.warn({ ride: p.ride.id, err: (e as Error).message }, 'could not build ghost');
+      }
+    }
+    return { ghosts };
   });
 
   app.get('/api/stats/curve', async (req) => {
@@ -347,8 +403,6 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   });
 
   // ------------------------------------------------------------ routes
-  const synthetic = syntheticRoutes();
-  const loadRouteIndex = () => store.readJson<RouteSummary[]>('routes.json', []);
 
   app.get('/api/routes', async () => ({
     routes: [...synthetic.map(summarise), ...(await loadRouteIndex())],

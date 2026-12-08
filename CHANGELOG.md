@@ -5,6 +5,8 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ## [Unreleased]
 
 ### Added
+- Ghosts on route rides: your best ride on the route (fastest over most of its length), your last ride, and a pace bot holding a steady power with your own physics. Choose them on the ride setup (saved per setup). They show as coloured dots on the elevation profile (arrows when off screen) and as a gap bar: + seconds = ghost ahead. Rides now record their route (older rides are matched by name), and `GET /api/ghosts?route=…` serves the tracks.
+- 20-minute FTP test workout: warm-up, openers, 5 minutes hard, then 20 minutes all-out on your gears; FTP ≈ 95 % of the 20-minute average, offered on the finish screen like the ramp test.
 - Android app support: inside the new Android app ([`neutron/android`](https://git.example.org/neutron/android)), Bluetooth goes through Android's own API instead of Chromium's Web Bluetooth, which since an Android 17 update can't turn on the Tacx Neo's FE-C notifications. The device code is unchanged; a small adapter (`packages/devices/src/bluetooth.ts`) stands in for Web Bluetooth and rediscovers services when Android 17 returns an empty list after connecting. The plugin's code loads only inside the app. See `docs/deploy.md` → Android app.
 - Traces record whether Bluetooth went through the Android app or the browser (`shell: native | browser`), and Settings → About shows it in the bug-report text.
 - Traces record each Bluetooth device's firmware and software revision when it offers them.

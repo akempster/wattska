@@ -812,3 +812,50 @@ dl.about dd {
 .records td {
   vertical-align: top;
 }
+
+/* Ghosts */
+fieldset.ghosts {
+  border: 1px solid var(--line, #30363d);
+  border-radius: 8px;
+  padding: 6px 10px 8px;
+  margin: 8px 0;
+}
+fieldset.ghosts legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+fieldset.ghosts label.check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 4px 0;
+}
+fieldset.ghosts input.watts {
+  width: 5em;
+}
+.ghost-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
+}
+.ghost-gap {
+  padding: 3px 8px;
+  border-radius: 12px;
+  background: #161b22;
+  border-left: 4px solid #9aa4ae;
+  font-size: 0.9em;
+}
+.ghost-gap.pr {
+  border-left-color: #bc8cff;
+}
+.ghost-gap.self {
+  border-left-color: #58a6ff;
+}
+.ghost-gap.ahead b {
+  color: #f85149;
+}
+.ghost-gap.behind b {
+  color: #3fb950;
+}

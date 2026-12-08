@@ -97,3 +97,16 @@ export function rampTestFtp(powers: number[]): number | null {
   const c = powerCurve(powers, [60]);
   return c[60] ? Math.round(c[60] * 0.75) : null;
 }
+
+/** 20-minute test FTP estimate: 95 % of best 20-minute power. */
+export function ftp20Estimate(powers: number[]): number | null {
+  const c = powerCurve(powers, [1200]);
+  return c[1200] ? Math.round(c[1200] * 0.95) : null;
+}
+
+/** FTP estimate for a finished FTP-test workout, or undefined for any other ride. */
+export function ftpTestEstimate(workoutId: string | undefined, powers: number[]): number | null | undefined {
+  if (workoutId === 'ramp-test') return rampTestFtp(powers);
+  if (workoutId === 'ftp-20') return ftp20Estimate(powers);
+  return undefined;
+}

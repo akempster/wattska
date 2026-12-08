@@ -13,7 +13,7 @@ import {
   CommandThrottle,
   DEFAULT_STANDUP,
   gradeAt,
-  rampTestFtp,
+  ftpTestEstimate,
   StandUpCoach,
   summariseWorkout,
   type StandUpPrompt,
@@ -41,6 +41,7 @@ import {
   type Compatibility,
   type TrainerCommand,
   type TrainerFeel,
+  type RideGhostChoice,
 } from '@neutron/core';
 import {
   BleCadence,
@@ -60,7 +61,7 @@ import {
   type Trace,
   type Trainer,
 } from '@neutron/devices';
-import { api, type PersonalBest } from './api.ts';
+import { api, type GhostOffer, type PersonalBest } from './api.ts';
 import { BUILD } from './build.ts';
 import { kv } from './idb.ts';
 
@@ -264,7 +265,7 @@ export interface FinishedRide {
   pbs?: PersonalBest[];
   /** XP, level, achievements and records this ride earned (from the server). */
   career?: CareerDelta;
-  /** Suggested FTP after a ramp test. */
+  /** Suggested FTP after an FTP test (ramp or 20-minute). */
   ftpEstimate?: number | null;
   upload: 'pending' | 'ok' | 'error' | 'offline';
   error?: string;
@@ -525,6 +526,21 @@ export interface RideSetup {
   workoutId?: string;
   intensityPct?: number;
   hrCapBpm?: number;
+  ghosts?: RideGhostChoice;
+}
+
+/** Ghosts on offer for the route being set up (from the server). */
+export const ghostOffers = signal<{ routeId: string; ghosts: GhostOffer[] } | null>(null);
+
+export async function loadGhostOffers(routeId: string): Promise<GhostOffer[]> {
+  if (ghostOffers.value?.routeId === routeId) return ghostOffers.value.ghosts;
+  try {
+    const { ghosts } = await api.ghosts(routeId);
+    ghostOffers.value = { routeId, ghosts };
+    return ghosts;
+  } catch {
+    return []; // offline: pace bot only
+  }
 }
 
 let coach: StandUpCoach | null = null;
@@ -542,6 +558,13 @@ export async function prepareRide(setup: RideSetup): Promise<void> {
     intensityPct: setup.intensityPct,
     hrCapBpm: setup.hrCapBpm,
   });
+  // Ghosts ride routes, not workouts.
+  const g = setup.ghosts;
+  if (g && setup.mode !== 'workout' && setup.mode !== 'erg') {
+    const offers = g.best || g.last ? await loadGhostOffers(route.id) : [];
+    eng.ghosts = offers.filter((o) => (o.kind === 'pr' && g.best) || (o.kind === 'self' && g.last));
+    if (g.botW >= 50) eng.ghosts.push(eng.paceBot(g.botW));
+  }
   coach = new StandUpCoach(standUpSettings.value);
   standUpPrompt.value = null;
   standUpScore.value = { completed: 0, prompted: 0, streak: 0 };
@@ -641,10 +664,11 @@ async function saveRecord(record: RideRecord): Promise<void> {
   const fit = encodeFit(record, { software: BUILD.version });
   const check = decodeFit(fit);
   if (!check.ok) log(`warning: FIT self-check failed: ${check.errors.join('; ')}`);
-  const ftpEstimate =
-    record.workout?.id === 'ramp-test' ? rampTestFtp(record.samples.map((s) => s.powerW ?? 0)) : undefined;
+  const ftpEstimate = ftpTestEstimate(record.workout?.id, record.samples.map((s) => s.powerW ?? 0));
   const fin: FinishedRide = { record, fit, upload: 'pending', ftpEstimate };
   await kv.set(`pending-name:${record.id}`, rideName(record));
+  // Workout rides don't count as rides of the route (for ghosts).
+  if (!record.workout) await kv.set(`pending-route:${record.id}`, record.routeId);
   finished.value = fin;
   await kv.set(`pending-upload:${record.id}`, fit);
   await uploadPending(record.id, fit);
@@ -653,9 +677,12 @@ async function saveRecord(record: RideRecord): Promise<void> {
 async function uploadPending(id: string, fit: Uint8Array): Promise<void> {
   try {
     const name = await kv.get<string>(`pending-name:${id}`);
-    const res = await api.uploadRide(fit, name);
+    const routeId = await kv.get<string>(`pending-route:${id}`);
+    const res = await api.uploadRide(fit, name, routeId ?? undefined);
     await kv.del(`pending-upload:${id}`);
     await kv.del(`pending-name:${id}`);
+    await kv.del(`pending-route:${id}`);
+    if (routeId && ghostOffers.value?.routeId === routeId) ghostOffers.value = null; // a new best or last ride
     if (finished.value?.record.id === id)
       finished.value = { ...finished.value, upload: 'ok', serverId: res.ride.id, pbs: res.pbs, career: res.career };
     log(`ride ${id} uploaded${res.duplicate ? ' (already on server)' : ''}`);

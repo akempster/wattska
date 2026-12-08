@@ -23,6 +23,9 @@ function gradeColour(raw: number): string {
   return '#d6336c';
 }
 
+/** Ghost colours: best = purple, last ride = blue, bot = grey (the rider is gold). */
+const GHOST_COLOURS = { pr: '#bc8cff', self: '#58a6ff', bot: '#9aa4ae' } as const;
+
 export function ProfileView({ route }: { route: Route }) {
   const ref = useRef<HTMLCanvasElement>(null);
 
@@ -163,14 +166,34 @@ function render(ctx: CanvasRenderingContext2D, w: number, h: number, route: Rout
   ctx.arc(rx, ry - 10, 4, 0, Math.PI * 2);
   ctx.fill();
 
-  // Ghosts (none until M2, but the snapshot carries them).
+  // Ghosts: translucent dots in their own colour, labelled; an arrow at the edge when off screen.
+  ctx.font = '11px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  const labelXs: number[] = [];
   for (const g of s?.ghosts ?? []) {
+    const colour = GHOST_COLOURS[g.kind];
     const gx = (w * (g.distanceM - from)) / (to - from);
-    if (gx < 0 || gx > w) continue;
-    ctx.fillStyle = 'rgba(160,200,255,0.7)';
+    ctx.fillStyle = colour;
+    if (gx < 0 || gx > w) {
+      const ex = gx < 0 ? 8 : w - 8;
+      const ey = 14;
+      ctx.beginPath();
+      ctx.moveTo(ex + (gx < 0 ? -6 : 6), ey);
+      ctx.lineTo(ex + (gx < 0 ? 4 : -4), ey - 6);
+      ctx.lineTo(ex + (gx < 0 ? 4 : -4), ey + 6);
+      ctx.fill();
+      continue;
+    }
+    const gy = yOf(elevationAt(route, g.distanceM)) - 10;
+    ctx.globalAlpha = 0.75;
     ctx.beginPath();
-    ctx.arc(gx, yOf(elevationAt(route, g.distanceM)) - 10, 7, 0, Math.PI * 2);
+    ctx.arc(gx, gy, 7, 0, Math.PI * 2);
     ctx.fill();
+    ctx.globalAlpha = 1;
+    // Stack labels of ghosts that are close together so they stay readable.
+    const stack = labelXs.filter((x) => Math.abs(x - gx) < 60).length;
+    labelXs.push(gx);
+    ctx.fillText(g.label, gx, gy - 12 - stack * 13);
   }
 
   // Whole-route strip.

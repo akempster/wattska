@@ -41,6 +41,14 @@ export interface SetupRideDefaults {
   workoutId: string;
   intensityPct: number;
   hrCapBpm?: number;
+  /** Who rides with you: your best and last ride on the route, and a steady-power bot (0 W = off). */
+  ghosts: RideGhostChoice;
+}
+
+export interface RideGhostChoice {
+  best: boolean;
+  last: boolean;
+  botW: number;
 }
 
 export interface Setup {
@@ -62,7 +70,14 @@ export const DEFAULT_SETUP: Setup = {
   view: 'profile',
   devices: { trainer: 'ftms', hr: true, cadence: false, controller: false },
   hud: HUD_TILES.map((t) => t.id),
-  ride: { mode: 'sim', routeId: 'rolling', ergWatts: 150, workoutId: 'recovery-30', intensityPct: 100 },
+  ride: {
+    mode: 'sim',
+    routeId: 'rolling',
+    ergWatts: 150,
+    workoutId: 'recovery-30',
+    intensityPct: 100,
+    ghosts: { best: true, last: false, botW: 0 },
+  },
   feel: { ...DEFAULT_FEEL },
   standUp: { ...DEFAULT_STANDUP },
   controls: {},
@@ -105,6 +120,8 @@ export function normaliseSetup(raw: unknown, fallbackId = DEFAULT_SETUP.id): Set
   const hud = Array.isArray(r.hud) ? r.hud.filter((t): t is HudTileId => HUD_TILES.some((h) => h.id === t)) : D.hud;
   const mode = ride.mode === 'erg' || ride.mode === 'workout' || ride.mode === 'sim' ? ride.mode : D.ride.mode;
   const hrCap = num(ride.hrCapBpm, 80, 220, 0);
+  const gh = obj(ride.ghosts);
+  const botW = Math.round(num(gh.botW, 0, 1500, 0));
   const minGrade = num(feel.minGrade, -0.15, 0, D.feel.minGrade);
   const maxGrade = num(feel.maxGrade, 0.05, 0.25, D.feel.maxGrade);
 
@@ -127,6 +144,11 @@ export function normaliseSetup(raw: unknown, fallbackId = DEFAULT_SETUP.id): Set
       workoutId: str(ride.workoutId, D.ride.workoutId, 80),
       intensityPct: Math.round(num(ride.intensityPct, 50, 150, D.ride.intensityPct)),
       ...(hrCap ? { hrCapBpm: Math.round(hrCap) } : {}),
+      ghosts: {
+        best: bool(gh.best, D.ride.ghosts.best),
+        last: bool(gh.last, D.ride.ghosts.last),
+        botW: botW >= 50 ? botW : 0,
+      },
     },
     feel: {
       difficultyPct: Math.round(num(feel.difficultyPct, 0, 100, D.feel.difficultyPct)),

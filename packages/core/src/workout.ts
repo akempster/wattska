@@ -23,7 +23,7 @@ export interface Workout {
   steps: WorkoutStep[];
   source: 'builtin' | 'zwo';
   /** Special handling at the end (e.g. estimate FTP from a ramp test). */
-  special?: 'ramp-test';
+  special?: 'ramp-test' | 'ftp-20';
 }
 
 export interface WorkoutSummary {
@@ -208,6 +208,25 @@ export const BUILTIN_WORKOUTS: Workout[] = [
     steps: [
       { kind: 'steady', durationS: 300, start: 100, end: 100, unit: 'watts', label: 'Warm-up' },
       ...Array.from({ length: 30 }, (_, i): WorkoutStep => ({ kind: 'steady', durationS: 60, start: 100 + i * 20, end: 100 + i * 20, unit: 'watts', label: `Step ${i + 1}` })),
+    ],
+  },
+  {
+    id: 'ftp-20',
+    name: '20-minute FTP test',
+    description:
+      'Warm-up and openers in ERG, a 5-minute hard effort to take the edge off, then 20 minutes all-out where you set the power with your gears (best on a flat route). FTP ≈ 95 % of your 20-minute average. About an hour.',
+    source: 'builtin',
+    special: 'ftp-20',
+    steps: [
+      ramp(10, 0.45, 0.7, 'Warm-up'),
+      steady(1, 0.95, 'Opener 1'),
+      steady(1, 0.5, 'Easy'),
+      steady(1, 0.95, 'Opener 2'),
+      steady(2, 0.5, 'Easy'),
+      steady(5, 1.05, '5 min hard'),
+      steady(10, 0.5, 'Recover'),
+      { kind: 'free', durationS: 1200, start: 0, end: 0, unit: 'ftp', label: '20 min all-out: the highest power you can hold' },
+      ramp(10, 0.5, 0.4, 'Cool-down'),
     ],
   },
 ];

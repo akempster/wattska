@@ -5,6 +5,7 @@
  */
 import { DEFAULT_FEEL, trainerGrade, type RideMode, type TrainerCommand, type TrainerFeel } from './control.ts';
 import { advance, DEFAULT_PHYSICS, type PhysicsParams } from './physics.ts';
+import { ghostState, paceBot, type GhostTrack } from './ghost.ts';
 import { effectiveCdA, physicalRatio, totalMassKg, type RiderProfile } from './profile.ts';
 import { clampGear, DEFAULT_GEAR, gearRatio, GEAR_COUNT, shiftedGrade } from './shifting.ts';
 import { elevationAt, gradeAt, positionAt, type Route } from './route.ts';
@@ -83,6 +84,8 @@ export interface RideOptions {
   hrCapBpm?: number;
   /** Starting virtual gear (1-based), when the profile uses virtual shifting. */
   gear?: number;
+  /** Past rides or pace bots riding alongside. */
+  ghosts?: GhostTrack[];
 }
 
 const STALE_MS = 3000;
@@ -128,6 +131,7 @@ export class RideEngine {
   standUp = { prompted: 0, completed: 0 };
   /** Current virtual gear (1-based). Only used when the profile's shifting is 'virtual'. */
   gear: number;
+  ghosts: GhostTrack[];
 
   constructor(opts: RideOptions) {
     this.route = opts.route;
@@ -145,6 +149,7 @@ export class RideEngine {
     this.hrCapBpm = opts.hrCapBpm ?? null;
     if (this.workout && !opts.mode) this.mode = 'workout';
     this.gear = clampGear(opts.gear ?? DEFAULT_GEAR);
+    this.ghosts = opts.ghosts ?? [];
   }
 
   get virtualShifting(): boolean {
@@ -182,6 +187,12 @@ export class RideEngine {
     if (pos.done || !pos.step) return null;
     const t = stepTarget(pos.step, pos.stepElapsedS, this.ftpW);
     return t == null ? null : Math.round(t * (this.intensityPct / 100) * this.capFactor);
+  }
+
+  /** A steady-power bot on this route with the rider's own physics. */
+  paceBot(powerW: number): GhostTrack {
+    const maxM = this.route.loop ? Math.max(this.route.lengthM, 100_000) : this.route.lengthM;
+    return paceBot(this.route, powerW, this.phys, maxM);
   }
 
   private physicsFor(p: RiderProfile): PhysicsParams {
@@ -446,7 +457,7 @@ export class RideEngine {
       heartRateBpm: c.heartRateBpm,
       trainerSpeedKmh: this.tel.trainerSpeedKmh ?? null,
       position: positionAt(this.route, this.distanceM),
-      ghosts: [],
+      ghosts: this.ghosts.map((g) => ghostState(g, this.movingMs / 1000, this.distanceM, this.speedMs)),
       workout: this.workoutStatus(),
     };
   }

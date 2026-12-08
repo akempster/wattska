@@ -138,3 +138,17 @@ describe('stand-up coach', () => {
     expect(c.update(10_000, 0.1, true)).toBeNull();
   });
 });
+
+describe('20-minute FTP test', () => {
+  it('estimates FTP as 95 % of the best 20 minutes', async () => {
+    const { ftp20Estimate, ftpTestEstimate, BUILTIN_WORKOUTS, workoutDuration } = await import('../src/index.ts');
+    const p = [...Array(600).fill(150), ...Array(1200).fill(260), ...Array(600).fill(120)];
+    expect(ftp20Estimate(p)).toBe(247);
+    expect(ftpTestEstimate('ftp-20', p)).toBe(247);
+    expect(ftpTestEstimate('endurance-45', p)).toBeUndefined();
+    expect(ftp20Estimate(Array(600).fill(300))).toBeNull(); // too short
+    const w = BUILTIN_WORKOUTS.find((x) => x.id === 'ftp-20')!;
+    expect(w.special).toBe('ftp-20');
+    expect(workoutDuration(w) / 60).toBe(60);
+  });
+});

@@ -1,4 +1,4 @@
-import type { BuildInfo, Career, CareerDelta, FitDetail, FitSummary, RiderProfile, Route, RouteSummary, Setup, Workout, WorkoutSummary } from '@neutron/core';
+import type { GhostTrack, BuildInfo, Career, CareerDelta, FitDetail, FitSummary, RiderProfile, Route, RouteSummary, Setup, Workout, WorkoutSummary } from '@neutron/core';
 import { BUILD } from './build.ts';
 import type { Trace } from '@neutron/devices';
 
@@ -11,6 +11,15 @@ export interface RideIndexEntry {
   curve?: Record<string, number>;
   clientVersion?: string;
   serverVersion?: string;
+}
+
+/** A past ride offered as a ghost, with its thinned track. */
+export interface GhostOffer extends GhostTrack {
+  rideId: string;
+  date?: string;
+  distanceM: number;
+  movingS: number;
+  avgPowerW?: number;
 }
 
 export type PersonalBest =
@@ -72,12 +81,14 @@ export const api = {
       body: text,
     }).then((r) => json<{ route: RouteSummary }>(r)),
   deleteRoute: (id: string) => call(`/api/routes/${encodeURIComponent(id)}`, { method: 'DELETE' }).then((r) => json(r)),
-  uploadRide: (fit: Uint8Array, name?: string) =>
-    call(`/api/rides${name ? `?name=${encodeURIComponent(name)}` : ''}`, {
+  uploadRide: (fit: Uint8Array, name?: string, routeId?: string) =>
+    call(`/api/rides?${new URLSearchParams({ ...(name ? { name } : {}), ...(routeId ? { route: routeId } : {}) })}`, {
       method: 'POST',
       headers: { 'content-type': 'application/octet-stream' },
       body: fit as Uint8Array<ArrayBuffer>,
     }).then((r) => json<{ ride: RideIndexEntry; duplicate: boolean; pbs: PersonalBest[]; career?: CareerDelta }>(r)),
+  ghosts: (routeId: string) =>
+    call(`/api/ghosts?route=${encodeURIComponent(routeId)}`).then((r) => json<{ ghosts: GhostOffer[] }>(r)),
   career: () => call('/api/career').then((r) => json<Career>(r)),
   rideDetail: (id: string) =>
     call(`/api/rides/${encodeURIComponent(id)}/detail`).then((r) =>

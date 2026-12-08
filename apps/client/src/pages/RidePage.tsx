@@ -1,6 +1,6 @@
 import { useSignal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
-import { fmtDuration, fmtKm, guessFtp, type CareerDelta, type RideMode, type Route, type Workout } from '@neutron/core';
+import { fmtDuration, fmtKm, guessFtp, type CareerDelta, type GhostState, type RideGhostChoice, type RideMode, type Route, type Workout } from '@neutron/core';
 import { AchievementBadge, LevelBar, recordValue } from '../views/Career.tsx';
 import { api, downloadBytes, type PersonalBest } from '../api.ts';
 import { bluetoothAvailable } from '@neutron/devices';
@@ -42,6 +42,8 @@ import {
   togglePause,
   trainer,
   workouts,
+  ghostOffers,
+  loadGhostOffers,
 } from '../store.ts';
 import { WorkoutChart } from '../views/Charts.tsx';
 import { Hud } from '../views/Hud.tsx';
@@ -89,7 +91,7 @@ function WorkoutPicker({
         </>
       )}
       {!profile.value.ftpW && (
-        <p class="hint">FTP not set: targets use an estimate of {ftp} W. Do the ramp test or set FTP in Settings.</p>
+        <p class="hint">FTP not set: targets use an estimate of {ftp} W. Do an FTP test (ramp or 20-minute) or set FTP in Settings.</p>
       )}
       <div class="form-grid">
         <label class="slider">
@@ -193,6 +195,7 @@ function Setup({ go }: { go: (page: string) => void }) {
   const workoutId = useSignal(def.workoutId);
   const intensity = useSignal(def.intensityPct);
   const hrCap = useSignal(def.hrCapBpm ? String(def.hrCapBpm) : '');
+  const ghosts = useSignal<RideGhostChoice>(def.ghosts);
   const err = useSignal<string | null>(null);
   const t = trainer.value;
   return (
@@ -256,6 +259,7 @@ function Setup({ go }: { go: (page: string) => void }) {
             />
           </label>
         )}
+        {mode.value === 'sim' && <GhostPicker routeId={routeId.value} choice={ghosts} />}
         <p class="hint">
           Stand-up prompts: {standUpSettings.value.enabled ? 'on' : 'off'} (<a onClick={() => go('settings')}>change</a>)
         </p>
@@ -276,6 +280,7 @@ function Setup({ go }: { go: (page: string) => void }) {
                     workoutId: workoutId.value,
                     intensityPct: intensity.value,
                     hrCapBpm: Number.isFinite(cap) && cap >= 80 ? cap : undefined,
+                    ghosts: ghosts.value,
                   },
                 });
                 await prepareRide({
@@ -285,6 +290,7 @@ function Setup({ go }: { go: (page: string) => void }) {
                   workoutId: workoutId.value,
                   intensityPct: intensity.value,
                   hrCapBpm: Number.isFinite(cap) && cap >= 80 ? cap : undefined,
+                  ghosts: ghosts.value,
                 });
               } catch (e) {
                 err.value = `Could not start: ${(e as Error).message}`;
@@ -373,7 +379,7 @@ function Finished() {
       {f.career && <CareerGains d={f.career} />}
       {f.ftpEstimate != null && (
         <div class="pbs">
-          <b>Ramp test result: estimated FTP {f.ftpEstimate} W</b>
+          <b>FTP test result: estimated FTP {f.ftpEstimate} W</b>
           {profile.value.ftpW && <span class="hint"> (current {profile.value.ftpW} W)</span>}
           <div class="btns">
             <button
@@ -460,6 +466,75 @@ function StandUpOverlay() {
   );
 }
 
+/** Choose who rides with you: your best and last ride on this route, and a pace bot. */
+function GhostPicker({ routeId, choice }: { routeId: string; choice: { value: RideGhostChoice } }) {
+  useEffect(() => {
+    void loadGhostOffers(routeId);
+  }, [routeId]);
+  const offers = ghostOffers.value?.routeId === routeId ? ghostOffers.value.ghosts : null;
+  const best = offers?.find((o) => o.kind === 'pr');
+  const last = offers?.find((o) => o.kind === 'self') ?? (best?.label.includes('last') ? best : undefined);
+  const c = choice.value;
+  const set = (patch: Partial<RideGhostChoice>) => (choice.value = { ...c, ...patch });
+  const desc = (o: { date?: string; movingS: number; distanceM: number; avgPowerW?: number }) =>
+    `${o.date ? new Date(o.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ' · ' : ''}${fmtKm(o.distanceM, 1)} km in ${fmtDuration(o.movingS * 1000)}${o.avgPowerW ? ` · ${Math.round(o.avgPowerW)} W` : ''}`;
+  return (
+    <fieldset class="ghosts">
+      <legend>Ghosts</legend>
+      <label class="check">
+        <input type="checkbox" checked={c.best} onChange={(e) => set({ best: (e.target as HTMLInputElement).checked })} />
+        Your best {best ? <span class="hint">({desc(best)})</span> : <span class="hint">(none yet: needs a ride covering most of this route)</span>}
+      </label>
+      <label class="check">
+        <input type="checkbox" checked={c.last} onChange={(e) => set({ last: (e.target as HTMLInputElement).checked })} />
+        Your last ride {last ? <span class="hint">({desc(last)})</span> : <span class="hint">(none yet)</span>}
+      </label>
+      <label class="check">
+        <input type="checkbox" checked={c.botW > 0} onChange={(e) => set({ botW: (e.target as HTMLInputElement).checked ? (profile.value.ftpW ? Math.round((profile.value.ftpW * 0.75) / 5) * 5 : 180) : 0 })} />
+        Pace bot
+        {c.botW > 0 && (
+          <>
+            {' '}at{' '}
+            <input
+              class="watts"
+              type="number"
+              min={50}
+              max={1500}
+              step={5}
+              value={c.botW}
+              onInput={(e) => set({ botW: Math.max(50, +(e.target as HTMLInputElement).value || 50) })}
+            />{' '}
+            W
+          </>
+        )}
+      </label>
+    </fieldset>
+  );
+}
+
+/** Gap to each ghost: positive = ghost ahead of you. */
+function GhostBar({ ghosts }: { ghosts: GhostState[] }) {
+  return (
+    <div class="ghost-bar">
+      {ghosts.map((g) => {
+        const ahead = g.gapS > 0.5;
+        const behind = g.gapS < -0.5;
+        return (
+          <span key={g.id} class={`ghost-gap ${g.kind} ${ahead ? 'ahead' : behind ? 'behind' : ''}`}>
+            {g.label} <b>{ahead ? '+' : behind ? '−' : '±'}{fmtGap(Math.abs(g.gapS))}</b>
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+function fmtGap(s: number): string {
+  const r = Math.round(s);
+  if (r < 60) return `${r} s`;
+  return `${Math.floor(r / 60)}:${String(r % 60).padStart(2, '0')}`;
+}
+
 function Riding() {
   const s = snap.value;
   const eng = ride.value!;
@@ -474,6 +549,7 @@ function Riding() {
     <div class="ride">
       {route.value && <ProfileView route={route.value} />}
       {s && <Hud s={s} ftp={s.workout?.ftpW ?? profile.value.ftpW} tiles={activeSetup.value.hud} />}
+      {s && s.ghosts.length > 0 && <GhostBar ghosts={s.ghosts} />}
       <WorkoutPanel />
       <StandUpOverlay />
       <ShiftFlash />

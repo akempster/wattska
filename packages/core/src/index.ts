@@ -14,3 +14,4 @@ export * from './setup.ts';
 export * from './shifting.ts';
 export * from './controls.ts';
 export * from './career.ts';
+export * from './ghost.ts';
