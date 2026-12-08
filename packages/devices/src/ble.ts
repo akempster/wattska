@@ -104,6 +104,8 @@ export abstract class BleDevice extends Emitter<DeviceEvents> implements Device 
    * enabled notifications; with 1 s it worked at once (traces of 6 Dec 2026).
    */
   protected settleMs = 1000;
+  /** Set by subscribe() when notifications were requested but Chrome never confirmed them. */
+  protected unconfirmed = false;
 
   protected readonly device: BluetoothDevice;
   constructor(device: BluetoothDevice) {
@@ -267,7 +269,7 @@ export abstract class BleDevice extends Emitter<DeviceEvents> implements Device 
     service: BluetoothRemoteGATTService,
     uuid: number | string,
     handler: (dv: DataView) => void,
-    opts: { softNotify?: boolean } = {},
+    opts: { softNotify?: boolean; unconfirmedOk?: boolean } = {},
   ): Promise<BluetoothRemoteGATTCharacteristic> {
     const name = chKey(uuid);
     const ch = await this.step(`characteristic ${name}`, () => service.getCharacteristic(uuid));
@@ -295,6 +297,14 @@ export abstract class BleDevice extends Emitter<DeviceEvents> implements Device 
         } catch (e2) {
           this.log(`${name}: ${(e2 as Error).message}; staying connected in case data arrives anyway`);
         }
+        return ch;
+      }
+      if (e instanceof TimeoutError && opts.unconfirmedOk) {
+        // Chrome may have turned notifications on without confirming. The stuck call still holds the queue,
+        // so start a fresh one; the caller then checks whether data actually arrives.
+        this.log(`${name}: Chrome did not confirm notifications; carrying on to see if data arrives anyway`);
+        this.q = new GattQueue();
+        this.unconfirmed = true;
         return ch;
       }
       if (e instanceof TimeoutError) throw new NotifyStallError((e as Error).message);

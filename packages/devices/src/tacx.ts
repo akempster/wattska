@@ -4,7 +4,10 @@
  * TrainerCommand objects as the FTMS trainer.
  */
 import type { TrainerCommand } from '@neutron/core';
-import { BleDevice } from './ble.ts';
+import { BleDevice, NotifyStallError } from './ble.ts';
+
+/** After an unconfirmed notification request, how long to wait for the first FE-C packet. */
+export const DATA_WAIT_MS = 6000;
 import {
   FEC_UUID,
   fecBasicResistance,
@@ -29,12 +32,16 @@ export class TacxFecTrainer extends BleDevice implements Trainer {
   private rider: { riderKg: number; bikeKg: number } | null = null;
   private merged: DeviceData = {};
   private lastStatus = '';
+  private packets = 0;
+  // The Neo connected first time on Dec 6 with no pause after link-up; every stall since had the 1 s pause.
+  protected override settleMs = 0;
 
   static async request(): Promise<TacxFecTrainer> {
     const dev = await navigator.bluetooth.requestDevice({
       // Tacx trainers advertise FTMS and/or their name; the FE-C service is often not advertised.
       filters: [{ services: [UUID.FTMS] }, { namePrefix: 'Tacx' }, { namePrefix: 'NEO' }, { namePrefix: 'Neo' }],
-      optionalServices: [FEC_UUID.SERVICE, UUID.DEVICE_INFO, UUID.BATTERY],
+      // FTMS and cycling power are listed only so the trace shows whether the trainer offers them.
+      optionalServices: [FEC_UUID.SERVICE, UUID.FTMS, UUID.CYCLING_POWER, UUID.DEVICE_INFO, UUID.BATTERY],
     });
     return new TacxFecTrainer(dev);
   }
@@ -48,9 +55,19 @@ export class TacxFecTrainer extends BleDevice implements Trainer {
   protected async setup(server: BluetoothRemoteGATTServer): Promise<void> {
     const svc = await this.step('FE-C service', () => server.getPrimaryService(FEC_UUID.SERVICE));
     this.tx = await this.q.run(() => svc.getCharacteristic(FEC_UUID.TX));
-    await this.subscribe(svc, FEC_UUID.RX, (dv) => this.onPacket(dv));
+    this.unconfirmed = false;
+    this.packets = 0;
+    await this.subscribe(svc, FEC_UUID.RX, (dv) => this.onPacket(dv), { unconfirmedOk: true });
     this.lastCw = null;
     if (this.rider) await this.write(fecUserConfig(this.rider.riderKg, this.rider.bikeKg));
+    if (this.unconfirmed) {
+      // The Neo sends a status page every couple of seconds even before the first command, so a few seconds
+      // of silence means notifications really are off.
+      const t0 = Date.now();
+      while (!this.packets && Date.now() - t0 < DATA_WAIT_MS) await new Promise((r) => setTimeout(r, 250));
+      if (!this.packets) throw new NotifyStallError(`no data from the trainer ${DATA_WAIT_MS / 1000} s after asking for it`);
+      this.log('data is arriving even though Chrome never confirmed notifications');
+    }
     this.log('FE-C over BLE ready');
   }
 
@@ -59,6 +76,7 @@ export class TacxFecTrainer extends BleDevice implements Trainer {
   }
 
   private onPacket(dv: DataView): void {
+    this.packets++;
     const p = fecUnwrap(dv);
     if (!p) return;
     const st = fecCommandStatus(p);

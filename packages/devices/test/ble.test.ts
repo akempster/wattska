@@ -56,7 +56,9 @@ function stallingTrainer(hangs: number) {
   let attempts = 0;
   const rx = {
     properties: { notify: true },
-    addEventListener: vi.fn(),
+    value: new DataView(new Uint8Array([0xa4, 0x01, 0x4e, 0x00, 0xeb]).buffer) as DataView | undefined,
+    addEventListener: vi.fn((_: string, fn: () => void) => (rx.fire = fn)),
+    fire: () => {},
     startNotifications: vi.fn(() => (attempts++ < hangs ? new Promise<never>(() => {}) : Promise.resolve(rx))),
   };
   const tx = { properties: { write: true }, writeValueWithResponse: vi.fn(async () => {}) };
@@ -101,5 +103,19 @@ describe('notification stall recovery', () => {
     expect(err.message).toMatch(/won't start sending data.*MyWhoosh/);
     expect(gatt.connect).toHaveBeenCalledTimes(2);
     expect(t.state).toBe('error');
+  });
+
+  it('carries on when Chrome never confirms but data arrives anyway', async () => {
+    vi.useFakeTimers();
+    const { device, gatt, rx } = stallingTrainer(1);
+    const t = new TacxFecTrainer(device);
+    const p = t.connect();
+    await vi.advanceTimersByTimeAsync(9000); // past the 8 s notification timeout
+    rx.fire();
+    await vi.advanceTimersByTimeAsync(1000);
+    await p;
+    expect(t.state).toBe('connected');
+    expect(gatt.connect).toHaveBeenCalledTimes(1);
+    expect(gatt.disconnect).not.toHaveBeenCalled();
   });
 });

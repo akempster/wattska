@@ -18,7 +18,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - `GET/PUT /api/setups`.
 
 ### Fixed
-- Trainer (or any sensor) that accepts the Bluetooth link but never starts sending data: the app now drops the link, waits 3 s and connects once more by itself. If that stalls too, the error names the usual causes (another app, device or browser tab using the trainer) and how to free it.
+- Tacx trainer that accepts the Bluetooth link but never confirms data: no pause after link-up any more (the Neo connected straight away without one), and if Chrome doesn't confirm notifications the app waits 6 s for trainer data before giving up, since they may be on anyway. Any sensor that still never sends data: the app drops the link, waits 3 s and connects once more by itself. If that stalls too, the error names the usual causes (another app, device or browser tab using the trainer) and how to free it.
 - Route profile: a road at exactly 5 % no longer flickers between yellow and orange, and the ground no longer shows thin vertical stripes.
 - Zwift Click v2 battery level (protobuf field 2) and repeated "unknown message" log lines; Z (bit 7) is mapped, and any unmapped button shows as `bitN` on the Devices page.
 
