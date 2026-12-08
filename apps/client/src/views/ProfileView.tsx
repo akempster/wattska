@@ -219,8 +219,7 @@ function render(
   drawGhosts(ctx, w, s?.ghosts ?? [], d, st, xOfM, roadY, { from, to });
 
   // Rider: a cyclist tilted with the road, legs turning at your cadence.
-  const tilt = Math.atan2(roadY(d - 8) - roadY(d + 8), xOfM(d + 8) - xOfM(d - 8));
-  drawCyclist(ctx, rx, ry, -tilt, st.crank, RIDER_COLOUR, 1, standing);
+  drawCyclist(ctx, rx, ry, roadAngle(d, xOfM, roadY), st.crank, RIDER_COLOUR, 1, standing);
 
   // Grade on the road under the rider.
   if (s) {
@@ -458,9 +457,21 @@ function drawFlag(ctx: CanvasRenderingContext2D, x: number, y: number, label: st
 // ------------------------------------------------------------- riders
 
 /**
- * A side-on cyclist at (x, y) on the road, rotated by `angle` (radians, nose
- * up positive). `crank` turns the pedals; `standing` lifts the rider out of
- * the saddle.
+ * The on-screen angle of the drawn road at `m` (canvas radians: negative when it
+ * rises to the right), measured across the bike's own wheelbase so the wheels
+ * sit on the line.
+ */
+function roadAngle(m: number, xOfM: (m: number) => number, roadY: (m: number) => number): number {
+  // Half the wheelbase in metres at the current zoom, but at least a few metres so noise doesn't twitch it.
+  const pxPerM = Math.abs(xOfM(m + 1) - xOfM(m)) || 1;
+  const half = Math.max(3, 14 / pxPerM);
+  return Math.atan2(roadY(m + half) - roadY(m - half), xOfM(m + half) - xOfM(m - half));
+}
+
+/**
+ * A side-on cyclist at (x, y) on the road, rotated by `angle` (canvas radians,
+ * the angle of the road on screen). `crank` turns the pedals; `standing` lifts
+ * the rider out of the saddle.
  */
 function drawCyclist(
   ctx: CanvasRenderingContext2D,
@@ -474,8 +485,8 @@ function drawCyclist(
 ) {
   ctx.save();
   ctx.translate(x, y);
-  // The profile exaggerates height, so lean only part of the way and never more than about 20°.
-  ctx.rotate(-Math.max(-0.35, Math.min(0.35, angle * 0.6)));
+  // Follow the road as drawn, short of near-vertical walls on very steep, zoomed-in profiles.
+  ctx.rotate(Math.max(-0.7, Math.min(0.7, angle)));
   ctx.scale(1.25, 1.25);
   ctx.globalAlpha = alpha;
   const R = 7; // wheel radius
@@ -603,8 +614,7 @@ function drawGhosts(
       ctx.globalAlpha = 1;
     }
     const gy = roadY(g.distanceM);
-    const tilt = Math.atan2(roadY(g.distanceM - 8) - roadY(g.distanceM + 8), xOfM(g.distanceM + 8) - xOfM(g.distanceM - 8));
-    drawCyclist(ctx, gx, gy, -tilt, st.ghostCrank.get(g.id) ?? 0, colour, 0.6, false);
+    drawCyclist(ctx, gx, gy, roadAngle(g.distanceM, xOfM, roadY), st.ghostCrank.get(g.id) ?? 0, colour, 0.6, false);
     // Stack labels of ghosts that are close together so they stay readable.
     const stack = labelXs.filter((x) => Math.abs(x - gx) < 60).length;
     labelXs.push(gx);

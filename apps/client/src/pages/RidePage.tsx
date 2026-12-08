@@ -495,20 +495,43 @@ function GhostPicker({ routeId, choice }: { routeId: string; choice: { value: Ri
         {c.botW > 0 && (
           <>
             {' '}at{' '}
-            <input
-              class="watts"
-              type="number"
-              min={50}
-              max={1500}
-              step={5}
-              value={c.botW}
-              onInput={(e) => set({ botW: Math.max(50, +(e.target as HTMLInputElement).value || 50) })}
-            />{' '}
+            <WattsInput value={c.botW} min={50} max={1500} onCommit={(w) => set({ botW: w })} />{' '}
             W
           </>
         )}
       </label>
     </fieldset>
+  );
+}
+
+/**
+ * A watts box you can type into freely: the text is only taken as the new value
+ * once it is in range, and an out-of-range entry snaps back when you leave the box.
+ */
+function WattsInput({ value, min, max, onCommit }: { value: number; min: number; max: number; onCommit: (w: number) => void }) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => {
+    if (+text !== value) setText(String(value));
+  }, [value]);
+  const valid = (t: string) => t.trim() !== '' && Number.isFinite(+t) && +t >= min && +t <= max;
+  return (
+    <input
+      class="watts"
+      type="number"
+      inputMode="numeric"
+      min={min}
+      max={max}
+      step={5}
+      value={text}
+      onInput={(e) => {
+        const t = (e.target as HTMLInputElement).value;
+        setText(t);
+        if (valid(t)) onCommit(Math.round(+t));
+      }}
+      onBlur={() => {
+        if (!valid(text)) setText(String(value));
+      }}
+    />
   );
 }
 
