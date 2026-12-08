@@ -5,6 +5,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ## [Unreleased]
 
 ### Added
+- Traces record each Bluetooth device's firmware and software revision when it offers them.
 - Five more sample routes, about an hour each at 200 W: Valley loop (30 km), Coast road (36 km, short sharp kickers), Two climbs (32 km, 4 % and 6 %), Hill repeats (8 km lap, 2 km at 7 %) and Endurance ramble (40 km, gentle).
 - HTTPS for deploys: the `tls` profile takes `NEUTRON_TLS=internal` (Caddy's own CA, root certificate also served at `/neutron-ca.crt`) or `NEUTRON_TLS=dns` (publicly trusted Let's Encrypt certificate through ACME DNS-01, with the `CADDY_DNS_PROVIDER` module built into a small Caddy image and its token read from `.env`). `CADDY_DATA` can keep Caddy's certificates and CA key in a host folder.
 - `docs/deploy.md` rewritten: first deploy, both certificate options with Android, Linux and Windows steps, version checks, updates, data and backups, rollback, running behind an existing reverse proxy, and troubleshooting.

@@ -221,9 +221,33 @@ export abstract class BleDevice extends Emitter<DeviceEvents> implements Device 
         'service discovery',
       );
       this.log(`services: ${svcs.map((s) => s.uuid.replace(/^0000(....)-0000-1000-8000-00805f9b34fb$/, '0x$1')).join(', ') || 'none'}`);
+      const info = svcs.find((s) => s.uuid === '0000180a-0000-1000-8000-00805f9b34fb');
+      if (info) await this.logFirmware(info);
     } catch (e) {
       this.log(`service discovery: ${(e as Error).message}`);
     }
+  }
+
+  /** Firmware and software revision, so a trace shows when a device's firmware changed. */
+  private async logFirmware(info: BluetoothRemoteGATTService): Promise<void> {
+    const parts: string[] = [];
+    for (const [uuid, label] of [
+      [0x2a26, 'firmware'],
+      [0x2a28, 'software'],
+    ] as const) {
+      try {
+        const dv = await withTimeout(
+          this.q.run(async () => (await info.getCharacteristic(uuid)).readValue()),
+          3000,
+          `${label} revision`,
+        );
+        parts.push(`${label} ${new TextDecoder().decode(dv).replace(/\0+$/, '').trim()}`);
+      } catch (e) {
+        // A stuck read holds the queue: start a fresh one so setup can go on.
+        if (e instanceof TimeoutError) this.q = new GattQueue();
+      }
+    }
+    if (parts.length) this.log(parts.join(', '));
   }
 
   async disconnect(): Promise<void> {
