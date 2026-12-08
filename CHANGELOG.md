@@ -5,7 +5,13 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ## [Unreleased]
 
 ### Added
-- Ghosts on route rides: your best ride on the route (fastest over most of its length), your last ride, and a pace bot holding a steady power with your own physics. Choose them on the ride setup (saved per setup). They show as coloured dots on the elevation profile (arrows when off screen) and as a gap bar: + seconds = ghost ahead. Rides now record their route (older rides are matched by name), and `GET /api/ghosts?route=…` serves the tracks.
+- Profile view graphics:
+  - Motion: two parallax hill ranges, drifting clouds, a textured ground, centre-line dashes and verge posts that stream past at your speed.
+  - Riders: you are a cyclist whose legs turn at your cadence and who stands for stand-up prompts; ghosts are translucent cyclists in their own colour, with a short trail showing whether they're gaining or dropping back.
+  - Climbs: found automatically on every route (`findClimbs` in core). Each is shaded with a summit flag, and a callout under the HUD reads "Climb in 400 m: 2.0 km at 6.8 %", then "1.2 km to the top" with a progress bar. The view zooms out to fit a long climb and eases back afterwards, less on narrow portrait screens.
+  - Kilometre posts, lap lines on loops and a finish banner on point-to-point routes; the gradient is shown on the road under the rider.
+  - Ghost markers on the whole-route strip, and off-screen ghost arrows show the gap in metres.
+- Ghosts on route rides: your best ride on the route (fastest over most of its length), your last ride, and a pace bot holding a steady power with your own physics. Choose them on the ride setup (saved per setup). They show on the elevation profile (arrows when off screen) and as a gap bar: + seconds = ghost ahead. Rides now record their route (older rides are matched by name), and `GET /api/ghosts?route=…` serves the tracks.
 - 20-minute FTP test workout: warm-up, openers, 5 minutes hard, then 20 minutes all-out on your gears; FTP ≈ 95 % of the 20-minute average, offered on the finish screen like the ramp test.
 - Android app support: inside the new Android app ([`neutron/android`](https://git.example.org/neutron/android)), Bluetooth goes through Android's own API instead of Chromium's Web Bluetooth, which since an Android 17 update can't turn on the Tacx Neo's FE-C notifications. The device code is unchanged; a small adapter (`packages/devices/src/bluetooth.ts`) stands in for Web Bluetooth and rediscovers services when Android 17 returns an empty list after connecting. The plugin's code loads only inside the app. See `docs/deploy.md` → Android app.
 - Traces record whether Bluetooth went through the Android app or the browser (`shell: native | browser`), and Settings → About shows it in the bug-report text.

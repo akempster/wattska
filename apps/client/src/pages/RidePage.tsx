@@ -1,6 +1,6 @@
 import { useSignal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
-import { fmtDuration, fmtKm, guessFtp, type CareerDelta, type GhostState, type RideGhostChoice, type RideMode, type Route, type Workout } from '@neutron/core';
+import { climbAhead, findClimbs, fmtDuration, fmtKm, guessFtp, type CareerDelta, type Climb, type GhostState, type RideGhostChoice, type RideMode, type Route, type Workout } from '@neutron/core';
 import { AchievementBadge, LevelBar, recordValue } from '../views/Career.tsx';
 import { api, downloadBytes, type PersonalBest } from '../api.ts';
 import { bluetoothAvailable } from '@neutron/devices';
@@ -47,7 +47,7 @@ import {
 } from '../store.ts';
 import { WorkoutChart } from '../views/Charts.tsx';
 import { Hud } from '../views/Hud.tsx';
-import { ProfileView } from '../views/ProfileView.tsx';
+import { gradeColour, ProfileView } from '../views/ProfileView.tsx';
 
 const MODES: { id: RideMode; label: string }[] = [
   { id: 'sim', label: 'Route (gradient)' },
@@ -512,6 +512,39 @@ function GhostPicker({ routeId, choice }: { routeId: string; choice: { value: Ri
   );
 }
 
+const climbCache = new WeakMap<Route, Climb[]>();
+
+/** "Climb in 400 m: 2.0 km at 6.8 %", then progress to the top once on it. */
+function ClimbCallout({ route, d }: { route: Route; d: number }) {
+  let climbs = climbCache.get(route);
+  if (!climbs) climbCache.set(route, (climbs = findClimbs(route)));
+  const c = climbAhead(route, climbs, d, 2000);
+  if (!c) return null;
+  const dist = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.max(10, Math.round(m / 10) * 10)} m`);
+  const pct = `${(c.avgGrade * 100).toFixed(1)} %`;
+  const colour = gradeColour(c.avgGrade);
+  const f = c.onClimb ? Math.min(1, Math.max(0, 1 - c.toTopM / c.lengthM)) : 0;
+  return (
+    <div class="climb-callout">
+      <span class="dot" style={{ background: colour }} />
+      {c.onClimb ? (
+        <span>
+          <b>{dist(c.toTopM)}</b> to the top · avg {pct}
+        </span>
+      ) : (
+        <span>
+          Climb in <b>{dist(c.toStartM)}</b>: {dist(c.lengthM)} at {pct}
+        </span>
+      )}
+      {c.onClimb && (
+        <span class="bar">
+          <span style={{ width: `${f * 100}%`, background: colour }} />
+        </span>
+      )}
+    </div>
+  );
+}
+
 /** Gap to each ghost: positive = ghost ahead of you. */
 function GhostBar({ ghosts }: { ghosts: GhostState[] }) {
   return (
@@ -549,7 +582,10 @@ function Riding() {
     <div class="ride">
       {route.value && <ProfileView route={route.value} />}
       {s && <Hud s={s} ftp={s.workout?.ftpW ?? profile.value.ftpW} tiles={activeSetup.value.hud} />}
-      {s && s.ghosts.length > 0 && <GhostBar ghosts={s.ghosts} />}
+      <div class="ride-mid">
+        {s && route.value && <ClimbCallout route={route.value} d={s.distanceM} />}
+        {s && s.ghosts.length > 0 && <GhostBar ghosts={s.ghosts} />}
+      </div>
       <WorkoutPanel />
       <StandUpOverlay />
       <ShiftFlash />

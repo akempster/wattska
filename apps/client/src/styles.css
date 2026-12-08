@@ -834,24 +834,63 @@ fieldset.ghosts label.check {
 fieldset.ghosts input.watts {
   width: 5em;
 }
+.ride-mid {
+  grid-row: 2;
+  grid-column: 1;
+  z-index: 1;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  pointer-events: none;
+}
+.climb-callout {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 14px 7px;
+  border-radius: 14px;
+  background: #0d1117cc;
+  font-size: 15px;
+}
+.climb-callout .dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.climb-callout .bar {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 3px;
+  height: 2px;
+  background: #ffffff26;
+}
+.climb-callout .bar span {
+  display: block;
+  height: 100%;
+}
 .ghost-bar {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 6px;
-  margin: 6px 0;
 }
 .ghost-gap {
-  padding: 3px 8px;
+  padding: 3px 10px;
   border-radius: 12px;
-  background: #161b22;
-  border-left: 4px solid #9aa4ae;
+  background: #0d1117cc;
+  border: 1.5px solid #9aa4ae;
   font-size: 0.9em;
 }
 .ghost-gap.pr {
-  border-left-color: #bc8cff;
+  border-color: #bc8cff;
 }
 .ghost-gap.self {
-  border-left-color: #58a6ff;
+  border-color: #58a6ff;
 }
 .ghost-gap.ahead b {
   color: #f85149;
