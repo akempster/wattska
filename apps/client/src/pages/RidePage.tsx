@@ -1,6 +1,6 @@
-import { useSignal } from '@preact/signals';
+import { useSignal, type ReadonlySignal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
-import { climbAhead, findClimbs, fmtDuration, fmtKm, guessFtp, type CareerDelta, type Climb, type GhostState, type RideGhostChoice, type RideMode, type Route, type Workout } from '@neutron/core';
+import { climbAhead, findClimbs, fmtDuration, fmtKm, guessFtp, type CareerDelta, type Climb, type GhostState, type HudTileId, type RideGhostChoice, type RideMode, type RideSnapshot, type Route, type StandUpPrompt, type Workout } from '@neutron/core';
 import { AchievementBadge, LevelBar, recordValue } from '../views/Career.tsx';
 import { api, downloadBytes, type PersonalBest } from '../api.ts';
 import { bluetoothAvailable } from '@neutron/devices';
@@ -410,11 +410,9 @@ function Finished() {
   );
 }
 
-function WorkoutPanel() {
-  const s = snap.value;
-  const eng = ride.value;
+function WorkoutPanel({ s, workout, controls }: { s: RideSnapshot | null; workout: Workout | null; controls: boolean }) {
   const w = s?.workout;
-  if (!s || !w || !eng?.workout) return null;
+  if (!s || !w) return null;
   return (
     <div class="workout-panel">
       <div class="wp-row">
@@ -439,29 +437,42 @@ function WorkoutPanel() {
           )}
         </div>
         <div class="wp-ctl">
-          <button onClick={() => controlAction('down')}>−5%</button>
-          <span>{w.intensityPct}%</span>
-          <button onClick={() => controlAction('up')}>+5%</button>
-          {!w.done && <button onClick={() => controlAction('skip')}>Skip ▸</button>}
+          {controls ? (
+            <>
+              <button onClick={() => controlAction('down')}>−5%</button>
+              <span>{w.intensityPct}%</span>
+              <button onClick={() => controlAction('up')}>+5%</button>
+              {!w.done && <button onClick={() => controlAction('skip')}>Skip ▸</button>}
+            </>
+          ) : (
+            <span>{w.intensityPct}%</span>
+          )}
         </div>
       </div>
-      <WorkoutChart workout={eng.workout} ftpW={w.ftpW} progressS={w.elapsedS} intensityPct={w.intensityPct} height={44} />
+      {workout && <WorkoutChart workout={workout} ftpW={w.ftpW} progressS={w.elapsedS} intensityPct={w.intensityPct} height={44} />}
     </div>
   );
 }
 
-function StandUpOverlay() {
-  const p = standUpPrompt.value;
+function StandUpOverlay({
+  p,
+  score,
+  controls,
+}: {
+  p: StandUpPrompt | null;
+  score: { completed: number; prompted: number; streak: number };
+  controls: boolean;
+}) {
   if (!p) return null;
   return (
     <div class="standup">
       <div class="standup-title">{p.reason === 'climb' ? 'Climb ahead — stand up!' : 'Out of the saddle!'}</div>
       <div class="standup-count">{Math.ceil(p.remainingS)} s</div>
       <div class="hint">
-        Score {standUpScore.value.completed}/{standUpScore.value.prompted}
-        {standUpScore.value.streak > 1 && ` · streak ${standUpScore.value.streak} 🔥`}
+        Score {score.completed}/{score.prompted}
+        {score.streak > 1 && ` · streak ${score.streak} 🔥`}
       </div>
-      <button onClick={() => controlAction('standup-skip')}>Skip</button>
+      {controls && <button onClick={() => controlAction('standup-skip')}>Skip</button>}
     </div>
   );
 }
@@ -591,6 +602,49 @@ function fmtGap(s: number): string {
   return `${Math.floor(r / 60)}:${String(r % 60).padStart(2, '0')}`;
 }
 
+/**
+ * What the ride screen shows: the profile racer, HUD, climb and ghost callouts,
+ * workout panel and stand-up prompt. Shared by this device's ride and by a
+ * watch screen following a ride on another device (`controls` off, and its own
+ * snapshot `source`).
+ */
+export function RideScene({
+  s,
+  route,
+  ftpW,
+  hud,
+  workout,
+  standUp,
+  standUpScore,
+  controls,
+  source,
+  standing,
+}: {
+  s: RideSnapshot | null;
+  route: Route | null;
+  ftpW: number | null;
+  hud: HudTileId[];
+  workout: Workout | null;
+  standUp: StandUpPrompt | null;
+  standUpScore: { completed: number; prompted: number; streak: number };
+  controls: boolean;
+  source?: ReadonlySignal<RideSnapshot | null>;
+  standing?: ReadonlySignal<boolean>;
+}) {
+  return (
+    <>
+      {route && <ProfileView route={route} source={source} standing={standing} />}
+      {s && <Hud s={s} ftp={ftpW ?? undefined} tiles={hud} />}
+      <div class="ride-mid">
+        {s && route && <ClimbCallout route={route} d={s.distanceM} />}
+        {s && s.ghosts.length > 0 && <GhostBar ghosts={s.ghosts} />}
+      </div>
+      <WorkoutPanel s={s} workout={workout} controls={controls} />
+      <StandUpOverlay p={standUp} score={standUpScore} controls={controls} />
+    </>
+  );
+}
+
 function Riding() {
   const s = snap.value;
   const eng = ride.value!;
@@ -603,14 +657,16 @@ function Riding() {
 
   return (
     <div class="ride">
-      {route.value && <ProfileView route={route.value} />}
-      {s && <Hud s={s} ftp={s.workout?.ftpW ?? profile.value.ftpW} tiles={activeSetup.value.hud} />}
-      <div class="ride-mid">
-        {s && route.value && <ClimbCallout route={route.value} d={s.distanceM} />}
-        {s && s.ghosts.length > 0 && <GhostBar ghosts={s.ghosts} />}
-      </div>
-      <WorkoutPanel />
-      <StandUpOverlay />
+      <RideScene
+        s={s}
+        route={route.value}
+        ftpW={s?.workout?.ftpW ?? profile.value.ftpW ?? null}
+        hud={activeSetup.value.hud}
+        workout={eng.workout ?? null}
+        standUp={standUpPrompt.value}
+        standUpScore={standUpScore.value}
+        controls
+      />
       <ShiftFlash />
       <div class="ride-controls">
         {s?.state === 'ready' && (

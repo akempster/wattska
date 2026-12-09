@@ -5,6 +5,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ## [Unreleased]
 
 ### Added
+- Watch a ride on other screens: the new **Watch** page (`#watch`) on any browser (laptop, desktop, TV) follows the ride running on the phone, with the same profile view, HUD, climb and ghost callouts, workout panel and stand-up prompts, but no controls and no Bluetooth. The riding device sends its ride to the server about four times a second (only kept in memory), and the watch screen moves the rider smoothly in between. It says when the bike goes quiet, keeps the screen awake and has a full-screen button.
 - Profile view graphics:
   - Motion: two parallax hill ranges, drifting clouds, a textured ground, centre-line dashes and verge posts that stream past at your speed.
   - Riders: you are a cyclist whose legs turn at your cadence and who stands for stand-up prompts; ghosts are translucent cyclists in their own colour, with a short trail showing whether they're gaining or dropping back.

@@ -6,12 +6,13 @@ import { RideDetailPage } from './pages/RideDetailPage.tsx';
 import { RidePage } from './pages/RidePage.tsx';
 import { RidesPage } from './pages/RidesPage.tsx';
 import { SettingsPage } from './pages/SettingsPage.tsx';
+import { WatchPage, watchingLive } from './pages/WatchPage.tsx';
 import { BUILD } from './build.ts';
 import { compatibility, deviceStates, init, reloadApp, serverBuild, serverOnline, snap } from './store.ts';
 import './styles.css';
 
-type Page = 'ride' | 'devices' | 'rides' | 'career' | 'settings';
-const PAGES: Page[] = ['ride', 'devices', 'rides', 'career', 'settings'];
+type Page = 'ride' | 'watch' | 'devices' | 'rides' | 'career' | 'settings';
+const PAGES: Page[] = ['ride', 'watch', 'devices', 'rides', 'career', 'settings'];
 
 interface RouteState {
   page: Page;
@@ -37,6 +38,7 @@ function Nav() {
   // The ride screen is full screen from the start line until the ride ends.
   const onBike = st === 'ready' || st === 'riding' || st === 'paused';
   if (onBike && route.value.page === 'ride') return null;
+  if (watchingLive.value && route.value.page === 'watch') return null;
   const t = deviceStates.value.trainer;
   return (
     <nav>
@@ -80,6 +82,7 @@ function App() {
       <Nav />
       <VersionBanner />
       {page === 'ride' && <RidePage go={go} />}
+      {page === 'watch' && <WatchPage />}
       {page === 'devices' && <DevicesPage />}
       {page === 'rides' && (sub ? <RideDetailPage id={sub} /> : <RidesPage />)}
       {page === 'career' && <CareerPage />}

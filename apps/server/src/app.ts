@@ -1,6 +1,7 @@
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { existsSync } from 'node:fs';
+import { registerLive } from './live.ts';
 import {
   careerDelta,
   ghostFromRecords,
@@ -178,6 +179,9 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   );
 
   app.get('/api/health', async () => ({ ok: true, version: build.version, build }));
+
+  // ------------------------------------------------------------ live ride relay
+  registerLive(app);
 
   // ------------------------------------------------------------ profile
   app.get('/api/profile', async () => {

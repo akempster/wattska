@@ -1,4 +1,4 @@
-import type { GhostTrack, BuildInfo, Career, CareerDelta, FitDetail, FitSummary, RiderProfile, Route, RouteSummary, Setup, Workout, WorkoutSummary } from '@neutron/core';
+import type { GhostTrack, LiveFrame, BuildInfo, Career, CareerDelta, FitDetail, FitSummary, RiderProfile, Route, RouteSummary, Setup, Workout, WorkoutSummary } from '@neutron/core';
 import { BUILD } from './build.ts';
 import type { Trace } from '@neutron/devices';
 
@@ -59,6 +59,12 @@ async function json<T>(res: Response): Promise<T> {
 }
 
 export const api = {
+  /** Send the live ride to watch screens. Small and frequent: no response body. */
+  postLive: (frame: LiveFrame) =>
+    call('/api/live', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(frame), keepalive: true }).then((r) => {
+      if (!r.ok) throw new Error(`${r.status}`);
+    }),
+  endLive: (rideId: string) => call(`/api/live?ride=${encodeURIComponent(rideId)}`, { method: 'DELETE', keepalive: true }).then(() => undefined),
   health: () => call('/api/health', { cache: 'no-store' }).then((r) => json<{ ok: boolean; version: string; build?: BuildInfo }>(r)),
   getProfile: () => call('/api/profile').then((r) => json<{ profile: RiderProfile; isDefault: boolean }>(r)),
   putProfile: (p: RiderProfile) =>

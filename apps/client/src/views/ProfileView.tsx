@@ -8,6 +8,7 @@
  * road markings and posts, ghosts with trails, the rider, then the callout
  * and the whole-route strip.
  */
+import type { ReadonlySignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import { climbAhead, elevationAt, findClimbs, type Climb, type GhostState, type Route, type RideSnapshot } from '@neutron/core';
 import { snap, standUpPrompt } from '../store.ts';
@@ -49,7 +50,19 @@ interface FrameState {
   lastT: number;
 }
 
-export function ProfileView({ route }: { route: Route }) {
+/**
+ * The side-on profile racer. By default it follows this device's ride; a watch
+ * screen passes its own snapshot and stand-up sources instead.
+ */
+export function ProfileView({
+  route,
+  source = snap,
+  standing,
+}: {
+  route: Route;
+  source?: ReadonlySignal<RideSnapshot | null>;
+  standing?: ReadonlySignal<boolean>;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -58,7 +71,7 @@ export function ProfileView({ route }: { route: Route }) {
     const climbs = findClimbs(route);
     let raf = 0;
     const st: FrameState = {
-      shownD: snap.peek()?.distanceM ?? 0,
+      shownD: source.peek()?.distanceM ?? 0,
       aheadM: AHEAD_M,
       crank: 0,
       ghostCrank: new Map(),
@@ -80,7 +93,7 @@ export function ProfileView({ route }: { route: Route }) {
         canvas.height = Math.round(h * dpr);
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const s: RideSnapshot | null = snap.peek();
+      const s: RideSnapshot | null = source.peek();
       // Extrapolate between 10 Hz snapshots for smooth motion.
       let target = s ? s.distanceM + (s.state === 'riding' ? (s.speedMs * (Date.now() - s.t)) / 1000 : 0) : 0;
       if (!route.loop) target = Math.min(target, route.lengthM);
@@ -111,11 +124,11 @@ export function ProfileView({ route }: { route: Route }) {
         st.trails.set(g.id, tr);
       }
 
-      render(ctx, w, h, route, climbs, d, s, st, !!standUpPrompt.peek());
+      render(ctx, w, h, route, climbs, d, s, st, standing ? standing.peek() : !!standUpPrompt.peek());
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [route]);
+  }, [route, source, standing]);
 
   return <canvas ref={ref} class="profile-canvas" />;
 }

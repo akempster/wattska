@@ -2,7 +2,7 @@
  * Client application state: connected devices, live telemetry, the active
  * ride, and persistence. UI components read these signals.
  */
-import { computed, signal } from '@preact/signals';
+import { computed, effect, signal } from '@preact/signals';
 import {
   type CareerDelta,
   actionFor,
@@ -30,6 +30,8 @@ import {
   type RideMode,
   type RideRecord,
   type RideSnapshot,
+  type LiveFrame,
+  LIVE_SEND_MS,
   type RiderProfile,
   type Route,
   type RouteSummary,
@@ -574,6 +576,43 @@ export async function prepareRide(setup: RideSetup): Promise<void> {
   startLoop();
 }
 
+// ------------------------------------------------------------ live relay
+// The ride is sent to the server a few times a second so other screens can watch
+// it (#watch). Best effort: a failed send is dropped, and sending pauses for a
+// few seconds so an offline server costs nothing.
+let liveSentAt = 0;
+let liveBusy = false;
+let livePausedUntil = 0;
+let liveRideId: string | null = null;
+
+function publishLive(sn: RideSnapshot): void {
+  const now = Date.now();
+  if (liveBusy || now < livePausedUntil || now - liveSentAt < LIVE_SEND_MS) return;
+  liveSentAt = now;
+  liveBusy = true;
+  liveRideId = sn.rideId;
+  const frame: LiveFrame = {
+    v: 1,
+    snap: sn,
+    ftpW: sn.workout?.ftpW ?? profile.value.ftpW ?? null,
+    hud: activeSetup.value.hud,
+    standUp: standUpPrompt.value,
+    standUpScore: standUpScore.value,
+  };
+  api
+    .postLive(frame)
+    .catch(() => (livePausedUntil = Date.now() + 5000))
+    .finally(() => (liveBusy = false));
+}
+
+// When the ride goes away (saved, discarded, or Back from the start line), tell watchers.
+effect(() => {
+  if (ride.value || !liveRideId) return;
+  const id = liveRideId;
+  liveRideId = null;
+  void api.endLive(id).catch(() => {});
+});
+
 function startLoop(): void {
   if (loop) clearInterval(loop);
   loop = setInterval(tickRide, 100);
@@ -586,6 +625,7 @@ function tickRide(): void {
   eng.tick(now);
   const sn = eng.snapshot(now);
   snap.value = sn;
+  publishLive(sn);
   pollGamepads();
   if (coach) {
     const ahead = gradeAt(eng.route, eng.distanceM + 60, 60, 0);
