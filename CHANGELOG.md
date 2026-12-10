@@ -35,6 +35,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - `GET/PUT /api/setups`.
 
 ### Fixed
+- Ghosts (the pace bot most of all) moved in small jumps, each time a ride update arrived, while your rider moved smoothly. Both the 2D and 3D views now move them on smoothly between updates, and a ghost that has finished its ride settles where it stopped.
 - The pace bot watts box no longer jumps while you type (deleting the 3 of 130 W used to make it 505 W); out-of-range entries snap back when you leave the box.
 - Cyclists in the profile view now follow the road as drawn: they used to tip the wrong way, nose down going uphill.
 - In the Android app the top bar was hidden under the status bar: the page is drawn edge to edge there, so the top bar, the ride screen's tiles and page margins now leave room for the status bar and screen cutouts.

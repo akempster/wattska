@@ -12,6 +12,7 @@ import type { ReadonlySignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import { climbAhead, elevationAt, findClimbs, type Climb, type GhostState, type Route, type RideSnapshot } from '@neutron/core';
 import { snap, standUpPrompt } from '../store.ts';
+import { GhostSmoother } from './ghostSmoothing.ts';
 
 const BEHIND_M = 250;
 const AHEAD_M = 1750;
@@ -70,6 +71,7 @@ export function ProfileView({
     const ctx = canvas.getContext('2d')!;
     const climbs = findClimbs(route);
     let raf = 0;
+    const ghostSmoother = new GhostSmoother();
     const st: FrameState = {
       shownD: source.peek()?.distanceM ?? 0,
       aheadM: AHEAD_M,
@@ -93,7 +95,8 @@ export function ProfileView({
         canvas.height = Math.round(h * dpr);
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const s: RideSnapshot | null = source.peek();
+      const raw: RideSnapshot | null = source.peek();
+      const s: RideSnapshot | null = raw ? { ...raw, ghosts: ghostSmoother.update(raw, now) } : (ghostSmoother.update(null), null);
       // Extrapolate between 10 Hz snapshots for smooth motion.
       let target = s ? s.distanceM + (s.state === 'riding' ? (s.speedMs * (Date.now() - s.t)) / 1000 : 0) : 0;
       if (!route.loop) target = Math.min(target, route.lengthM);

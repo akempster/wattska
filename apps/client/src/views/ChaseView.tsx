@@ -4,6 +4,7 @@ import type { Route, RideSnapshot } from '@neutron/core';
 import { log, snap, standUpPrompt } from '../store.ts';
 import { drawStrip, ProfileView } from './ProfileView.tsx';
 import type { ChaseScene } from './chase/scene.ts';
+import { GhostSmoother } from './ghostSmoothing.ts';
 
 /**
  * View B: low-poly 3D chase cam. Three.js is only downloaded when this view
@@ -36,12 +37,14 @@ export function ChaseView({
         setState('ready');
         let shownD = source.peek()?.distanceM ?? 0;
         let last = performance.now();
+        const ghostSmoother = new GhostSmoother();
         const draw = () => {
           raf = requestAnimationFrame(draw);
           const now = performance.now();
           const dt = Math.min(0.1, (now - last) / 1000);
           last = now;
           const s = source.peek();
+          const ghosts = ghostSmoother.update(s, now);
           // Extrapolate between snapshots, then ease towards it, as the profile view does.
           let target = s ? s.distanceM + (s.state === 'riding' ? (s.speedMs * (Date.now() - s.t)) / 1000 : 0) : 0;
           if (!route.loop) target = Math.min(target, route.lengthM);
@@ -52,7 +55,7 @@ export function ChaseView({
             cadenceRpm: s?.cadenceRpm ?? 0,
             riding: s?.state === 'riding',
             standing: standing ? standing.peek() : !!standUpPrompt.peek(),
-            ghosts: s?.ghosts ?? [],
+            ghosts: ghosts,
           });
           const strip = stripRef.current;
           if (strip) {
@@ -65,7 +68,7 @@ export function ChaseView({
             }
             const ctx = strip.getContext('2d')!;
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            drawStrip(ctx, w, 0, h, route, shownD, s?.ghosts ?? []);
+            drawStrip(ctx, w, 0, h, route, shownD, ghosts);
           }
         };
         raf = requestAnimationFrame(draw);
