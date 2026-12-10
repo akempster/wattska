@@ -34,6 +34,9 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - Setups: named presets for the view, which devices to pair, ride screen tiles, trainer feel, stand-up prompts and the last ride choices. Stored on the server; each device picks its own. Edit them in Settings → Setups and choose one on the Ride page.
 - `GET/PUT /api/setups`.
 
+### Changed
+- Virtual shifting goes higher: the top gear is now about 7.5 (was 5.5), so descents no longer run out of gears at 40–55 km/h, and the pedals keep some resistance there. Gears are about 10 % apart instead of 9 %; your old top gear is now about gear 21, and rides start in gear 12, which feels like the old gear 14.
+
 ### Fixed
 - 3D view: the ground no longer pokes up through the road on steep sections and crests. Where the coarse ground had to be lowered, a grass bank now runs down from each road edge.
 - 3D view: the cranks are dark now; in the rider's yellow they flashed as a line under the foot once per pedal turn.

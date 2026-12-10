@@ -17,17 +17,22 @@
  */
 import { G, resistiveForce, type PhysicsParams } from './physics.ts';
 
-/** 24 gears from very easy to very hard, spaced evenly in ratio (~9 % apart). */
+/**
+ * 24 gears from very easy to very hard, spaced evenly in ratio (~10.5 % apart).
+ * The top gear is taller than a road bike's (about 53×11 ≈ 4.8): with 5.5 at
+ * the top, riders hit gear 24 early on descents and spun out. 7.5 carries
+ * about 80 km/h at 85 rpm.
+ */
 export const VIRTUAL_GEARS: readonly number[] = (() => {
   const lo = 0.75;
-  const hi = 5.5;
+  const hi = 7.5;
   const n = 24;
   return Array.from({ length: n }, (_, i) => +(lo * Math.pow(hi / lo, i / (n - 1))).toFixed(3));
 })();
 
 export const GEAR_COUNT = VIRTUAL_GEARS.length;
-/** Starting gear (1-based): ratio ~2.3 (about 50×21), ~25 km/h at 85 rpm. */
-export const DEFAULT_GEAR = 14;
+/** Starting gear (1-based): ratio ~2.3 (about 50×22), ~24 km/h at 85 rpm. */
+export const DEFAULT_GEAR = 12;
 
 /** Gear number (1-based) → ratio (wheel turns per crank turn). */
 export function gearRatio(gear: number): number {

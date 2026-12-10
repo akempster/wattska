@@ -28,6 +28,14 @@ describe('virtual gears', () => {
     expect(gearRatio(99)).toBe(VIRTUAL_GEARS[23]);
   });
 
+  it('has a top gear tall enough not to spin out on descents', () => {
+    // At least 65 km/h at 85 rpm on a 700×25 wheel.
+    const kmh = (rpm: number, ratio: number) => (rpm / 60) * ratio * 2.105 * 3.6;
+    expect(kmh(85, gearRatio(24))).toBeGreaterThan(65);
+    // The easiest gear still gets up steep climbs slowly.
+    expect(kmh(70, gearRatio(1))).toBeLessThan(7);
+  });
+
   it('sends the road grade when the virtual gear equals the physical one', () => {
     for (const g of [-0.04, 0, 0.03, 0.08]) {
       const sent = shiftedGrade({ grade: g, speedMs: 8, virtualRatio: 3.5, physicalRatio: 3.5, phys });
