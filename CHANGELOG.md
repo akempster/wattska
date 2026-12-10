@@ -35,6 +35,8 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - `GET/PUT /api/setups`.
 
 ### Fixed
+- 3D view: the ground no longer pokes up through the road on steep sections and crests. Where the coarse ground had to be lowered, a grass bank now runs down from each road edge.
+- 3D view: the cranks are dark now; in the rider's yellow they flashed as a line under the foot once per pedal turn.
 - Ghosts (the pace bot most of all) moved in small jumps, each time a ride update arrived, while your rider moved smoothly. Both the 2D and 3D views now move them on smoothly between updates, and a ghost that has finished its ride settles where it stopped.
 - The pace bot watts box no longer jumps while you type (deleting the 3 of 130 W used to make it 505 W); out-of-range entries snap back when you leave the box.
 - Cyclists in the profile view now follow the road as drawn: they used to tip the wrong way, nose down going uphill.
