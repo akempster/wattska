@@ -17,3 +17,4 @@ export * from './career.ts';
 export * from './ghost.ts';
 export * from './climbs.ts';
 export * from './live.ts';
+export * from './path.ts';

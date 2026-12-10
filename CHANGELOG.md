@@ -5,6 +5,11 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ## [Unreleased]
 
 ### Added
+- View B, a low-poly 3D chase cam (first version). Pick it per setup in Settings, or switch at any time with the **3D / 2D** button on the ride screen. Each Watch screen has its own switch, so a desktop can show 3D while the phone shows 2D.
+  - A world built around the route: faceted hills that follow the road's climbs, woods and copses, a road with edge lines and centre dashes, km boards, a start/finish arch and flags at climb summits.
+  - Real (GPX/FIT) routes follow their GPS track. The built-in routes get a fixed winding road of their own, and loops close up.
+  - Your rider and ghosts ride side by side, pedalling at their cadence, with name tags. The sun casts shadows near the rider, and a chase camera follows from behind.
+  - The route strip from the profile view runs along the bottom. Three.js only downloads when the 3D view is used, and if WebGL isn't available the profile view is shown instead.
 - Watch a ride on other screens: the new **Watch** page (`#watch`) on any browser (laptop, desktop, TV) follows the ride running on the phone, with the same profile view, HUD, climb and ghost callouts, workout panel and stand-up prompts, but no controls and no Bluetooth. The riding device sends its ride to the server about four times a second (only kept in memory), and the watch screen moves the rider smoothly in between. It says when the bike goes quiet, keeps the screen awake and has a full-screen button.
 - Profile view graphics:
   - Motion: two parallax hill ranges, drifting clouds, a textured ground, centre-line dashes and verge posts that stream past at your speed.

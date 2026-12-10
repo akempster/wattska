@@ -1,0 +1,732 @@
+/**
+ * View B: a low-poly 3D world around the route, seen from a chase camera
+ * behind the rider. Loaded on demand (it pulls in Three.js), built once per
+ * route, then `frame()` is called every animation frame.
+ */
+import * as THREE from 'three';
+import { elevationAt, findClimbs, pathPose, routePath, seededRandom, type GhostState, type Route, type RoutePath } from '@neutron/core';
+
+const ROAD_W = 6;
+/** The road sits this far above the ground under it so the two never fight. */
+const LIFT = 0.25;
+const CELL = 100;
+
+export const RIDER_COLOUR = '#f0b429';
+export const GHOST_COLOURS: Record<GhostState['kind'], string> = { pr: '#bc8cff', self: '#58a6ff', bot: '#9aa4ae' };
+
+const SKY_TOP = '#5b93c9';
+const HORIZON = '#cfe0ea';
+
+// ------------------------------------------------------------------ ground shape
+
+/** Value noise on a hashed lattice, summed over three scales: rolling country. */
+function makeNoise(seed: number) {
+  const h = (ix: number, iz: number) => {
+    let n = Math.imul(ix, 374761393) ^ Math.imul(iz, 668265263) ^ seed;
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+  };
+  const smooth = (t: number) => t * t * (3 - 2 * t);
+  const value = (x: number, z: number) => {
+    const ix = Math.floor(x);
+    const iz = Math.floor(z);
+    const fx = smooth(x - ix);
+    const fz = smooth(z - iz);
+    const a = h(ix, iz);
+    const b = h(ix + 1, iz);
+    const c = h(ix, iz + 1);
+    const d = h(ix + 1, iz + 1);
+    return (a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz) * 2 - 1;
+  };
+  return (x: number, z: number) => value(x / 900, z / 900) * 0.6 + value(x / 320, z / 320) * 0.3 + value(x / 110, z / 110) * 0.1;
+}
+
+const smoothstep = (a: number, b: number, x: number) => {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/**
+ * The ground: follows the road closely near it, and turns into hills and
+ * valleys further away, around the road's general height.
+ */
+class Ground {
+  private cells = new Map<string, number[]>();
+  private noise: (x: number, z: number) => number;
+  // Coarse "general height" field, so far-off ground follows the route's climbs.
+  private field: Float32Array;
+  private fx0: number;
+  private fz0: number;
+  private fn: number;
+  private fm: number;
+  private F: number;
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minZ: number;
+  readonly maxZ: number;
+
+  private route: Route;
+  private path: RoutePath;
+
+  constructor(route: Route, path: RoutePath, seed: number) {
+    this.route = route;
+    this.path = path;
+    this.noise = makeNoise(seed);
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    for (let i = 0; i < path.x.length; i++) {
+      const x = path.x[i]!;
+      const z = path.z[i]!;
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+      minZ = Math.min(minZ, z);
+      maxZ = Math.max(maxZ, z);
+      const k = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
+      let c = this.cells.get(k);
+      if (!c) this.cells.set(k, (c = []));
+      c.push(i);
+    }
+    const margin = 1500;
+    this.minX = minX - margin;
+    this.maxX = maxX + margin;
+    this.minZ = minZ - margin;
+    this.maxZ = maxZ + margin;
+
+    // General height: average road height per 250 m cell, then spread out into the empty cells.
+    const F = 250;
+    this.fx0 = this.minX;
+    this.fz0 = this.minZ;
+    this.fn = Math.ceil((this.maxX - this.minX) / F) + 1;
+    this.fm = Math.ceil((this.maxZ - this.minZ) / F) + 1;
+    const sum = new Float32Array(this.fn * this.fm);
+    const cnt = new Float32Array(this.fn * this.fm);
+    for (let i = 0; i < path.x.length; i++) {
+      const gx = Math.round((path.x[i]! - this.fx0) / F);
+      const gz = Math.round((path.z[i]! - this.fz0) / F);
+      sum[gz * this.fn + gx]! += route.points[i]!.ele;
+      cnt[gz * this.fn + gx]! += 1;
+    }
+    let mean = 0;
+    for (const p of route.points) mean += p.ele;
+    mean /= route.points.length;
+    const f = new Float32Array(this.fn * this.fm).fill(mean);
+    const fixed = new Uint8Array(this.fn * this.fm);
+    for (let i = 0; i < f.length; i++)
+      if (cnt[i]) {
+        f[i] = sum[i]! / cnt[i]!;
+        fixed[i] = 1;
+      }
+    for (let it = 0; it < 120; it++)
+      for (let z = 0; z < this.fm; z++)
+        for (let x = 0; x < this.fn; x++) {
+          const i = z * this.fn + x;
+          if (fixed[i]) continue;
+          let s = 0;
+          let k = 0;
+          if (x > 0) (s += f[i - 1]!), k++;
+          if (x < this.fn - 1) (s += f[i + 1]!), k++;
+          if (z > 0) (s += f[i - this.fn]!), k++;
+          if (z < this.fm - 1) (s += f[i + this.fn]!), k++;
+          f[i] = s / k;
+        }
+    this.field = f;
+    this.F = F;
+  }
+
+  private general(x: number, z: number): number {
+    const gx = Math.max(0, Math.min(this.fn - 1.001, (x - this.fx0) / this.F));
+    const gz = Math.max(0, Math.min(this.fm - 1.001, (z - this.fz0) / this.F));
+    const ix = Math.floor(gx);
+    const iz = Math.floor(gz);
+    const fx = gx - ix;
+    const fz = gz - iz;
+    const f = this.field;
+    const n = this.fn;
+    const a = f[iz * n + ix]!;
+    const b = f[iz * n + ix + 1]!;
+    const c = f[(iz + 1) * n + ix]!;
+    const d = f[(iz + 1) * n + ix + 1]!;
+    return a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz;
+  }
+
+  /** Nearest road point within `maxR` metres: its distance and road height. */
+  nearest(x: number, z: number, maxR = 320): { dist: number; ele: number } | null {
+    const cx = Math.floor(x / CELL);
+    const cz = Math.floor(z / CELL);
+    const r = Math.ceil(maxR / CELL);
+    let best = maxR * maxR;
+    let bi = -1;
+    for (let dz = -r; dz <= r; dz++)
+      for (let dx = -r; dx <= r; dx++) {
+        const c = this.cells.get(`${cx + dx},${cz + dz}`);
+        if (!c) continue;
+        for (const i of c) {
+          const ex = this.path.x[i]! - x;
+          const ez = this.path.z[i]! - z;
+          const q = ex * ex + ez * ez;
+          if (q < best) {
+            best = q;
+            bi = i;
+          }
+        }
+      }
+    return bi < 0 ? null : { dist: Math.sqrt(best), ele: this.route.points[bi]!.ele };
+  }
+
+  /** Hills: 0 at the road, up to ±70 m well away from it. */
+  hills(x: number, z: number): number {
+    return this.noise(x, z) * 70 + 12;
+  }
+
+  height(x: number, z: number): { h: number; dist: number } {
+    const far = this.general(x, z) + this.hills(x, z);
+    const near = this.nearest(x, z);
+    if (!near) return { h: far, dist: Infinity };
+    const t = smoothstep(ROAD_W / 2 + 3, 260, near.dist);
+    return { h: near.ele - 0.3 + (far - near.ele + 0.3) * t, dist: near.dist };
+  }
+}
+
+// ------------------------------------------------------------------ meshes
+
+function groundMesh(g: Ground): THREE.Mesh {
+  const extent = Math.max(g.maxX - g.minX, g.maxZ - g.minZ);
+  const step = Math.max(18, Math.min(60, extent / 280));
+  const nx = Math.ceil((g.maxX - g.minX) / step) + 1;
+  const nz = Math.ceil((g.maxZ - g.minZ) / step) + 1;
+  const pos = new Float32Array(nx * nz * 3);
+  const col = new Float32Array(nx * nz * 3);
+  const c = new THREE.Color();
+  const grass = [new THREE.Color('#5f9e4b'), new THREE.Color('#6fae55'), new THREE.Color('#4f8a3f'), new THREE.Color('#86b75a')];
+  const verge = new THREE.Color('#9cbf6b');
+  const rock = new THREE.Color('#8d8a7e');
+  const rnd = seededRandom(7);
+  for (let iz = 0; iz < nz; iz++)
+    for (let ix = 0; ix < nx; ix++) {
+      // A little jitter breaks the grid up, for the faceted low-poly look.
+      const jx = ix > 0 && ix < nx - 1 ? (rnd() - 0.5) * step * 0.5 : 0;
+      const jz = iz > 0 && iz < nz - 1 ? (rnd() - 0.5) * step * 0.5 : 0;
+      const x = g.minX + ix * step + jx;
+      const z = g.minZ + iz * step + jz;
+      const { h, dist } = g.height(x, z);
+      const i = (iz * nx + ix) * 3;
+      pos[i] = x;
+      pos[i + 1] = h;
+      pos[i + 2] = z;
+      c.copy(grass[Math.floor(rnd() * grass.length)]!);
+      if (dist < 14) c.lerp(verge, 0.5);
+      const high = g.hills(x, z);
+      if (high > 55) c.lerp(rock, Math.min(1, (high - 55) / 20));
+      col[i] = c.r;
+      col[i + 1] = c.g;
+      col[i + 2] = c.b;
+    }
+  const idx: number[] = [];
+  for (let iz = 0; iz < nz - 1; iz++)
+    for (let ix = 0; ix < nx - 1; ix++) {
+      const a = iz * nx + ix;
+      const b = a + 1;
+      const d = a + nx;
+      const e = d + 1;
+      // Alternate the diagonal for a less regular mesh.
+      if ((ix + iz) % 2) idx.push(a, d, b, b, d, e);
+      else idx.push(a, d, e, a, e, b);
+    }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setIndex(idx);
+  // Flat colour per face: a non-indexed copy takes each face's first vertex colour.
+  const flat = geo.toNonIndexed();
+  const fc = flat.getAttribute('color') as THREE.BufferAttribute;
+  for (let i = 0; i < fc.count; i += 3) {
+    fc.setXYZ(i + 1, fc.getX(i), fc.getY(i), fc.getZ(i));
+    fc.setXYZ(i + 2, fc.getX(i), fc.getY(i), fc.getZ(i));
+  }
+  flat.computeVertexNormals();
+  geo.dispose();
+  const mesh = new THREE.Mesh(flat, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/** A strip `width` wide along the road, `off` metres to the right of the centre line. */
+function roadStrip(route: Route, path: RoutePath, width: number, off: number, lift: number, every = 1): THREE.BufferGeometry {
+  const n = path.x.length;
+  const count = route.loop ? n + 1 : n;
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (let k = 0; k < count; k++) {
+    const i = k % n;
+    const a = route.loop ? (i - 1 + n) % n : Math.max(0, i - 1);
+    const b = route.loop ? (i + 1) % n : Math.min(n - 1, i + 1);
+    const h = Math.atan2(path.z[b]! - path.z[a]!, path.x[b]! - path.x[a]!);
+    const rx = -Math.sin(h);
+    const rz = Math.cos(h);
+    const y = route.points[i]!.ele + lift;
+    const cx = path.x[i]! + rx * off;
+    const cz = path.z[i]! + rz * off;
+    pos.push(cx - (rx * width) / 2, y, cz - (rz * width) / 2, cx + (rx * width) / 2, y, cz + (rz * width) / 2);
+    if (k > 0 && (every === 1 || (k - 1) % every === 0)) {
+      const p = (k - 1) * 2;
+      idx.push(p, p + 1, p + 2, p + 1, p + 3, p + 2);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function roadMeshes(route: Route, path: RoutePath): THREE.Object3D {
+  const group = new THREE.Group();
+  const asphalt = new THREE.Mesh(
+    roadStrip(route, path, ROAD_W, 0, LIFT),
+    new THREE.MeshLambertMaterial({ color: '#4a4f57', polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+  );
+  asphalt.receiveShadow = true;
+  group.add(asphalt);
+  const white = new THREE.MeshBasicMaterial({ color: '#e8e8e8', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  for (const off of [-(ROAD_W / 2 - 0.3), ROAD_W / 2 - 0.3]) group.add(new THREE.Mesh(roadStrip(route, path, 0.15, off, LIFT + 0.01), white));
+  const dashes = new THREE.MeshBasicMaterial({ color: '#f0f0f0', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  group.add(new THREE.Mesh(roadStrip(route, path, 0.14, 0, LIFT + 0.01, 2), dashes));
+  return group;
+}
+
+function trees(g: Ground, route: Route, path: RoutePath, seed: number): THREE.Object3D {
+  // Most trees go where you can see them: within a few hundred metres of the road.
+  const want = Math.min(9000, Math.round(route.lengthM * 0.35) + 1500);
+  const rnd = seededRandom(seed ^ 0x5eed);
+  const n = path.x.length;
+  const spots: { x: number; y: number; z: number; s: number; c: number }[] = [];
+  for (let tries = 0; spots.length < want && tries < want * 6; tries++) {
+    let x: number;
+    let z: number;
+    if (rnd() < 0.85) {
+      const i = Math.floor(rnd() * n);
+      const r = 10 + Math.pow(rnd(), 1.6) * 600;
+      const a = rnd() * Math.PI * 2;
+      x = path.x[i]! + Math.cos(a) * r;
+      z = path.z[i]! + Math.sin(a) * r;
+    } else {
+      x = g.minX + rnd() * (g.maxX - g.minX);
+      z = g.minZ + rnd() * (g.maxZ - g.minZ);
+    }
+    // Woods and copses where the noise says so, open fields elsewhere; never on the road.
+    const forest = g.hills(x, z) - 12;
+    if (forest < -10 && rnd() > 0.25) continue;
+    const { h, dist } = g.height(x, z);
+    if (dist < ROAD_W / 2 + 5) continue;
+    spots.push({ x, y: h, z, s: 0.7 + rnd() * 0.9, c: rnd() });
+  }
+  const crownGeo = new THREE.ConeGeometry(2.2, 6, 6);
+  crownGeo.translate(0, 5.5, 0);
+  const trunkGeo = new THREE.CylinderGeometry(0.25, 0.35, 2.6, 5);
+  trunkGeo.translate(0, 1.3, 0);
+  const crowns = new THREE.InstancedMesh(crownGeo, new THREE.MeshLambertMaterial({ flatShading: true }), spots.length);
+  const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: '#6b4a2f', flatShading: true }), spots.length);
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const v = new THREE.Vector3();
+  const sc = new THREE.Vector3();
+  const palette = ['#2f6b3a', '#3d7d3f', '#2a5e36', '#4a8a45', '#56783a'].map((c) => new THREE.Color(c));
+  spots.forEach((p, i) => {
+    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.c * 6.28);
+    m.compose(v.set(p.x, p.y - 0.3, p.z), q, sc.set(p.s, p.s * (0.85 + p.c * 0.4), p.s));
+    crowns.setMatrixAt(i, m);
+    trunks.setMatrixAt(i, m);
+    crowns.setColorAt(i, palette[Math.floor(p.c * palette.length)]!);
+  });
+  crowns.castShadow = true;
+  trunks.castShadow = true;
+  const group = new THREE.Group();
+  group.add(crowns, trunks);
+  return group;
+}
+
+function textSprite(text: string, colour: string, bg = 'rgba(13,17,23,0.75)'): THREE.Sprite {
+  const cv = document.createElement('canvas');
+  const ctx = cv.getContext('2d')!;
+  const font = 'bold 40px system-ui, sans-serif';
+  ctx.font = font;
+  const w = Math.ceil(ctx.measureText(text).width) + 28;
+  cv.width = w;
+  cv.height = 60;
+  ctx.font = font;
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  ctx.roundRect(0, 0, w, 60, 14);
+  ctx.fill();
+  ctx.fillStyle = colour;
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 14, 32);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, fog: false }));
+  sp.scale.set((w / 60) * 0.9, 0.9, 1);
+  return sp;
+}
+
+function chequerTexture(): THREE.Texture {
+  const cv = document.createElement('canvas');
+  cv.width = 128;
+  cv.height = 16;
+  const ctx = cv.getContext('2d')!;
+  for (let i = 0; i < 16; i++)
+    for (let j = 0; j < 2; j++) {
+      ctx.fillStyle = (i + j) % 2 ? '#111' : '#f5f5f5';
+      ctx.fillRect(i * 8, j * 8, 8, 8);
+    }
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/** Roadside furniture: km boards, a start/finish arch, flags at climb summits. */
+function furniture(route: Route, path: RoutePath): THREE.Object3D {
+  const group = new THREE.Group();
+  const postMat = new THREE.MeshLambertMaterial({ color: '#dddddd' });
+  const at = (d: number, side: number) => {
+    const p = pathPose(route, path, d);
+    const rx = -Math.sin(p.heading);
+    const rz = Math.cos(p.heading);
+    return { x: p.x + rx * side, z: p.z + rz * side, y: elevationAt(route, d), heading: p.heading };
+  };
+  for (let km = 1; km * 1000 < route.lengthM; km++) {
+    const p = at(km * 1000, ROAD_W / 2 + 1.2);
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.2, 0.12), postMat);
+    post.position.set(p.x, p.y + 1.1, p.z);
+    const label = textSprite(`${km} km`, '#0d1117', '#f5f5f5');
+    label.position.set(p.x, p.y + 2.6, p.z);
+    group.add(post, label);
+  }
+  // Start / finish arch.
+  const arch = (d: number) => {
+    const p = at(d, 0);
+    const a = new THREE.Group();
+    const leg = new THREE.BoxGeometry(0.35, 5, 0.35);
+    for (const s of [-1, 1]) {
+      const m = new THREE.Mesh(leg, postMat);
+      m.position.set(0, 2.5, s * (ROAD_W / 2 + 0.6));
+      m.castShadow = true;
+      a.add(m);
+    }
+    const banner = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.9, ROAD_W + 1.6), new THREE.MeshBasicMaterial({ map: chequerTexture() }));
+    banner.position.set(0, 5, 0);
+    banner.castShadow = true;
+    a.add(banner);
+    a.position.set(p.x, p.y, p.z);
+    a.rotation.y = -p.heading;
+    group.add(a);
+  };
+  arch(0);
+  if (!route.loop) arch(route.lengthM);
+  // Summit flags.
+  const flagMat = new THREE.MeshLambertMaterial({ color: '#e5534b', side: THREE.DoubleSide });
+  for (const c of findClimbs(route)) {
+    const p = at(c.endM, -(ROAD_W / 2 + 1.5));
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3.5, 5), postMat);
+    pole.position.set(p.x, p.y + 1.75, p.z);
+    const shape = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(1.4, -0.45), new THREE.Vector2(0, -0.9)]);
+    const flag = new THREE.Mesh(new THREE.ShapeGeometry(shape), flagMat);
+    flag.position.set(p.x, p.y + 3.5, p.z);
+    flag.rotation.y = -p.heading;
+    const label = textSprite(`${Math.round(c.avgGrade * 1000) / 10} % · ${(c.lengthM / 1000).toFixed(1)} km`, '#ffd8d3');
+    label.position.set(p.x, p.y + 4.6, p.z);
+    group.add(pole, flag, label);
+  }
+  return group;
+}
+
+// ------------------------------------------------------------------ cyclist
+
+/** A unit-length box along +x, stretched between two points each frame. */
+const BAR = new THREE.BoxGeometry(1, 1, 1).translate(0.5, 0, 0);
+
+interface Cyclist {
+  group: THREE.Group;
+  pose(crank: number, standing: boolean): void;
+  dispose(): void;
+}
+
+function makeCyclist(colour: string, ghost: boolean): Cyclist {
+  const group = new THREE.Group();
+  group.rotation.order = 'YZX';
+  const mats: THREE.Material[] = [];
+  const mat = (c: string) => {
+    const m = new THREE.MeshLambertMaterial({ color: c, flatShading: true, transparent: ghost, opacity: ghost ? 0.5 : 1, depthWrite: !ghost });
+    mats.push(m);
+    return m;
+  };
+  const frameM = mat(colour);
+  const tyreM = mat(ghost ? colour : '#1b1f24');
+  const bodyM = mat(colour);
+  const skinM = mat(ghost ? colour : '#e8c4a0');
+  const helmetM = mat(ghost ? colour : '#f5f5f5');
+  const legM = mat(ghost ? colour : '#22272e');
+
+  const bar = (m: THREE.Material, t: number) => {
+    const b = new THREE.Mesh(BAR, m);
+    b.scale.set(1, t, t);
+    b.castShadow = !ghost;
+    group.add(b);
+    return (a: THREE.Vector3Like, c: THREE.Vector3Like) => {
+      const dx = c.x - a.x;
+      const dy = c.y - a.y;
+      const dz = c.z - a.z;
+      const len = Math.hypot(dx, dy, dz);
+      b.position.set(a.x, a.y, a.z);
+      b.scale.x = len;
+      b.rotation.set(0, Math.atan2(-dz, dx), Math.atan2(dy, Math.hypot(dx, dz)), 'YZX');
+    };
+  };
+  const R = 0.34;
+  const wheelGeo = new THREE.TorusGeometry(R, 0.035, 5, 14);
+  for (const x of [-0.5, 0.5]) {
+    const w = new THREE.Mesh(wheelGeo, tyreM);
+    w.position.set(x, R, 0);
+    w.castShadow = !ghost;
+    group.add(w);
+  }
+  const V = (x: number, y: number, z = 0) => new THREE.Vector3(x, y, z);
+  const rear = V(-0.5, R);
+  const front = V(0.5, R);
+  const bb = V(-0.03, 0.3);
+  const seat = V(-0.2, 0.88);
+  const head = V(0.42, 0.86);
+  bar(frameM, 0.035)(rear, bb);
+  bar(frameM, 0.035)(bb, seat);
+  bar(frameM, 0.035)(rear, seat);
+  bar(frameM, 0.035)(bb, head);
+  bar(frameM, 0.035)(seat, head);
+  bar(frameM, 0.03)(head, front);
+  const torso = bar(bodyM, 0.2);
+  const armL = bar(skinM, 0.06);
+  const armR = bar(skinM, 0.06);
+  const thighs = [bar(legM, 0.11), bar(legM, 0.11)];
+  const shins = [bar(legM, 0.08), bar(legM, 0.08)];
+  const crankBars = [bar(frameM, 0.025), bar(frameM, 0.025)];
+  const helmet = new THREE.Mesh(new THREE.IcosahedronGeometry(0.13, 0), helmetM);
+  helmet.castShadow = !ghost;
+  group.add(helmet);
+
+  const pose = (crank: number, standing: boolean) => {
+    const hip = standing ? V(0.02, 1.08) : V(-0.2, 0.97);
+    const shoulder = standing ? V(0.42, 1.38) : V(0.28, 1.3);
+    torso(hip, shoulder);
+    helmet.position.set(shoulder.x + 0.12, shoulder.y + 0.18, 0);
+    armL(V(shoulder.x, shoulder.y, -0.17), V(head.x + 0.02, head.y + 0.05, -0.2));
+    armR(V(shoulder.x, shoulder.y, 0.17), V(head.x + 0.02, head.y + 0.05, 0.2));
+    for (let s = 0; s < 2; s++) {
+      const a = crank + s * Math.PI;
+      const z = s ? 0.12 : -0.12;
+      const pedal = V(bb.x + Math.cos(a) * 0.17, bb.y + Math.sin(a) * 0.17, z);
+      crankBars[s]!(V(bb.x, bb.y, z), pedal);
+      // Two-bone IK in the bike's side plane, knee forward.
+      const h = V(hip.x, hip.y, z);
+      const dx = pedal.x - h.x;
+      const dy = pedal.y - h.y;
+      const L = 0.47;
+      const dist = Math.min(L * 2 - 0.01, Math.hypot(dx, dy));
+      const ang = Math.atan2(dy, dx);
+      const k = Math.acos(dist / (2 * L));
+      const knee = V(h.x + Math.cos(ang + k) * L, h.y + Math.sin(ang + k) * L, z);
+      thighs[s]!(h, knee);
+      shins[s]!(knee, pedal);
+    }
+  };
+  pose(0, false);
+  return {
+    group,
+    pose,
+    dispose: () => {
+      wheelGeo.dispose();
+      for (const m of mats) m.dispose();
+    },
+  };
+}
+
+// ------------------------------------------------------------------ the scene
+
+export interface ChaseFrame {
+  d: number;
+  dt: number;
+  cadenceRpm: number;
+  riding: boolean;
+  standing: boolean;
+  ghosts: GhostState[];
+}
+
+export class ChaseScene {
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(62, 1, 0.3, 6000);
+  private sun: THREE.DirectionalLight;
+  private path: RoutePath;
+  private ground: Ground;
+  private rider: Cyclist;
+  private ghosts = new Map<string, { c: Cyclist; label: THREE.Sprite; crank: number; lastD: number; movedAt: number }>();
+  private crank = 0;
+  private camPos: THREE.Vector3 | null = null;
+  private camLook = new THREE.Vector3();
+  private disposables: { dispose(): void }[] = [];
+
+  private canvas: HTMLCanvasElement;
+  private route: Route;
+
+  constructor(canvas: HTMLCanvasElement, route: Route) {
+    this.canvas = canvas;
+    this.route = route;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.path = routePath(route);
+    const seed = route.id.split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7);
+    this.ground = new Ground(route, this.path, seed);
+
+    this.scene.background = this.skyTexture();
+    this.scene.fog = new THREE.Fog(HORIZON, 350, 2600);
+    this.scene.add(new THREE.HemisphereLight('#dcecff', '#4d6b3a', 1.6));
+    this.sun = new THREE.DirectionalLight('#fff1d6', 2.2);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(1024, 1024);
+    const sc = this.sun.shadow.camera;
+    sc.left = sc.bottom = -45;
+    sc.right = sc.top = 45;
+    sc.near = 1;
+    sc.far = 400;
+    this.sun.shadow.bias = -0.0008;
+    this.scene.add(this.sun, this.sun.target);
+
+    // Beyond the modelled ground, a plain far field the fog fades into.
+    let low = Infinity;
+    for (const p of route.points) low = Math.min(low, p.ele);
+    const far = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000), new THREE.MeshLambertMaterial({ color: '#5f9e4b' }));
+    far.rotation.x = -Math.PI / 2;
+    far.position.set((this.ground.minX + this.ground.maxX) / 2, low - 40, (this.ground.minZ + this.ground.maxZ) / 2);
+    this.scene.add(far);
+
+    this.scene.add(groundMesh(this.ground), roadMeshes(route, this.path), trees(this.ground, route, this.path, seed), furniture(route, this.path));
+    this.rider = makeCyclist(RIDER_COLOUR, false);
+    this.scene.add(this.rider.group);
+  }
+
+  private skyTexture(): THREE.Texture {
+    const cv = document.createElement('canvas');
+    cv.width = 2;
+    cv.height = 256;
+    const ctx = cv.getContext('2d')!;
+    const g = ctx.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0, SKY_TOP);
+    g.addColorStop(0.55, '#9cc3e4');
+    g.addColorStop(1, HORIZON);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 2, 256);
+    const t = new THREE.CanvasTexture(cv);
+    t.colorSpace = THREE.SRGBColorSpace;
+    this.disposables.push(t);
+    return t;
+  }
+
+  /** Put a cyclist on the road at distance `d`, `side` metres right of centre. */
+  private place(c: Cyclist, d: number, side: number) {
+    const p = pathPose(this.route, this.path, d);
+    const rx = -Math.sin(p.heading);
+    const rz = Math.cos(p.heading);
+    const grade = (elevationAt(this.route, d + 4) - elevationAt(this.route, d - 4)) / 8;
+    c.group.position.set(p.x + rx * side, elevationAt(this.route, d) + LIFT, p.z + rz * side);
+    c.group.rotation.set(0, -p.heading, Math.atan(grade));
+    return p;
+  }
+
+  frame(f: ChaseFrame): void {
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight;
+    // Phones have dense screens and small GPUs: 1.5× looks the same and costs half as much.
+    const dpr = Math.min(matchMedia('(pointer: coarse)').matches ? 1.5 : 2, window.devicePixelRatio || 1);
+    if (this.canvas.width !== Math.round(w * dpr) || this.canvas.height !== Math.round(h * dpr)) {
+      this.renderer.setPixelRatio(dpr);
+      this.renderer.setSize(w, h, false);
+      this.camera.aspect = w / Math.max(1, h);
+      this.camera.updateProjectionMatrix();
+    }
+
+    // The rider keeps left of the centre line; ghosts pass on the right.
+    this.crank += (f.riding ? f.cadenceRpm / 60 : 0) * Math.PI * 2 * f.dt;
+    this.rider.pose(this.crank, f.standing);
+    const p = this.place(this.rider, f.d, -1.2);
+    const pos = this.rider.group.position;
+
+    const seen = new Set<string>();
+    f.ghosts.forEach((g, i) => {
+      seen.add(g.id);
+      let e = this.ghosts.get(g.id);
+      if (!e) {
+        const c = makeCyclist(GHOST_COLOURS[g.kind], true);
+        const label = textSprite(g.label, GHOST_COLOURS[g.kind]);
+        this.scene.add(c.group, label);
+        e = { c, label, crank: 0, lastD: g.distanceM, movedAt: performance.now() };
+        this.ghosts.set(g.id, e);
+      }
+      const now = performance.now();
+      if (g.distanceM !== e.lastD) {
+        e.lastD = g.distanceM;
+        e.movedAt = now;
+      }
+      if (f.riding && now - e.movedAt < 1000) e.crank += (85 / 60) * Math.PI * 2 * f.dt;
+      e.c.pose(e.crank, false);
+      this.place(e.c, g.distanceM, 0.4 + (i % 2) * 1.0);
+      e.label.position.copy(e.c.group.position).y += 2.1 + (i % 2) * 0.5;
+    });
+    for (const [id, e] of this.ghosts)
+      if (!seen.has(id)) {
+        this.scene.remove(e.c.group, e.label);
+        e.c.dispose();
+        e.label.material.map?.dispose();
+        e.label.material.dispose();
+        this.ghosts.delete(id);
+      }
+
+    // Chase camera: behind and above, looking a little up the road.
+    const fx = Math.cos(p.heading);
+    const fz = Math.sin(p.heading);
+    const want = new THREE.Vector3(pos.x - fx * 5.5, pos.y + 2.1, pos.z - fz * 5.5);
+    const ground = this.ground.height(want.x, want.z).h;
+    want.y = Math.max(want.y, ground + 1.5, elevationAt(this.route, f.d - 5.5) + 1.6);
+    const ahead = pathPose(this.route, this.path, f.d + 12);
+    const look = new THREE.Vector3(ahead.x, elevationAt(this.route, f.d + 12) + 1.3, ahead.z);
+    if (!this.camPos || this.camPos.distanceTo(want) > 60) {
+      this.camPos = want.clone();
+      this.camLook.copy(look);
+    } else {
+      const k = 1 - Math.exp(-f.dt * 3.5);
+      this.camPos.lerp(want, k);
+      this.camLook.lerp(look, 1 - Math.exp(-f.dt * 5));
+    }
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.camLook);
+
+    // The sun's shadow box follows the rider.
+    this.sun.position.set(pos.x - 60, pos.y + 110, pos.z - 35);
+    this.sun.target.position.copy(pos);
+
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  dispose(): void {
+    this.scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.geometry && m.geometry !== BAR) m.geometry.dispose();
+      const mat = m.material as THREE.Material | THREE.Material[] | undefined;
+      for (const x of Array.isArray(mat) ? mat : mat ? [mat] : []) {
+        (x as THREE.MeshBasicMaterial).map?.dispose();
+        x.dispose();
+      }
+    });
+    for (const d of this.disposables) d.dispose();
+    this.renderer.dispose();
+  }
+}

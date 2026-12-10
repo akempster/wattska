@@ -1,0 +1,148 @@
+/**
+ * A route laid out flat on the ground, for 3D views.
+ *
+ * Real-world routes (GPX/FIT) use their GPS track, projected to metres around
+ * the start. Synthetic routes only have distance and elevation, so they get a
+ * made-up but stable winding road: the same route always has the same shape,
+ * loops close on themselves, and the road is exactly as long as the route.
+ *
+ * Coordinates: x east, z south (so a right-handed, y-up 3D scene can use them
+ * directly), metres. One entry per route point.
+ */
+import type { Route } from './route.ts';
+
+export interface RoutePath {
+  x: Float64Array;
+  z: Float64Array;
+}
+
+export interface PathPose {
+  x: number;
+  z: number;
+  /** Direction of travel, radians: atan2(dz, dx). */
+  heading: number;
+}
+
+/** Stable 32-bit hash of a string (FNV-1a). */
+function hash(s: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+/** Small deterministic PRNG (mulberry32). */
+export function seededRandom(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function routePath(route: Route): RoutePath {
+  const n = route.points.length;
+  const x = new Float64Array(n);
+  const z = new Float64Array(n);
+  const p0 = route.points[0];
+  if (route.geo && p0?.lat != null && p0.lon != null) {
+    // Equirectangular around the start: plenty accurate over a ride's few tens of km.
+    const R = 6371008.8;
+    const k = Math.cos((p0.lat * Math.PI) / 180);
+    for (let i = 0; i < n; i++) {
+      const p = route.points[i]!;
+      x[i] = (((p.lon ?? p0.lon) - p0.lon) * Math.PI * R * k) / 180;
+      z[i] = (-((p.lat ?? p0.lat) - p0.lat) * Math.PI * R) / 180;
+    }
+    return { x, z };
+  }
+  const rnd = seededRandom(hash(route.id));
+  return route.loop ? loopPath(route, rnd, x, z) : meanderPath(route, rnd, x, z);
+}
+
+/** A wobbly closed loop, scaled so its length is the route length. */
+function loopPath(route: Route, rnd: () => number, x: Float64Array, z: Float64Array): RoutePath {
+  const n = route.points.length;
+  const L = route.lengthM;
+  // Trace the shape finely, measure it, then sample it by distance.
+  const fine = Math.max(2000, n * 4);
+  const ph = [rnd(), rnd(), rnd(), rnd()].map((v) => v * Math.PI * 2);
+  const a2 = 0.12 + rnd() * 0.1;
+  const a3 = 0.08 + rnd() * 0.08;
+  const a5 = 0.03 + rnd() * 0.04;
+  const a9 = 0.01 + rnd() * 0.015;
+  const stretch = 0.75 + rnd() * 0.25;
+  const fx = new Float64Array(fine + 1);
+  const fz = new Float64Array(fine + 1);
+  const fs = new Float64Array(fine + 1);
+  for (let i = 0; i <= fine; i++) {
+    const th = (i / fine) * Math.PI * 2;
+    const r = 1 + a2 * Math.sin(2 * th + ph[0]!) + a3 * Math.sin(3 * th + ph[1]!) + a5 * Math.sin(5 * th + ph[2]!) + a9 * Math.sin(9 * th + ph[3]!);
+    fx[i] = Math.cos(th) * r;
+    fz[i] = Math.sin(th) * r * stretch;
+    if (i) fs[i] = fs[i - 1]! + Math.hypot(fx[i]! - fx[i - 1]!, fz[i]! - fz[i - 1]!);
+  }
+  const scale = L / fs[fine]!;
+  let j = 0;
+  for (let i = 0; i < n; i++) {
+    const want = (route.points[i]!.d % L) / scale;
+    while (j < fine - 1 && fs[j + 1]! < want) j++;
+    const f = (want - fs[j]!) / Math.max(1e-9, fs[j + 1]! - fs[j]!);
+    // Start at the origin.
+    x[i] = (fx[j]! + (fx[j + 1]! - fx[j]!) * f - fx[0]!) * scale;
+    z[i] = (fz[j]! + (fz[j + 1]! - fz[j]!) * f - fz[0]!) * scale;
+  }
+  return { x, z };
+}
+
+/** An open road that meanders: its heading is a sum of slow waves. */
+function meanderPath(route: Route, rnd: () => number, x: Float64Array, z: Float64Array): RoutePath {
+  const n = route.points.length;
+  const waves = [
+    { amp: 0.5 + rnd() * 0.4, len: 2500 + rnd() * 2000, ph: rnd() * 6.28 },
+    { amp: 0.25 + rnd() * 0.2, len: 700 + rnd() * 500, ph: rnd() * 6.28 },
+    { amp: 0.08 + rnd() * 0.08, len: 180 + rnd() * 120, ph: rnd() * 6.28 },
+  ];
+  const base = rnd() * Math.PI * 2;
+  const headingAt = (d: number) => base + waves.reduce((h, w) => h + w.amp * Math.sin((d / w.len) * Math.PI * 2 + w.ph), 0);
+  for (let i = 1; i < n; i++) {
+    const a = route.points[i - 1]!.d;
+    const b = route.points[i]!.d;
+    const h = headingAt((a + b) / 2);
+    x[i] = x[i - 1]! + Math.cos(h) * (b - a);
+    z[i] = z[i - 1]! + Math.sin(h) * (b - a);
+  }
+  return { x, z };
+}
+
+/** Where on the ground distance `d` is, and which way the road points there. */
+export function pathPose(route: Route, path: RoutePath, d: number): PathPose {
+  const n = route.points.length;
+  const L = route.lengthM;
+  const dd = route.loop ? ((d % L) + L) % L : Math.max(0, Math.min(L, d));
+  const fx = dd / route.spacingM;
+  let i = Math.floor(fx);
+  let j = i + 1;
+  if (route.loop) {
+    i = ((i % n) + n) % n;
+    j = (i + 1) % n;
+  } else {
+    i = Math.min(Math.max(0, i), n - 2);
+    j = i + 1;
+  }
+  const f = Math.max(0, Math.min(1, fx - Math.floor(fx)));
+  // On a loop the last point joins back to the first, which may be a short hop.
+  const x = path.x[i]! + (path.x[j]! - path.x[i]!) * f;
+  const z = path.z[i]! + (path.z[j]! - path.z[i]!) * f;
+  // Heading over a few points for a steadier camera.
+  const k = Math.max(1, Math.round(10 / route.spacingM));
+  const a = route.loop ? (((i - k) % n) + n) % n : Math.max(0, i - k);
+  const b = route.loop ? (i + k + 1) % n : Math.min(n - 1, i + k + 1);
+  const heading = Math.atan2(path.z[b]! - path.z[a]!, path.x[b]! - path.x[a]!);
+  return { x, z, heading };
+}

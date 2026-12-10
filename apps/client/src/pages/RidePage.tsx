@@ -1,6 +1,6 @@
 import { useSignal, type ReadonlySignal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
-import { climbAhead, findClimbs, fmtDuration, fmtKm, guessFtp, type CareerDelta, type Climb, type GhostState, type HudTileId, type RideGhostChoice, type RideMode, type RideSnapshot, type Route, type StandUpPrompt, type Workout } from '@neutron/core';
+import { climbAhead, findClimbs, fmtDuration, fmtKm, guessFtp, type CareerDelta, type Climb, type GhostState, type HudTileId, type RideGhostChoice, type RideMode, type RideSnapshot, type Route, type StandUpPrompt, type ViewId, type Workout } from '@neutron/core';
 import { AchievementBadge, LevelBar, recordValue } from '../views/Career.tsx';
 import { api, downloadBytes, type PersonalBest } from '../api.ts';
 import { bluetoothAvailable } from '@neutron/devices';
@@ -47,6 +47,7 @@ import {
 } from '../store.ts';
 import { WorkoutChart } from '../views/Charts.tsx';
 import { Hud } from '../views/Hud.tsx';
+import { ChaseView } from '../views/ChaseView.tsx';
 import { gradeColour, ProfileView } from '../views/ProfileView.tsx';
 
 const MODES: { id: RideMode; label: string }[] = [
@@ -619,7 +620,9 @@ export function RideScene({
   controls,
   source,
   standing,
+  view,
 }: {
+  view: ViewId;
   s: RideSnapshot | null;
   route: Route | null;
   ftpW: number | null;
@@ -633,7 +636,12 @@ export function RideScene({
 }) {
   return (
     <>
-      {route && <ProfileView route={route} source={source} standing={standing} />}
+      {route &&
+        (view === 'chase' ? (
+          <ChaseView route={route} source={source} standing={standing} />
+        ) : (
+          <ProfileView route={route} source={source} standing={standing} />
+        ))}
       {s && <Hud s={s} ftp={ftpW ?? undefined} tiles={hud} />}
       <div class="ride-mid">
         {s && route && <ClimbCallout route={route} d={s.distanceM} />}
@@ -642,6 +650,16 @@ export function RideScene({
       <WorkoutPanel s={s} workout={workout} controls={controls} />
       <StandUpOverlay p={standUp} score={standUpScore} controls={controls} />
     </>
+  );
+}
+
+/** Switch between the 2D profile racer and the 3D chase cam mid-ride. */
+export function ViewToggle({ view, set }: { view: ViewId; set: (v: ViewId) => void }) {
+  const three = view === 'chase';
+  return (
+    <button class="small" onClick={() => set(three ? 'profile' : 'chase')} title={three ? 'Switch to the 2D profile view' : 'Switch to the 3D chase view'}>
+      {three ? '2D' : '3D'}
+    </button>
   );
 }
 
@@ -658,6 +676,7 @@ function Riding() {
   return (
     <div class="ride">
       <RideScene
+        view={activeSetup.value.view}
         s={s}
         route={route.value}
         ftpW={s?.workout?.ftpW ?? profile.value.ftpW ?? null}
@@ -669,6 +688,7 @@ function Riding() {
       />
       <ShiftFlash />
       <div class="ride-controls">
+        <ViewToggle view={activeSetup.value.view} set={(view) => updateActiveSetup({ view })} />
         {s?.state === 'ready' && (
           <button class="primary big" onClick={startRide}>
             Start

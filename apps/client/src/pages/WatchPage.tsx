@@ -1,11 +1,14 @@
 import { signal, useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
-import { extrapolateSnapshot, type LiveFrame, type RideSnapshot, type Route, type Workout } from '@neutron/core';
+import { extrapolateSnapshot, type LiveFrame, type ViewId, type RideSnapshot, type Route, type Workout } from '@neutron/core';
 import { loadRoute, loadWorkout, ride } from '../store.ts';
-import { RideScene } from './RidePage.tsx';
+import { RideScene, ViewToggle } from './RidePage.tsx';
 
 /** True while a watched ride fills the screen, so the app hides its nav bar. */
 export const watchingLive = signal(false);
+
+/** Each watch screen picks its own view (a desktop can show 3D while the phone shows 2D). */
+const watchView = signal<ViewId>(localStorage.getItem('neutron.watchView') === 'chase' ? 'chase' : 'profile');
 
 /** After this long without a frame the screen says the bike has gone quiet. */
 const STALE_MS = 5000;
@@ -124,6 +127,7 @@ export function WatchPage() {
   return (
     <div class="ride watch">
       <RideScene
+        view={watchView.value}
         s={view.value}
         route={route.value}
         ftpW={f.ftpW}
@@ -137,6 +141,13 @@ export function WatchPage() {
       />
       <div class="watch-bar">
         <span class="pill">Watching</span>
+        <ViewToggle
+          view={watchView.value}
+          set={(v) => {
+            watchView.value = v;
+            localStorage.setItem('neutron.watchView', v);
+          }}
+        />
         {f.snap.state === 'ready' && <span class="pill">On the start line</span>}
         {f.snap.state === 'paused' && <span class="pill">Paused</span>}
         <button

@@ -638,7 +638,7 @@ function drawGhosts(
 
 // ------------------------------------------------------------- overlays
 
-function drawStrip(ctx: CanvasRenderingContext2D, w: number, mainH: number, stripH: number, route: Route, d: number, ghosts: GhostState[]) {
+export function drawStrip(ctx: CanvasRenderingContext2D, w: number, mainH: number, stripH: number, route: Route, d: number, ghosts: GhostState[]) {
   ctx.fillStyle = '#0d1117';
   ctx.fillRect(0, mainH, w, stripH);
   let sLo = Infinity;

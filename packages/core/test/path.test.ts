@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { buildRoute, pathPose, routePath, syntheticRoutes, type Route } from '../src/index.ts';
+
+const lengthOf = (route: Route) => {
+  const p = routePath(route);
+  let s = 0;
+  for (let i = 1; i < p.x.length; i++) s += Math.hypot(p.x[i]! - p.x[i - 1]!, p.z[i]! - p.z[i - 1]!);
+  return { p, s };
+};
+
+describe('route path', () => {
+  it('lays out every synthetic route at its own length, the same way each time', () => {
+    for (const r of syntheticRoutes()) {
+      const { p, s } = lengthOf(r);
+      const last = r.points.at(-1)!.d;
+      expect(Math.abs(s - last) / last).toBeLessThan(0.01);
+      expect(p.x[0]).toBeCloseTo(0);
+      expect(p.z[0]).toBeCloseTo(0);
+      expect(Array.from(routePath(r).x)).toEqual(Array.from(p.x));
+      if (r.loop) {
+        // The last point is one step from the start.
+        const gap = Math.hypot(p.x.at(-1)!, p.z.at(-1)!);
+        expect(gap).toBeLessThan(r.spacingM * 1.5);
+      }
+    }
+  });
+
+  it('different routes get different shapes', () => {
+    const [a, b] = syntheticRoutes();
+    expect(routePath(a!).x[100]).not.toBeCloseTo(routePath(b!).x[100]!);
+  });
+
+  it('projects real routes from their GPS track', () => {
+    // About 1.1 km due north, then 1.1 km due east at 51.5° N.
+    const pts = [
+      { lat: 51.5, lon: -0.1, ele: 10 },
+      { lat: 51.51, lon: -0.1, ele: 12 },
+      { lat: 51.51, lon: -0.084, ele: 15 },
+    ];
+    const route = buildRoute('test', 'Test', pts, 'gpx');
+    const p = routePath(route);
+    const end = pathPose(route, p, route.lengthM);
+    expect(end.x).toBeGreaterThan(1000);
+    expect(end.z).toBeCloseTo(-1112, -1);
+    const mid = pathPose(route, p, 500);
+    // Heading north is −z.
+    expect(mid.heading).toBeCloseTo(-Math.PI / 2, 1);
+  });
+
+  it('wraps poses on loops', () => {
+    const r = syntheticRoutes().find((x) => x.loop)!;
+    const p = routePath(r);
+    const a = pathPose(r, p, 1234);
+    const b = pathPose(r, p, 1234 + r.lengthM * 2);
+    expect(b.x).toBeCloseTo(a.x);
+    expect(b.z).toBeCloseTo(a.z);
+  });
+});

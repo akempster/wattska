@@ -13,7 +13,7 @@ import { DEFAULT_STANDUP, type StandUpSettings } from './standup.ts';
 /** Ride views. Only the profile view (A) exists so far; the others come with M2+. */
 export const VIEWS = [
   { id: 'profile', label: 'A · Profile racer (2.5D)', available: true },
-  { id: 'chase', label: 'B · Low-poly chase cam (3D)', available: false },
+  { id: 'chase', label: 'B · Low-poly chase cam (3D)', available: true },
   { id: 'atlas', label: 'C · Atlas hub', available: false },
   { id: 'polished', label: 'D · High-polish 3D', available: false },
 ] as const;
