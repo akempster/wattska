@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { builtInWorld, courseRoute, exits, gradeAt, legEnds, roadById, routePath, syntheticRoutes } from '../src/index.ts';
+import { builtInWorld, courseRoute, exits, gradeAt, junctionCurves, legEnds, roadById, routePath, syntheticRoutes } from '../src/index.ts';
 
 const world = builtInWorld();
 
@@ -77,6 +77,42 @@ describe('Neutron Valley', () => {
       expect(Math.hypot(p.x.at(-1)!, p.z.at(-1)!)).toBeLessThan(15);
       for (let d = 0; d < r.lengthM; d += 50) expect(Math.abs(gradeAt(r, d))).toBeLessThan(0.13);
     }
+  });
+
+  it('rounds the corners at junctions without changing distances', () => {
+    for (const c of world.courses) {
+      const r = courseRoute(world, c);
+      const p = routePath(r);
+      // Turning per 10 m step: no sharp corners anywhere (the raw roads turn up to ~150° at a node).
+      let worst = 0;
+      for (let i = 1; i < p.x.length - 1; i++) {
+        const h1 = Math.atan2(p.z[i]! - p.z[i - 1]!, p.x[i]! - p.x[i - 1]!);
+        const h2 = Math.atan2(p.z[i + 1]! - p.z[i]!, p.x[i + 1]! - p.x[i]!);
+        worst = Math.max(worst, Math.abs(Math.atan2(Math.sin(h2 - h1), Math.cos(h2 - h1))));
+      }
+      // 10 m steps on an 18 m radius turn ~0.55 rad each; the raw corners turn up to ~2.6.
+      expect(worst).toBeLessThan(0.65);
+      // Every leg still ends where the leg lengths say: at a junction, or on its curve.
+      let d = 0;
+      for (const l of c.legs.slice(0, -1)) {
+        d += roadById(world, l.road).lengthM;
+        const i = Math.round(d / r.spacingM);
+        const node = world.nodes.find((n) => n.id === legEnds(world, l).to)!;
+        // Sharp turns cut the corner widely (up to 80 m of road each side).
+        expect(Math.hypot(p.x[i]! - node.x, p.z[i]! - node.z)).toBeLessThan(80);
+      }
+    }
+  });
+
+  it('draws a curve for every way through every junction', () => {
+    const curves = junctionCurves(world);
+    const pairs = world.nodes.reduce((a, n) => {
+      const k = exits(world, n.id).length;
+      return a + (k * (k - 1)) / 2;
+    }, 0);
+    expect(curves.length).toBeGreaterThan(pairs / 2);
+    expect(curves.length).toBeLessThanOrEqual(pairs);
+    for (const c of curves) expect(c.length).toBeGreaterThan(2);
   });
 
   it('lists the courses with the built-in routes', () => {

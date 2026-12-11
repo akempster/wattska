@@ -119,6 +119,38 @@ describe('riding a course in the world', () => {
     expect(s.distanceM).toBeGreaterThan(first.lengthM);
   });
 
+  it('takes a junction turn wide, through the inside at the apex, and wide again', () => {
+    const eng = new RideEngine({ route: route('valley-pass'), profile: DEFAULT_PROFILE });
+    eng.start(0);
+    // Ride on to 300 m before the first turn sharp enough to matter (the road is planned 3 km ahead).
+    let t = 0;
+    const turnAhead = () => {
+      const x = eng.nav!.turnNear(eng.distanceM + 300, 50);
+      return x && Math.abs(x.turn) > 0.6 && x.atD > eng.distanceM ? x : null;
+    };
+    while (!turnAhead() && t < 40_000) {
+      t++;
+      eng.pushTelemetry({ powerW: 250, cadenceRpm: 90 }, t * 100);
+      eng.tick(t * 100);
+    }
+    const at = turnAhead()!;
+    expect(at).not.toBeNull();
+    const inside = Math.sign(at.turn);
+    const seen: { rel: number; side: number }[] = [];
+    while (eng.distanceM < at.atD + 150) {
+      t++;
+      eng.pushTelemetry({ powerW: 250, cadenceRpm: 90 }, t * 100);
+      eng.tick(t * 100);
+      if (t % 5 === 0 && eng.distanceM > at.atD - 200) seen.push({ rel: eng.distanceM - at.atD, side: eng.lateralM * inside });
+    }
+    const near = (r: number) => seen.reduce((a, b) => (Math.abs(b.rel - r) < Math.abs(a.rel - r) ? b : a)).side;
+    const before = Math.min(...seen.filter((x) => x.rel < -40 && x.rel > -100).map((x) => x.side));
+    const apex = Math.max(...seen.filter((x) => Math.abs(x.rel) < 30).map((x) => x.side));
+    expect(before).toBeLessThan(-1.5); // out wide
+    expect(apex).toBeGreaterThan(1); // on the inside
+    expect(near(90)).toBeLessThan(apex); // heading back out
+  });
+
   it('leaves other routes alone', () => {
     const eng = new RideEngine({ route: route('rolling'), profile: DEFAULT_PROFILE });
     expect(eng.nav).toBeNull();

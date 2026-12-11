@@ -38,7 +38,11 @@ function gradeTone(raw: number): string | undefined {
   return undefined;
 }
 
-export function Hud({ s, ftp, tiles }: { s: RideSnapshot; ftp?: number; tiles?: HudTileId[] }) {
+/** Virtual shifting is on and the trainer simulates the road (so gears mean something). */
+export const shifting = (s: RideSnapshot) => !!s.gear && (s.mode === 'sim' || (s.mode === 'workout' && s.workout?.targetW == null));
+
+/** `gear`: show the gear tile (the ride page hides it when on-screen shift buttons show the gear instead). */
+export function Hud({ s, ftp, tiles, gear = true }: { s: RideSnapshot; ftp?: number; tiles?: HudTileId[]; gear?: boolean }) {
   const show = (id: HudTileId) => !tiles || tiles.includes(id);
   const zone = ftp && s.power3sW != null ? s.power3sW / ftp : null;
   const powerTone = zone == null ? undefined : zone < 0.56 ? '#adb5bd' : zone < 0.76 ? '#74c0fc' : zone < 0.91 ? '#8ce99a' : zone < 1.06 ? '#ffd43b' : zone < 1.21 ? '#ffa94d' : '#ff6b8b';
@@ -52,8 +56,8 @@ export function Hud({ s, ftp, tiles }: { s: RideSnapshot; ftp?: number; tiles?: 
               ? `Power · target ${s.workout.targetW}`
               : 'Power 3s'
         } value={dash(s.power3sW)} unit="W" big tone={powerTone} />}
-      {/* The gear is how virtual shifting talks back, so it always shows while shifting is on and the trainer simulates the road. */}
-      {s.gear && (s.mode === 'sim' || (s.mode === 'workout' && s.workout?.targetW == null)) && <GearTile n={s.gear.n} of={s.gear.of} />}
+      {/* The gear is how virtual shifting talks back, so it always shows while shifting with a remote. */}
+      {gear && shifting(s) && <GearTile n={s.gear!.n} of={s.gear!.of} />}
       {show('hr') && <Tile label="Heart rate" value={dash(s.heartRateBpm)} unit="bpm" />}
       {show('cadence') && <Tile label="Cadence" value={dash(s.cadenceRpm)} unit="rpm" />}
       {show('speed') && <Tile label="Speed" value={fmtKmh(s.speedMs)} unit="km/h" />}

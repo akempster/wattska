@@ -517,42 +517,129 @@ canvas.chart {
   padding: 8px 12px;
 }
 .workout-panel {
-  grid-row: 2;
-  grid-column: 1;
-  align-self: start;
-  z-index: 1;
-  margin: 0 8px;
+  pointer-events: auto;
   background: #0d1117cc;
   border: 1px solid #ffffff14;
-  border-radius: 10px;
-  padding: 6px 10px;
+  border-radius: 12px;
+  padding: 4px 12px;
   display: grid;
-  gap: 6px;
+  gap: 4px;
+  max-width: min(640px, 100%);
 }
 .wp-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 16px;
+  gap: 4px 14px;
   align-items: center;
+  justify-content: center;
 }
 .wp-target b {
-  font-size: 26px;
+  font-size: 22px;
   color: var(--gold);
   font-variant-numeric: tabular-nums;
+}
+.wp-target b.wp-free {
+  font-size: 15px;
 }
 .wp-step b {
   font-size: 20px;
   font-variant-numeric: tabular-nums;
 }
 .wp-ctl {
-  margin-left: auto;
   display: flex;
   gap: 6px;
   align-items: center;
 }
 .wp-ctl button {
-  min-height: 32px;
+  min-height: 30px;
   padding: 2px 10px;
+}
+.wp-mark-call {
+  text-align: center;
+  font-weight: 650;
+  color: var(--gold);
+  animation: pulse 0.6s ease-in-out infinite alternate;
+}
+/* Time left in the step, on the screen edge: right in portrait, bottom in landscape. */
+.step-countdown {
+  position: fixed;
+  z-index: 2;
+  pointer-events: none;
+  right: 0;
+  top: 36%;
+  bottom: 18%;
+  width: 12px;
+  background: #0d1117aa;
+  border-radius: 6px 0 0 6px;
+}
+.sc-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(var(--left) * 100%);
+  background: var(--gold);
+  border-radius: 6px 0 0 6px;
+  transition: height 1s linear;
+}
+.sc-fill.last {
+  background: #ff6b8b;
+}
+.sc-mark {
+  position: absolute;
+  right: 0;
+  bottom: calc(var(--at) * 100%);
+  width: 20px;
+  height: 2px;
+  background: #fff;
+}
+.sc-mark span {
+  position: absolute;
+  right: 22px;
+  top: -8px;
+  font-size: 12px;
+  font-weight: 650;
+  color: #fff;
+  text-shadow: 0 0 3px #000;
+}
+.sc-mark.passed {
+  opacity: 0.45;
+}
+.sc-mark.now span {
+  font-size: 16px;
+  color: var(--gold);
+}
+@media (orientation: landscape) {
+  .step-countdown {
+    top: auto;
+    right: 18%;
+    left: 18%;
+    bottom: 0;
+    width: auto;
+    height: 10px;
+    border-radius: 6px 6px 0 0;
+  }
+  .sc-fill {
+    top: 0;
+    right: auto;
+    height: auto;
+    width: calc(var(--left) * 100%);
+    border-radius: 6px 6px 0 0;
+    transition: width 1s linear;
+  }
+  .sc-mark {
+    right: auto;
+    top: auto;
+    bottom: 0;
+    left: calc(var(--at) * 100%);
+    width: 2px;
+    height: 18px;
+  }
+  .sc-mark span {
+    right: auto;
+    top: -16px;
+    left: -4px;
+  }
 }
 .standup {
   position: fixed;
@@ -590,12 +677,11 @@ canvas.chart {
 }
 @media (max-height: 520px) and (min-width: 560px) {
   .workout-panel {
-    margin: 0 4px;
-    padding: 3px 8px;
-    gap: 3px;
+    padding: 2px 8px;
+    gap: 2px;
   }
   .wp-target b {
-    font-size: 20px;
+    font-size: 18px;
   }
   .wp-step b {
     font-size: 16px;

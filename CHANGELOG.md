@@ -40,9 +40,15 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - `GET/PUT /api/setups`.
 
 ### Changed
+- **Junctions in the 3D view are rounded** like real road junctions: turning from one road onto another follows a curve (about 18 m radius), drawn as asphalt at every junction, instead of snapping round a point. Distances, course sections and records are unchanged. In lane mode the rider swings out wide on the way in, takes the inside at the apex and runs out wide again; the racing line does the same on its own.
+- **Gear shown once:** with a Zwift Click connected, the gear is in the HUD at the top; without one, shift buttons at the bottom show it and the HUD tile is hidden.
+- **Workout panel out of the way:** in the 3D view it's a slim panel (target, time left, step name, intensity) without the workout chart, so the road ahead stays visible. A countdown bar for the step runs down the right edge in portrait (bottom edge in landscape) with marks at 15, 10, 5 and 1 minutes left, and "10 minutes left" style call-outs as each passes. The 2D view keeps the chart.
 - Virtual shifting goes higher: the top gear is now about 7.5 (was 5.5), so descents no longer run out of gears at 40–55 km/h, and the pedals keep some resistance there. Gears are about 10 % apart instead of 9 %; your old top gear is now about gear 21, and rides start in gear 12, which feels like the old gear 14.
 
 ### Fixed
+- FTP tests (and any free-ride workout step) kept the route's gradient on the trainer, so a long descent took the resistance away mid-effort. Free-ride steps now ride a flat road; gears still work.
+- A Bluetooth device that dropped mid-ride (a Zwift Click going to sleep) was given up on after about a minute. Devices now keep trying, quickly at first and then every 15 s, until they're back or you disconnect them.
+- In the Android app, devices you've connected before are remembered (on the phone only) and connected on their own when they're switched on or wake up, at start or mid-ride; disconnecting one by hand forgets it.
 - 3D view: the ground no longer pokes up through the road on steep sections and crests. Where the coarse ground had to be lowered, a grass bank now runs down from each road edge.
 - 3D view: the cranks are dark now; in the rider's yellow they flashed as a line under the foot once per pedal turn.
 - Ghosts (the pace bot most of all) moved in small jumps, each time a ride update arrived, while your rider moved smoothly. Both the 2D and 3D views now move them on smoothly between updates, and a ghost that has finished its ride settles where it stopped.

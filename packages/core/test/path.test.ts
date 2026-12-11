@@ -13,7 +13,8 @@ describe('route path', () => {
     for (const r of syntheticRoutes()) {
       const { p, s } = lengthOf(r);
       const last = r.points.at(-1)!.d;
-      expect(Math.abs(s - last) / last).toBeLessThan(0.01);
+      // World courses cut their junction corners, so their ground path is a little shorter.
+      expect(Math.abs(s - last) / last).toBeLessThan(r.world ? 0.02 : 0.01);
       expect(p.x[0]).toBeCloseTo(0);
       expect(p.z[0]).toBeCloseTo(0);
       expect(Array.from(routePath(r).x)).toEqual(Array.from(p.x));

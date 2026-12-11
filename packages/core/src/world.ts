@@ -229,37 +229,191 @@ export function legHeading(world: World, leg: Leg, atEnd = false): number {
   return Math.atan2(b.z - a.z, b.x - a.x);
 }
 
+/** Radius of the curve a rider follows through a junction turn (metres). */
+export const CORNER_R = 18;
+/** Longest stretch of road a corner may take up on each side of a junction (metres). */
+const CORNER_MAX_M = 80;
+
+/** A rounded corner at a junction: a cubic curve from `p0` on the road in to `p3` on the road out. */
+interface Corner {
+  p0: RoadPoint;
+  p1: { x: number; z: number };
+  p2: { x: number; z: number };
+  p3: RoadPoint;
+  /** Road used up on each side (metres from the junction). */
+  cut: number;
+}
+
+/** A leg as positions by distance along it. */
+interface LegLine {
+  pts: RoadPoint[];
+  s: number[];
+  lengthM: number;
+}
+
+function legLine(world: World, leg: Leg): LegLine {
+  const pts = legPoints(world, leg);
+  const s = [0];
+  for (let i = 1; i < pts.length; i++) s.push(s[i - 1]! + Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.z - pts[i - 1]!.z));
+  return { pts, s, lengthM: s[s.length - 1]! };
+}
+
+function pointAt(l: LegLine, d: number): RoadPoint {
+  const { pts, s } = l;
+  let lo = 0;
+  let hi = s.length - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (s[mid]! <= d) lo = mid;
+    else hi = mid;
+  }
+  const f = Math.max(0, Math.min(1, (d - s[lo]!) / Math.max(1e-9, s[hi]! - s[lo]!)));
+  const a = pts[lo]!;
+  const b = pts[hi]!;
+  return { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, ele: a.ele + (b.ele - a.ele) * f };
+}
+
+function unit(a: { x: number; z: number }, b: { x: number; z: number }): { x: number; z: number } {
+  const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+  return { x: (b.x - a.x) / l, z: (b.z - a.z) / l };
+}
+
+/**
+ * The corner from one leg into the next: a fillet of radius CORNER_R (smaller only if the
+ * roads are too short), drawn as a cubic curve that follows a circular arc closely. Null when
+ * the way on is (nearly) straight.
+ */
+function cornerOf(inn: LegLine, out: LegLine): Corner | null {
+  const n = inn.pts[inn.pts.length - 1]!;
+  const u1 = unit(pointAt(inn, Math.max(0, inn.lengthM - 25)), n);
+  const u2 = unit(n, pointAt(out, Math.min(out.lengthM, 25)));
+  const turn = Math.acos(Math.max(-1, Math.min(1, u1.x * u2.x + u1.z * u2.z)));
+  if (turn < 0.05) return null;
+  const cut = Math.min(CORNER_R * Math.tan(turn / 2), CORNER_MAX_M, inn.lengthM / 3, out.lengthM / 3);
+  const r = cut / Math.tan(turn / 2);
+  const p0 = pointAt(inn, inn.lengthM - cut);
+  const p3 = pointAt(out, cut);
+  // Tangents where the curve meets the roads, and the handle length that makes a cubic follow an arc.
+  const t0 = unit(pointAt(inn, Math.max(0, inn.lengthM - cut - 10)), p0);
+  const t3 = unit(p3, pointAt(out, Math.min(out.lengthM, cut + 10)));
+  const k = (4 / 3) * Math.tan(turn / 4) * r;
+  return { p0, p1: { x: p0.x + t0.x * k, z: p0.z + t0.z * k }, p2: { x: p3.x - t3.x * k, z: p3.z - t3.z * k }, p3, cut };
+}
+
+function onCorner(c: Corner, t: number): { x: number; z: number } {
+  const u = 1 - t;
+  const a = u * u * u;
+  const b = 3 * u * u * t;
+  const d = 3 * u * t * t;
+  const e = t * t * t;
+  return { x: a * c.p0.x + b * c.p1.x + d * c.p2.x + e * c.p3.x, z: a * c.p0.z + b * c.p1.z + d * c.p2.z + e * c.p3.z };
+}
+
+const CORNER_STEPS = 24;
+
+/**
+ * Every way through every junction as a curved line, for drawing: one per pair of roads
+ * meeting there, so turns look like real junctions with rounded corners.
+ */
+export function junctionCurves(world: World): RoadPoint[][] {
+  const out: RoadPoint[][] = [];
+  for (const n of world.nodes) {
+    const ways = exits(world, n.id);
+    for (let i = 0; i < ways.length; i++) {
+      for (let j = i + 1; j < ways.length; j++) {
+        const inn = legLine(world, { road: ways[i]!.road, reverse: !ways[i]!.reverse });
+        const o = legLine(world, ways[j]!);
+        const c = cornerOf(inn, o);
+        if (!c) continue;
+        const line: RoadPoint[] = [];
+        for (let q = 0; q <= CORNER_STEPS; q++) {
+          const t = q / CORNER_STEPS;
+          // Heights as the ride road has them: along the road in, then along the road out.
+          const ele = t < 0.5 ? pointAt(inn, inn.lengthM - c.cut + 2 * t * c.cut).ele : pointAt(o, (2 * t - 1) * c.cut).ele;
+          line.push({ ...onCorner(c, t), ele });
+        }
+        out.push(line);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * A leg's path on the ground, with the corners at its ends rounded: half of the
+ * curve into it, its own road between the corners, half of the curve out.
+ */
+function legPath(l: LegLine, before: Corner | null, after: Corner | null): { x: number[]; z: number[]; s: number[]; o: number[] } {
+  const x: number[] = [];
+  const z: number[] = [];
+  /** Distance along the leg's own road that each point stands for (for its height). */
+  const o: number[] = [];
+  const add = (p: { x: number; z: number }, along: number) => {
+    x.push(p.x);
+    z.push(p.z);
+    o.push(along);
+  };
+  if (before) for (let q = CORNER_STEPS / 2; q < CORNER_STEPS; q++) add(onCorner(before, q / CORNER_STEPS), (2 * (q / CORNER_STEPS) - 1) * before.cut);
+  const from = before?.cut ?? 0;
+  const to = l.lengthM - (after?.cut ?? 0);
+  add(pointAt(l, from), from);
+  for (let i = 0; i < l.s.length; i++) if (l.s[i]! > from && l.s[i]! < to) add(l.pts[i]!, l.s[i]!);
+  add(pointAt(l, to), to);
+  if (after) for (let q = 1; q <= CORNER_STEPS / 2; q++) add(onCorner(after, q / CORNER_STEPS), l.lengthM - after.cut + 2 * (q / CORNER_STEPS) * after.cut);
+  const s = [0];
+  for (let i = 1; i < x.length; i++) s.push(s[i - 1]! + Math.hypot(x[i]! - x[i - 1]!, z[i]! - z[i - 1]!));
+  return { x, z, s, o };
+}
+
 /**
  * Lay legs end to end as one Route, resampled every 10 m, with ground
  * positions on each point so 3D views draw it where the roads are.
+ *
+ * Where one leg turns into the next the corner is rounded (radius CORNER_R).
+ * Each leg keeps its own length: the rounded path, a little shorter, is
+ * stretched evenly along the leg. So distances along the route (junctions,
+ * course sections) are the same as without the curves. Heights are the
+ * road's where each point stands, so the road drawn and ridden agree.
+ * A loop's start/finish isn't rounded, so it starts under the arch.
  */
 export function legsRoute(world: World, legs: Leg[], id: string, name: string, loop: boolean): Route {
-  const raw: RoadPoint[] = [];
-  for (const leg of legs) {
-    const pts = legPoints(world, leg);
-    raw.push(...(raw.length ? pts.slice(1) : pts));
+  const lines = legs.map((l) => legLine(world, l));
+  const n = lines.length;
+  // corners[i]: from leg i into leg i + 1.
+  const corners = lines.map((l, i) => (i + 1 < n ? cornerOf(l, lines[i + 1]!) : null));
+  const paths = lines.map((l, i) => legPath(l, i > 0 ? corners[i - 1]! : null, corners[i]!));
+  const starts: number[] = [];
+  let total = 0;
+  for (const l of lines) {
+    starts.push(total);
+    total += l.lengthM;
   }
-  const s: number[] = [0];
-  for (let i = 1; i < raw.length; i++) s.push(s[i - 1]! + Math.hypot(raw[i]!.x - raw[i - 1]!.x, raw[i]!.z - raw[i - 1]!.z));
-  const total = s[s.length - 1]!;
-  // A loop's last point is its first again: leave it off so the route wraps.
-  const n = loop ? Math.max(2, Math.round(total / SPACING)) : Math.max(2, Math.floor(total / SPACING) + 1);
-  const points: RoutePoint[] = [];
+  let i = 0;
   let j = 0;
-  for (let i = 0; i < n; i++) {
-    const d = i * SPACING;
-    while (j < raw.length - 2 && s[j + 1]! < d) j++;
-    const f = Math.max(0, Math.min(1, (d - s[j]!) / Math.max(1e-9, s[j + 1]! - s[j]!)));
-    const a = raw[j]!;
-    const b = raw[j + 1]!;
-    points.push({ d, ele: +(a.ele + (b.ele - a.ele) * f).toFixed(2), x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f });
-  }
+  const at = (d: number): RoutePoint => {
+    while (i < n - 1 && starts[i + 1]! <= d) {
+      i++;
+      j = 0;
+    }
+    const l = lines[i]!;
+    const s = Math.min(l.lengthM, d - starts[i]!);
+    const p = paths[i]!;
+    const g = (s / l.lengthM) * p.s[p.s.length - 1]!;
+    while (j < p.s.length - 2 && p.s[j + 1]! < g) j++;
+    const f = Math.max(0, Math.min(1, (g - p.s[j]!) / Math.max(1e-9, p.s[j + 1]! - p.s[j]!)));
+    const along = p.o[j]! + (p.o[j + 1]! - p.o[j]!) * f;
+    return { d, ele: +pointAt(l, along).ele.toFixed(2), x: p.x[j]! + (p.x[j + 1]! - p.x[j]!) * f, z: p.z[j]! + (p.z[j + 1]! - p.z[j]!) * f };
+  };
+  // A loop's last point is its first again: leave it off so the route wraps.
+  const count = loop ? Math.max(2, Math.round(total / SPACING)) : Math.max(2, Math.floor(total / SPACING) + 1);
+  const points: RoutePoint[] = [];
+  for (let k = 0; k < count; k++) points.push(at(k * SPACING));
   return {
     id,
     name,
     points,
     spacingM: SPACING,
-    lengthM: loop ? n * SPACING : points[n - 1]!.d,
+    lengthM: loop ? count * SPACING : points[count - 1]!.d,
     loop,
     geo: false,
     source: 'synthetic',

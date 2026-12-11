@@ -68,6 +68,16 @@ export function requestDevice(options: RequestDeviceOptions, nativeFilter?: Nati
   return navigator.bluetooth.requestDevice(options);
 }
 
+/**
+ * A device picked before, by its id, without the picker: only in the shell app, where Android can
+ * connect to a known address directly (Web Bluetooth needs the chooser each session). Null in a browser.
+ */
+export function knownDevice(id: string, name?: string): BluetoothDevice | null {
+  if (!isNativeShell()) return null;
+  bluetooth();
+  return native!.known(id, name);
+}
+
 /** Canonical 128-bit lower-case UUID string (BluetoothUUID doesn't exist outside Web Bluetooth). */
 export function uuidString(u: BluetoothServiceUUID | BluetoothCharacteristicUUID): string {
   if (typeof u === 'number') return `0000${u.toString(16).padStart(4, '0')}-0000-1000-8000-00805f9b34fb`;
@@ -133,6 +143,12 @@ export class NativeBluetooth {
     }
     let dev = this.devices.get(picked.deviceId);
     if (!dev) this.devices.set(picked.deviceId, (dev = new NativeDevice(this, picked)));
+    return dev as unknown as BluetoothDevice;
+  }
+
+  known(deviceId: string, name?: string): BluetoothDevice {
+    let dev = this.devices.get(deviceId);
+    if (!dev) this.devices.set(deviceId, (dev = new NativeDevice(this, { deviceId, name })));
     return dev as unknown as BluetoothDevice;
   }
 

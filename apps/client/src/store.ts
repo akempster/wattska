@@ -51,6 +51,7 @@ import {
   BleFtmsTrainer,
   BleHeartRate,
   isTrainer,
+  knownDevice,
   ReplayTrainer,
   SimulatedTrainer,
   TacxFecTrainer,
@@ -63,6 +64,7 @@ import {
   type DeviceKind,
   type Trace,
   type Trainer,
+  BleDevice,
 } from '@neutron/devices';
 import { api, type GhostOffer, type PersonalBest } from './api.ts';
 import { BUILD } from './build.ts';
@@ -340,6 +342,7 @@ function attach(kind: DeviceKind, dev: Device): void {
   dev.on('state', (s) => {
     deviceStates.value = { ...deviceStates.value, [kind]: s };
     log(`${kind}: ${s}`);
+    if (s === 'connected') remember(kind, dev);
     if (kind === 'trainer' && s === 'connected') throttle.reset();
   });
   dev.on('log', (m) => log(`${kind}: ${m}`));
@@ -413,6 +416,7 @@ export async function connectReplay(trace: Trace, name: string): Promise<void> {
 }
 
 export async function disconnect(kind: DeviceKind): Promise<void> {
+  forget(kind); // disconnecting by hand: stop connecting to it on its own
   const d = devices.value[kind];
   if (!d) return;
   await d.disconnect();
@@ -443,6 +447,105 @@ export function describe(cmd: TrainerCommand): string {
     case 'resistance':
       return `resistance ${cmd.pct}%`;
   }
+}
+
+// ------------------------------------------------- known devices (shell app)
+
+/** Which driver a remembered device was connected with. */
+type Driver = 'ftms' | 'fec' | 'hr' | 'cadence' | 'zwift';
+interface KnownDevice {
+  id: string;
+  name: string;
+  driver: Driver;
+}
+/** Devices connected before, per role; kept on this phone only. */
+const known: Partial<Record<DeviceKind, KnownDevice>> = loadLocal('known-devices', {});
+
+function driverOf(dev: Device): Driver | null {
+  if (dev instanceof TacxFecTrainer) return 'fec';
+  if (dev instanceof BleFtmsTrainer) return 'ftms';
+  if (dev instanceof BleHeartRate) return 'hr';
+  if (dev instanceof BleCadence) return 'cadence';
+  if (dev instanceof ZwiftController) return 'zwift';
+  return null; // simulator, replay
+}
+
+function remember(kind: DeviceKind, dev: Device): void {
+  const driver = driverOf(dev);
+  if (!driver || !(dev instanceof BleDevice)) return;
+  const k = known[kind];
+  if (k && k.id === dev.id && k.driver === driver) return;
+  known[kind] = { id: dev.id, name: dev.name, driver };
+  saveLocal('known-devices', known);
+}
+
+function forget(kind: DeviceKind): void {
+  if (!known[kind]) return;
+  delete known[kind];
+  localStorage.removeItem('neutron.known-devices');
+  saveLocal('known-devices', known);
+}
+
+function deviceFor(k: KnownDevice): BleDevice | null {
+  const bt = knownDevice(k.id, k.name);
+  if (!bt) return null;
+  switch (k.driver) {
+    case 'ftms':
+      return new BleFtmsTrainer(bt);
+    case 'fec': {
+      const t = new TacxFecTrainer(bt);
+      t.configure(profile.value.riderMassKg, profile.value.bikeMassKg);
+      return t;
+    }
+    case 'hr':
+      return new BleHeartRate(bt);
+    case 'cadence':
+      return new BleCadence(bt);
+    case 'zwift':
+      return new ZwiftController(bt);
+  }
+}
+
+/** Background tries at a remembered device: short, so a sleeping one never holds the radio up. */
+const KNOWN_TRY_TIMEOUT_MS = 8000;
+export const KNOWN_TRY_EVERY_MS = 15_000;
+const trying = new Set<DeviceKind>();
+
+/**
+ * In the shell app, connect remembered devices that aren't connected: at start and then every 15 s,
+ * so one switched on (or woken) mid-ride joins on its own. A device that drops after connecting is
+ * retried by the device itself (see BleDevice); this covers ones that never connected this session.
+ */
+export async function connectKnown(): Promise<void> {
+  for (const kind of ['trainer', 'hr', 'controller', 'cadence'] as DeviceKind[]) {
+    const k = known[kind];
+    const cur = devices.value[kind];
+    if (!k || trying.has(kind)) continue;
+    if (cur && deviceStates.value[kind] !== 'error' && deviceStates.value[kind] !== 'disconnected') continue;
+    const dev = deviceFor(k);
+    if (!dev) return; // not the shell app
+    trying.add(kind);
+    try {
+      // Attach only once it's up, so a failed try doesn't replace anything on screen.
+      await dev.connect(KNOWN_TRY_TIMEOUT_MS);
+      if (known[kind]?.id !== k.id) {
+        await dev.disconnect(); // forgotten meanwhile
+        continue;
+      }
+      attach(kind, dev);
+      deviceStates.value = { ...deviceStates.value, [kind]: 'connected' };
+      log(`${kind}: connected to ${k.name} on its own`);
+    } catch {
+      void dev.disconnect().catch(() => {});
+    } finally {
+      trying.delete(kind);
+    }
+  }
+}
+
+/** Names of remembered devices, for the devices page. */
+export function knownDevices(): Partial<Record<DeviceKind, string>> {
+  return Object.fromEntries(Object.entries(known).map(([kind, k]) => [kind, k!.name]));
 }
 
 // ------------------------------------------------------------------- tracing
@@ -879,6 +982,8 @@ export async function init(): Promise<void> {
   if (active && active.samples.length > 0) recovery.value = active;
   console.info(`Neutron app ${BUILD.version}`);
   await checkServer();
+  void connectKnown();
+  setInterval(() => void connectKnown(), KNOWN_TRY_EVERY_MS);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && !ride.value) void checkServer();
   });

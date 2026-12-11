@@ -9,6 +9,7 @@ import {
   elevationAt,
   exits,
   findClimbs,
+  junctionCurves,
   pathPose,
   routePath,
   seededRandom,
@@ -66,6 +67,8 @@ export interface RoadLine {
   z: ArrayLike<number>;
   ele: ArrayLike<number>;
   loop: boolean;
+  /** Edge lines and centre dashes (not on the curves through junctions). */
+  marked?: boolean;
 }
 
 export function routeLine(route: Route, path: RoutePath): RoadLine {
@@ -73,7 +76,15 @@ export function routeLine(route: Route, path: RoutePath): RoadLine {
 }
 
 export function worldLines(world: World): RoadLine[] {
-  return world.roads.map((r) => ({ x: r.pts.map((p) => p.x), z: r.pts.map((p) => p.z), ele: r.pts.map((p) => p.ele), loop: false }));
+  const line = (pts: { x: number; z: number; ele: number }[], marked: boolean): RoadLine => ({
+    x: pts.map((p) => p.x),
+    z: pts.map((p) => p.z),
+    ele: pts.map((p) => p.ele),
+    loop: false,
+    marked,
+  });
+  // The roads, then a curved strip for every way through every junction (rounded corners).
+  return [...world.roads.map((r) => line(r.pts, true)), ...junctionCurves(world).map((c) => line(c, false))];
 }
 
 /**
@@ -462,6 +473,7 @@ function roadMeshes(lines: RoadLine[]): THREE.Object3D {
     const asphalt = new THREE.Mesh(roadStrip(l, ROAD_W, 0, LIFT), asphaltM);
     asphalt.receiveShadow = true;
     group.add(bank, asphalt);
+    if (l.marked === false) continue;
     for (const off of [-(ROAD_W / 2 - 0.3), ROAD_W / 2 - 0.3]) group.add(new THREE.Mesh(roadStrip(l, 0.15, off, LIFT + 0.01), white));
     group.add(new THREE.Mesh(roadStrip(l, 0.14, 0, LIFT + 0.01, 2), dashes));
   }

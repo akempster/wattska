@@ -47,7 +47,7 @@ import {
   loadGhostOffers,
 } from '../store.ts';
 import { WorkoutChart } from '../views/Charts.tsx';
-import { Hud } from '../views/Hud.tsx';
+import { Hud, shifting } from '../views/Hud.tsx';
 import { ChaseView } from '../views/ChaseView.tsx';
 import { gradeColour, ProfileView } from '../views/ProfileView.tsx';
 
@@ -420,46 +420,78 @@ function Finished() {
   );
 }
 
-function WorkoutPanel({ s, workout, controls }: { s: RideSnapshot | null; workout: Workout | null; controls: boolean }) {
+/** Minutes-left marks on the countdown bar (only those shorter than the step). */
+const MARKS_MIN = [15, 10, 5, 1];
+/** How long a "10 min left" call-out stays up after a mark passes. */
+const MARK_CALL_S = 5;
+
+function WorkoutPanel({ s, workout, controls, chart }: { s: RideSnapshot | null; workout: Workout | null; controls: boolean; chart: boolean }) {
   const w = s?.workout;
   if (!s || !w) return null;
+  const total = w.stepElapsedS + w.stepRemainingS;
+  // Just passed a mark: say so for a few seconds.
+  const passed = MARKS_MIN.find((m) => m * 60 < total && w.stepRemainingS <= m * 60 && w.stepRemainingS > m * 60 - MARK_CALL_S);
   return (
-    <div class="workout-panel">
-      <div class="wp-row">
-        <div class="wp-target">
-          {w.done ? (
-            <span>Workout complete 🎉</span>
-          ) : w.targetW != null ? (
-            <>
-              <b>{w.targetW}</b> W target{w.hrCapped && <span class="pill error">HR cap</span>}
-            </>
-          ) : (
-            <b>{w.label ?? 'Free ride'}</b>
-          )}
-        </div>
-        <div class="wp-step">
+    <>
+      <div class="workout-panel">
+        <div class="wp-row">
+          <div class="wp-target">
+            {w.done ? (
+              <span>Workout complete 🎉</span>
+            ) : w.targetW != null ? (
+              <>
+                <b>{w.targetW}</b> W{w.label && <span class="hint"> · {w.label}</span>}
+                {w.hrCapped && <span class="pill error">HR cap</span>}
+              </>
+            ) : (
+              <b class="wp-free">{w.label ?? 'Free ride'}</b>
+            )}
+          </div>
           {!w.done && (
-            <>
-              <b>{fmtDuration(w.stepRemainingS * 1000)}</b> left in {w.label ?? `step ${w.index + 1}/${w.count}`}
+            <div class="wp-step">
+              <b>{fmtDuration(w.stepRemainingS * 1000)}</b>
               {w.nextTargetW != null && <span class="hint"> · next {w.nextTargetW} W</span>}
               {w.cadenceRpm && <span class="hint"> · {w.cadenceRpm} rpm</span>}
-            </>
+            </div>
           )}
-        </div>
-        <div class="wp-ctl">
-          {controls ? (
-            <>
-              <button onClick={() => controlAction('down')}>−5%</button>
+          <div class="wp-ctl">
+            {controls ? (
+              <>
+                <button onClick={() => controlAction('down')}>−5%</button>
+                <span>{w.intensityPct}%</span>
+                <button onClick={() => controlAction('up')}>+5%</button>
+                {!w.done && <button onClick={() => controlAction('skip')}>Skip ▸</button>}
+              </>
+            ) : (
               <span>{w.intensityPct}%</span>
-              <button onClick={() => controlAction('up')}>+5%</button>
-              {!w.done && <button onClick={() => controlAction('skip')}>Skip ▸</button>}
-            </>
-          ) : (
-            <span>{w.intensityPct}%</span>
-          )}
+            )}
+          </div>
         </div>
+        {passed != null && (
+          <div class="wp-mark-call" role="status">
+            {passed === 1 ? 'Last minute!' : `${passed} minutes left`}
+          </div>
+        )}
+        {chart && workout && <WorkoutChart workout={workout} ftpW={w.ftpW} progressS={w.elapsedS} intensityPct={w.intensityPct} height={44} />}
       </div>
-      {workout && <WorkoutChart workout={workout} ftpW={w.ftpW} progressS={w.elapsedS} intensityPct={w.intensityPct} height={44} />}
+      {!w.done && total > 0 && <StepCountdown total={total} remaining={w.stepRemainingS} />}
+    </>
+  );
+}
+
+/** Time left in the step as a bar on the screen edge (right in portrait, bottom in landscape), with minute marks. */
+function StepCountdown({ total, remaining }: { total: number; remaining: number }) {
+  const left = Math.max(0, Math.min(1, remaining / total));
+  const marks = MARKS_MIN.filter((m) => m * 60 < total);
+  const near = marks.find((m) => remaining <= m * 60 && remaining > m * 60 - 30);
+  return (
+    <div class="step-countdown" aria-hidden="true">
+      <div class={`sc-fill${remaining <= 60 ? ' last' : ''}`} style={{ '--left': left } as Record<string, number>} />
+      {marks.map((m) => (
+        <div key={m} class={`sc-mark${remaining <= m * 60 ? ' passed' : ''}${near === m ? ' now' : ''}`} style={{ '--at': (m * 60) / total } as Record<string, number>}>
+          <span>{m}</span>
+        </div>
+      ))}
     </div>
   );
 }
@@ -652,8 +684,11 @@ export function RideScene({
   source,
   standing,
   view,
+  gearTile = true,
 }: {
   view: ViewId;
+  /** Show the gear in the HUD (off while the on-screen shift buttons show it). */
+  gearTile?: boolean;
   s: RideSnapshot | null;
   route: Route | null;
   ftpW: number | null;
@@ -673,13 +708,13 @@ export function RideScene({
         ) : (
           <ProfileView route={route} source={source} standing={standing} />
         ))}
-      {s && <Hud s={s} ftp={ftpW ?? undefined} tiles={hud} />}
+      {s && <Hud s={s} ftp={ftpW ?? undefined} tiles={hud} gear={gearTile} />}
       <div class="ride-mid">
+        <WorkoutPanel s={s} workout={workout} controls={controls} chart={view !== 'chase'} />
         {s?.nav?.junction && <JunctionCallout j={s.nav.junction} d={s.distanceM} controls={controls} />}
         {s && route && <ClimbCallout route={route} d={s.distanceM} />}
         {s && s.ghosts.length > 0 && <GhostBar ghosts={s.ghosts} />}
       </div>
-      <WorkoutPanel s={s} workout={workout} controls={controls} />
       <StandUpOverlay p={standUp} score={standUpScore} controls={controls} />
     </>
   );
@@ -696,6 +731,8 @@ export function ViewToggle({ view, set }: { view: ViewId; set: (v: ViewId) => vo
 }
 
 function Riding() {
+  // With a remote (Zwift Click) the gear shows in the HUD; without one, shift buttons on screen show it.
+  const remoteOn = deviceStates.value.controller === 'connected';
   const s = snap.value;
   const eng = ride.value!;
   const route = useSignal<Route | null>(null);
@@ -717,6 +754,7 @@ function Riding() {
         standUp={standUpPrompt.value}
         standUpScore={standUpScore.value}
         controls
+        gearTile={remoteOn}
       />
       <ShiftFlash />
       <div class="ride-controls">
@@ -756,12 +794,12 @@ function Riding() {
                 <button onClick={() => controlAction('up')}>+10 W</button>
               </>
             )}
-            {s.mode === 'sim' && s.gear && (
+            {shifting(s) && !remoteOn && (
               <>
                 <button onClick={() => controlAction('down')} aria-label="Shift to an easier gear">
                   − Gear
                 </button>
-                <span class="erg-target">Gear {s.gear.n}</span>
+                <span class="erg-target">Gear {s.gear!.n}</span>
                 <button onClick={() => controlAction('up')} aria-label="Shift to a harder gear">
                   Gear +
                 </button>

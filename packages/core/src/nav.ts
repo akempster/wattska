@@ -144,6 +144,19 @@ export class WorldNav {
     return this.legs;
   }
 
+  /** The nearest place within `withinM` of d where the ride road turns from one road onto another, and how sharply (radians, negative left). */
+  turnNear(d: number, withinM: number): { atD: number; turn: number } | null {
+    let best: { atD: number; turn: number } | null = null;
+    for (let i = 1; i < this.legs.length; i++) {
+      const atD = this.legs[i]!.startD;
+      if (Math.abs(atD - d) > withinM || (best && Math.abs(best.atD - d) <= Math.abs(atD - d))) continue;
+      let turn = legHeading(this.world, this.legs[i]!) - legHeading(this.world, this.legs[i - 1]!, true);
+      turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+      best = { atD, turn };
+    }
+    return best;
+  }
+
   /** Index of the leg under ride distance d. */
   private legAt(d: number): number {
     for (let i = this.legs.length - 1; i >= 0; i--) if (this.legs[i]!.startD <= d) return i;

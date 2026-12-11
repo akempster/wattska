@@ -13,7 +13,7 @@ import { clampLane, DEFAULT_LANE, LANES, nearestLane, racingLine, racingLineAt, 
 import { routePath } from './path.ts';
 import { WorldNav, type CourseSection } from './nav.ts';
 import type { GhostState, RideSnapshot } from './snapshot.ts';
-import { courseRoute } from './world.ts';
+import { CORNER_R, courseRoute } from './world.ts';
 import { computeStats, type RideStats } from './stats.ts';
 import { guessFtp, stepTarget, workoutAt, workoutDuration, type Workout } from './workout.ts';
 
@@ -225,15 +225,28 @@ export class RideEngine {
 
   /** Where the rider is heading across the road. */
   private lateralTarget(): number {
-    // Coming up to a junction, drift to the side you're turning to.
-    const j = this.nav?.junction(this.distanceM);
-    if (j && j.atD - this.distanceM < 150) {
-      const turn = j.options[j.choice]!.turn;
-      if (turn < -0.35) return LANES[0]!;
-      if (turn > 0.35) return LANES[LANES.length - 1]!;
-    }
-    if (!this.racingLine) return LANES[this.lane]!;
-    return racingLineAt(this.route, this.ensureLine(), this.distanceM);
+    if (this.racingLine) return racingLineAt(this.route, this.ensureLine(), this.distanceM);
+    return this.junctionLine() ?? LANES[this.lane]!;
+  }
+
+  /**
+   * Through a junction turn, the line a rider takes: out wide on the way in, the
+   * inside edge at the apex, out wide again on the way out, then back to the lane.
+   * (The racing line does this on its own, from the road's shape.)
+   */
+  private junctionLine(): number | null {
+    const t = this.nav?.turnNear(this.distanceM, 200);
+    if (!t || Math.abs(t.turn) < 0.35) return null;
+    const inside = t.turn < 0 ? LANES[0]! : LANES[LANES.length - 1]!;
+    const outside = t.turn < 0 ? LANES[LANES.length - 1]! : LANES[0]!;
+    // Road the rounded corner takes up on each side (see CORNER_R in world.ts).
+    const cut = Math.min(80, CORNER_R * Math.tan(Math.abs(t.turn) / 2));
+    const rel = this.distanceM - t.atD;
+    if (rel < -cut - 120) return null;
+    if (rel < -cut - 5) return outside;
+    if (rel < cut * 0.3) return inside;
+    if (rel < cut + 40) return outside;
+    return null;
   }
 
   get virtualShifting(): boolean {
@@ -481,15 +494,17 @@ export class RideEngine {
       case 'workout': {
         const w = this.workoutTarget();
         if (w != null) return { kind: 'erg', watts: w };
-        return this.simCommand(); // free-ride step or finished workout
+        // Free-ride step (an FTP test) or finished workout: a flat road, so descents on the
+        // route behind it never take the resistance away mid-effort. Gears still work.
+        return this.simCommand(true);
       }
       case 'sim':
         return this.simCommand();
     }
   }
 
-  private simCommand(): TrainerCommand {
-    const road = this.state === 'ready' ? gradeAt(this.route, 0) : gradeAt(this.route, this.distanceM);
+  private simCommand(flat = false): TrainerCommand {
+    const road = flat ? 0 : this.state === 'ready' ? gradeAt(this.route, 0) : gradeAt(this.route, this.distanceM);
     let grade = trainerGrade(road, this.feel);
     if (this.virtualShifting) {
       grade = shiftedGrade({

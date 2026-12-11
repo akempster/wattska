@@ -235,4 +235,43 @@ describe('device classes over the native adapter', () => {
     send(HR_MEAS, [0x00, 72]);
     expect(data).toEqual([{ heartRateBpm: 72 }]);
   });
+
+  it('keeps trying after a dropout until the device wakes, however long it sleeps', async () => {
+    vi.useFakeTimers();
+    const { client, drop } = fakeClient();
+    const bt = adapter(client);
+    const hr = new BleHeartRate(bt.known('AA:BB:CC:DD:EE:FF', 'HRM-Fake'));
+    const p = hr.connect();
+    await vi.advanceTimersByTimeAsync(5000);
+    await p;
+    // Asleep: connects hang.
+    let asleep = true;
+    client.connect.mockImplementation(async () => {
+      if (asleep) await new Promise(() => {});
+    });
+    drop();
+    expect(hr.state).toBe('reconnecting');
+    await vi.advanceTimersByTimeAsync(5 * 60_000); // far longer than the old ~70 s give-up
+    expect(hr.state).toBe('reconnecting');
+    asleep = false;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(hr.state).toBe('connected');
+  });
+
+  it('stops trying once disconnected by hand', async () => {
+    vi.useFakeTimers();
+    const { client, drop } = fakeClient();
+    const hr = new BleHeartRate(adapter(client).known('AA:BB:CC:DD:EE:FF'));
+    const p = hr.connect();
+    await vi.advanceTimersByTimeAsync(5000);
+    await p;
+    client.connect.mockImplementation(() => new Promise(() => {}));
+    drop();
+    await vi.advanceTimersByTimeAsync(120_000);
+    await hr.disconnect();
+    const calls = client.connect.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(client.connect.mock.calls.length).toBe(calls);
+    expect(hr.state).toBe('disconnected');
+  });
 });

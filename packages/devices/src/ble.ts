@@ -55,6 +55,12 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** How long to wait for the radio link, and then for service setup, before giving up. */
 export const CONNECT_TIMEOUT_MS = 20_000;
 export const SETUP_TIMEOUT_MS = 30_000;
+/** After a dropout: quick tries first (0.5 s doubling to 10 s, about a minute in all)… */
+export const FAST_RECONNECTS = 7;
+/** …then one short try every so often for as long as the device is wanted (a Zwift Click sleeps and wakes on a press). */
+export const SLOW_RECONNECT_EVERY_MS = 15_000;
+/** Short, so a sleeping device never holds up another device's reconnect for long. */
+export const SLOW_CONNECT_TIMEOUT_MS = 8_000;
 
 export class TimeoutError extends Error {
   override name = 'TimeoutError';
@@ -138,7 +144,8 @@ export abstract class BleDevice extends Emitter<DeviceEvents> implements Device 
     return [...(linkUsers.get(this.id) ?? [])].filter((d) => d !== this);
   }
 
-  async connect(): Promise<void> {
+  /** `connectTimeoutMs`: shorter for background tries at a device that may be asleep. */
+  async connect(connectTimeoutMs = CONNECT_TIMEOUT_MS): Promise<void> {
     this.userDisconnect = false;
     let users = linkUsers.get(this.id);
     if (!users) linkUsers.set(this.id, (users = new Set()));
@@ -148,7 +155,7 @@ export abstract class BleDevice extends Emitter<DeviceEvents> implements Device 
     this.setState('connecting');
     try {
       try {
-        await this.open();
+        await this.open(connectTimeoutMs);
       } catch (e) {
         if (!(e instanceof NotifyStallError) || this.userDisconnect) throw e;
         // Seen on Android: data never starts on the first try, but a fresh link often works.
@@ -180,7 +187,7 @@ export abstract class BleDevice extends Emitter<DeviceEvents> implements Device 
     }
   }
 
-  private open(): Promise<void> {
+  private open(connectTimeoutMs = CONNECT_TIMEOUT_MS): Promise<void> {
     return connectLock.run(async () => {
       const gatt = this.device.gatt;
       if (!gatt) throw new Error('device has no GATT server');
@@ -188,12 +195,12 @@ export abstract class BleDevice extends Emitter<DeviceEvents> implements Device 
       const t0 = Date.now();
       this.log(`connecting to "${this.name}" (id ${this.id.slice(0, 8)})${gatt.connected ? ', link already up' : ''}`);
       try {
-        this.server = await withTimeout(gatt.connect(), CONNECT_TIMEOUT_MS, 'Bluetooth connect');
+        this.server = await withTimeout(gatt.connect(), connectTimeoutMs, 'Bluetooth connect');
       } catch (e) {
         if (!this.sharers().length) gatt.disconnect(); // cancel the pending attempt
         if (e instanceof TimeoutError)
           throw new Error(
-            `no answer from "${this.name}" after ${secs(CONNECT_TIMEOUT_MS)}. It is probably connected to another app ` +
+            `no answer from "${this.name}" after ${secs(connectTimeoutMs)}. It is probably connected to another app ` +
               '(Tacx Training, Zwift, Zwift Companion, Garmin Connect, an Edge or a watch), or asleep. Close those apps, ' +
               'wake it (pedal, or wet the strap) and try again. If it still fails, turn the phone\'s Bluetooth off and on.',
           );
@@ -269,22 +276,26 @@ export abstract class BleDevice extends Emitter<DeviceEvents> implements Device 
     if (this.userDisconnect || this.reconnecting || this.state !== 'connected') return;
     this.reconnecting = true;
     this.setState('reconnecting');
-    for (let attempt = 1; attempt <= 10 && !this.userDisconnect; attempt++) {
-      await sleep(Math.min(10000, 500 * 2 ** (attempt - 1)));
+    // Keep trying until it's back or the user disconnects it: a device that went to sleep
+    // (the Click does after a few minutes untouched) comes back when it wakes.
+    for (let attempt = 1; !this.userDisconnect; attempt++) {
+      const fast = attempt <= FAST_RECONNECTS;
+      await sleep(fast ? Math.min(10000, 500 * 2 ** (attempt - 1)) : SLOW_RECONNECT_EVERY_MS);
       if (this.userDisconnect) break;
       try {
-        this.log(`reconnect attempt ${attempt}`);
-        await this.open();
+        if (fast || attempt % 4 === 0) this.log(`reconnect attempt ${attempt}`);
+        await this.open(fast ? CONNECT_TIMEOUT_MS : SLOW_CONNECT_TIMEOUT_MS);
         this.reconnecting = false;
         this.setState('connected');
+        this.log(`reconnected (attempt ${attempt})`);
         this.onReconnected();
         return;
       } catch (e) {
-        this.log(`reconnect failed: ${(e as Error).message}`);
+        if (fast) this.log(`reconnect failed: ${(e as Error).message}`);
+        else if (attempt === FAST_RECONNECTS + 1) this.log('still not back; trying every 15 s until it is (wake it, or disconnect it to stop)');
       }
     }
     this.reconnecting = false;
-    if (!this.userDisconnect) this.setState('error');
   }
 
   protected abstract setup(server: BluetoothRemoteGATTServer): Promise<void>;

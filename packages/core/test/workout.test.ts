@@ -103,6 +103,17 @@ describe('workouts', () => {
     expect(eng.snapshot(0).workout!.kind).toBe('free');
     expect(eng.command().kind).toBe('sim');
   });
+
+  it('keeps the trainer on a flat road during free-ride steps, whatever the route does', () => {
+    const climb = syntheticRoutes().find((r) => r.id === 'climb')!;
+    const eng = new RideEngine({ route: climb, profile: DEFAULT_PROFILE, workout: BUILTIN_WORKOUTS.find((x) => x.id === 'ftp-20')! });
+    eng.start(0);
+    while (eng.snapshot(0).workout!.kind !== 'free') eng.skipStep();
+    eng.distanceM = 3000; // on the climb
+    const c = eng.command();
+    expect(c.kind).toBe('sim');
+    if (c.kind === 'sim') expect(Math.abs(c.params.grade)).toBeLessThan(0.02);
+  });
 });
 
 describe('power curve', () => {
