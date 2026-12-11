@@ -541,6 +541,9 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     await app.register(fastifyStatic, { root: opts.clientDist, wildcard: false });
     app.setNotFoundHandler((req, reply) => {
       if (req.url.startsWith('/api/')) return reply.code(404).send({ error: 'not found' });
+      // A missing file (an old build's script after a deploy) is a 404, not the app page: served as
+      // the page, a cached app would store HTML under the script's name and never load it.
+      if (/\.[a-z0-9]+$/i.test(req.url.split('?')[0]!)) return reply.code(404).send({ error: 'not found' });
       return reply.sendFile('index.html');
     });
   }

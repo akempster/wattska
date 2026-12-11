@@ -93,3 +93,7 @@ function App() {
 
 render(<App />, document.getElementById('app')!);
 void init();
+// Load the 3D view's code once the app is idle, so switching to it later never needs the server
+// (after a deploy the server only has the new build's files).
+const idle = (globalThis as { requestIdleCallback?: (cb: () => void) => void }).requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 3000));
+idle(() => void import('./views/chase/scene.ts').catch(() => {}));

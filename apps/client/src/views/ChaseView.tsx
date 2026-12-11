@@ -1,7 +1,7 @@
 import type { ReadonlySignal } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { DEFAULT_LANE, LANES, type Route, type RideSnapshot } from '@neutron/core';
-import { log, snap, standUpPrompt } from '../store.ts';
+import { log, reloadApp, ride, snap, standUpPrompt } from '../store.ts';
 import { drawStrip, ProfileView } from './ProfileView.tsx';
 import type { ChaseScene } from './chase/scene.ts';
 import { GhostSmoother } from './ghostSmoothing.ts';
@@ -22,6 +22,8 @@ export function ChaseView({
   const glRef = useRef<HTMLCanvasElement>(null);
   const stripRef = useRef<HTMLCanvasElement>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  /** Why the 3D view couldn't start, shown over the profile view. */
+  const [why, setWhy] = useState<{ msg: string; stale: boolean } | null>(null);
   // In a connected world the ride road changes at junctions; the world itself doesn't, so the scene is kept.
   const routeRef = useRef(route);
   routeRef.current = route;
@@ -32,8 +34,10 @@ export function ChaseView({
     let scene: ChaseScene | null = null;
     let gone = false;
     setState('loading');
+    let loaded = false;
     import('./chase/scene.ts')
       .then((m) => {
+        loaded = true;
         if (gone) return;
         const t0 = performance.now();
         scene = new m.ChaseScene(glRef.current!, route);
@@ -85,8 +89,12 @@ export function ChaseView({
         raf = requestAnimationFrame(draw);
       })
       .catch((e) => {
-        log(`3D view failed, using the profile view: ${e instanceof Error ? e.message : String(e)}`);
-        if (!gone) setState('failed');
+        const msg = e instanceof Error ? e.message : String(e);
+        log(`3D view failed, using the profile view: ${msg}`);
+        if (gone) return;
+        // Its code didn't load: almost always an app opened before the server was updated.
+        setWhy({ msg, stale: !loaded });
+        setState('failed');
       });
     return () => {
       gone = true;
@@ -96,7 +104,30 @@ export function ChaseView({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- rebuilt per world, not per ride road
   }, [worldKey, source, standing]);
 
-  if (state === 'failed') return <ProfileView route={route} source={source} standing={standing} />;
+  if (state === 'failed')
+    return (
+      <>
+        <ProfileView route={route} source={source} standing={standing} />
+        {why && (
+          <div class="chase-failed" role="status">
+            {why.stale ? (
+              ride.value?.state === 'riding' || ride.value?.state === 'paused' ? (
+                <>3D needs the updated app: reload it after this ride.</>
+              ) : (
+                <>
+                  3D needs the updated app.{' '}
+                  <button class="small" onClick={() => void reloadApp()}>
+                    Reload
+                  </button>
+                </>
+              )
+            ) : (
+              <>3D view couldn't start: {why.msg}</>
+            )}
+          </div>
+        )}
+      </>
+    );
   return (
     <div class="profile-canvas chase-view">
       <canvas ref={glRef} class="chase-gl" />

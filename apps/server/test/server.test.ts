@@ -236,3 +236,26 @@ describe('ghosts', () => {
     expect(r.json().ghosts).toEqual([]);
   });
 });
+
+describe('client files', () => {
+  it('serves the app page for app paths, and a 404 for missing files (an old build\'s scripts)', async () => {
+    const { mkdir, writeFile } = await import('node:fs/promises');
+    const d = await mkdtemp(join(tmpdir(), 'neutron-dist-'));
+    await mkdir(join(d, 'assets'));
+    await writeFile(join(d, 'index.html'), '<!doctype html><title>app</title>');
+    await writeFile(join(d, 'assets', 'scene-new.js'), 'export {}');
+    const web = await buildApp({ dataDir: dir, clientDist: d });
+    try {
+      let r = await web.inject({ method: 'GET', url: '/assets/scene-new.js' });
+      expect(r.statusCode).toBe(200);
+      r = await web.inject({ method: 'GET', url: '/assets/scene-old.js' });
+      expect(r.statusCode).toBe(404);
+      r = await web.inject({ method: 'GET', url: '/watch' });
+      expect(r.statusCode).toBe(200);
+      expect(r.headers['content-type']).toContain('text/html');
+    } finally {
+      await web.close();
+      await rm(d, { recursive: true, force: true });
+    }
+  });
+});

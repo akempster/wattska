@@ -46,6 +46,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - Virtual shifting goes higher: the top gear is now about 7.5 (was 5.5), so descents no longer run out of gears at 40–55 km/h, and the pedals keep some resistance there. Gears are about 10 % apart instead of 9 %; your old top gear is now about gear 21, and rides start in gear 12, which feels like the old gear 14.
 
 ### Fixed
+- After a server update, an app opened before it couldn't switch to the 3D view (it stayed on 2D): the server answered requests for the old build's 3D code with the app page, and the offline cache kept that. Missing files are now a 404, built files are cached for good, the 3D code loads in the background at start, and if 3D still can't start the ride screen says why (with a Reload button when not riding).
 - FTP tests (and any free-ride workout step) kept the route's gradient on the trainer, so a long descent took the resistance away mid-effort. Free-ride steps now ride a flat road; gears still work.
 - A Bluetooth device that dropped mid-ride (a Zwift Click going to sleep) was given up on after about a minute. Devices now keep trying, quickly at first and then every 15 s, until they're back or you disconnect them.
 - In the Android app, devices you've connected before are remembered (on the phone only) and connected on their own when they're switched on or wake up, at start or mid-ride; disconnecting one by hand forgets it.
