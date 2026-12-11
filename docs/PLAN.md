@@ -158,7 +158,7 @@ docs/            PLAN.md, protocol.md, hardware-checklist.md
 - **Gears.**
   - **M0** supports both: real gears (the trainer simulates the grade), or basic virtual shifting for the single Zwift Cog (grade scaling; Settings → Rider → Shifting).
   - The configured gearing is used only by the Simulator and for an optional gear estimate from cadence and speed.
-  - Virtual shifting (Zwift Cog + Click, gear tables, grade-scaling or cadence-ERG strategies) moves to M2.
+  - Virtual shifting with the Zwift Cog + Click shipped as grade scaling (24 gears, 0.75–7.5). Gear tables and cadence-ERG are still to do.
 - **Ride state machine:** idle → countdown → riding ⇄ paused (auto) → finishing → saved.
 
 ### Recording
@@ -172,7 +172,7 @@ docs/            PLAN.md, protocol.md, hardware-checklist.md
 ### Server
 
 - **REST:** profile, setups, rides, routes, traces, stats.
-- **`/ws`:** snapshot relay, signalling, and remote controls.
+- **Live relay:** `POST /api/live` from the ride client, `GET /api/live/stream` (Server-Sent Events) to watchers; see `docs/protocol.md`. A WebSocket for signalling and remote controls may come later.
 - **Rider profile** (weight, height and so on) lives in the server's `/data` and is editable in the UI. Before that UI exists, it is seeded from `.env`. It is never in the repo.
 - **Auth:** none. LAN or VPN only.
 
@@ -197,7 +197,7 @@ docs/            PLAN.md, protocol.md, hardware-checklist.md
    - Sim mode sent to the trainer; manual ERG mode.
 5. FIT recording, upload, download and a ride list.
 
-**Not in M0:** advanced virtual shifting (Cog-native gear tables, cadence-ERG), road feel, DEM, 3D, ghosts, workouts, gamification, HA fan, remote render, phone-as-remote.
+**Not in M0** (as planned on 4 Dec; several came soon after): advanced virtual shifting (Cog-native gear tables, cadence-ERG), road feel, DEM, 3D, ghosts, workouts, gamification, HA fan, remote render, phone-as-remote.
 
 **Schedule:**
 
@@ -211,37 +211,56 @@ docs/            PLAN.md, protocol.md, hardware-checklist.md
 
 **Drop order if short on time:** gamepad → GPX import → ride list → Caddy/TLS (fall back to the Chrome flag).
 
-### M1 — Daily driver (~1–2 weeks)
+### Status (11 Dec 2026)
 
-- Setups editor and rider profile UI.
-- DEM elevation correction and route library.
-- ERG workouts (.zwo) and recovery caps.
-- HA fan control.
-- Stand-up prompts.
-- Ride history with a power curve.
-- Windows laptop client.
+M0 shipped on 8 Dec and is deployed on the home server, ridden from the Android app. Much of M1 and M2 came
+forward after it. ✅ done · ◐ partly done · ☐ not started.
 
-### M2 — Racing yourself and shifting (~2–3 weeks)
+### M1 — Daily driver
 
-- Ghosts: past self, PR and pace bots.
-- View B.
-- Virtual shifting with the Zwift Cog + Click.
-- **Remote render node** (desktop) with a WebRTC viewer.
-- Phone as remote.
+- ✅ Setups editor and rider profile UI.
+- ☐ DEM elevation correction and route library. GPX/FIT import with smoothed GPS altitude works today.
+- ✅ ERG workouts (.zwo, ramp test, 20-minute FTP test) with a heart-rate cap.
+- ☐ HA fan control.
+- ✅ Stand-up prompts.
+- ✅ Ride history with a power curve and personal bests.
+- ◐ Windows laptop client: the Watch page and the browser PWA should work in Chrome or Edge; not yet checked on the laptop.
 
-### M3 — Progression (~2 weeks)
+### M2 — Racing yourself and shifting
 
-- Gamification (design to be discussed).
-- View C atlas hub.
+- ✅ Ghosts: your best, your last ride and a pace bot, smoothed between updates.
+- ✅ View B, the low-poly 3D chase cam (first version).
+- ✅ Virtual shifting with the Zwift Cog + Click: 24 gears by grade scaling, top gear 7.5. Cog-native gear tables and
+  a cadence-ERG strategy are not done.
+- ◐ Other screens: the **Watch** page follows a live ride through a server relay (HTTP POST in, Server-Sent Events
+  out), in 2D or 3D. The **remote render node** with a WebRTC viewer is not built; it may not be needed now that
+  any browser can render View B itself.
+- ☐ Phone as remote.
+- ☐ **Navigation** (NEU-4): switch lanes with Left/Right; an option to follow the racing line automatically; junctions
+  where Left/Right picks the next course mid-ride.
+
+### M3 — Progression
+
+- ◐ Gamification: the Career page has levels, XP and achievements. More design to come.
+- ☐ View C atlas hub.
+- ☐ More scenery variety in View B, and courses with tighter corners (NEU-5).
 
 ### M4 — Polish and reach
 
-- D preset.
-- Raspberry Pi 5 kiosk.
-- Strava API upload.
-- Optional native or C++ render node.
-- OSM features.
-- Open-source release prep: licence, scrubbed history check.
+- ☐ D preset.
+- ☐ Raspberry Pi 5 kiosk.
+- ☐ Strava API upload (today: download the FIT and upload it by hand).
+- ☐ Optional native or C++ render node.
+- ☐ OSM features.
+- ☐ Open-source release prep: licence, scrubbed history check.
+
+### Ideas (to research or decide)
+
+- Garmin Edge 1040 as the sensor hub, reporting to the server (NEU-6).
+- Home Assistant sensors for the ride: started, power and other live data (NEU-7). Fits with HA fan control.
+- A parent "garage" app (NEU-8).
+
+The working list of bugs and ideas lives in the home Vikunja, project **Neutron** (NEU).
 
 ## 6. Testing
 
