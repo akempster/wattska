@@ -87,8 +87,8 @@ export const api = {
       body: text,
     }).then((r) => json<{ route: RouteSummary }>(r)),
   deleteRoute: (id: string) => call(`/api/routes/${encodeURIComponent(id)}`, { method: 'DELETE' }).then((r) => json(r)),
-  uploadRide: (fit: Uint8Array, name?: string, routeId?: string) =>
-    call(`/api/rides?${new URLSearchParams({ ...(name ? { name } : {}), ...(routeId ? { route: routeId } : {}) })}`, {
+  uploadRide: (fit: Uint8Array, name?: string, routeId?: string, sections?: string) =>
+    call(`/api/rides?${new URLSearchParams({ ...(name ? { name } : {}), ...(routeId ? { route: routeId } : {}), ...(sections ? { sections } : {}) })}`, {
       method: 'POST',
       headers: { 'content-type': 'application/octet-stream' },
       body: fit as Uint8Array<ArrayBuffer>,

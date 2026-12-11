@@ -6,6 +6,8 @@ import {
   careerDelta,
   ghostFromRecords,
   thinGhost,
+  parseSections,
+  type CourseSection,
   type GhostTrack,
   computeCareer,
   FACTS_VERSION,
@@ -44,6 +46,8 @@ export interface RideIndexEntry {
   name?: string;
   /** Route the ride was on (sent by the client since 0.1.1; older rides matched by name). */
   routeId?: string;
+  /** In a connected world: the stretches that followed each course (docs/world.md). */
+  sections?: CourseSection[];
   summary: FitSummary;
   /** Mean-maximal power by duration (s → W). */
   curve?: Record<string, number>;
@@ -262,7 +266,8 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     const id = `${stamp}-${hash.slice(0, 8)}`;
     const file = `fit/${start.getUTCFullYear()}/${String(start.getUTCMonth() + 1).padStart(2, '0')}/${id}.fit`;
     await store.writeAtomic(file, bytes);
-    const q = req.query as { name?: string; route?: string };
+    const q = req.query as { name?: string; route?: string; sections?: string };
+    const sections = parseSections(q.sections);
     const entry: RideIndexEntry = {
       id,
       file,
@@ -270,6 +275,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
       uploadedAt: new Date().toISOString(),
       name: typeof q.name === 'string' ? q.name.slice(0, 120) : undefined,
       routeId: typeof q.route === 'string' && ID_RE.test(q.route) ? q.route : undefined,
+      ...(sections.length ? { sections } : {}),
       summary,
       ...analyse(bytes, ftpFor(await profileFtp(), rides)),
       clientVersion: clientVersionOf(req.headers),
@@ -311,38 +317,70 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
 
   /**
    * Ghosts for a route: your best ride on it (highest average moving speed over a decent share of the route)
-   * and your most recent one, as thinned distance-over-moving-time tracks.
+   * and your most recent one, as thinned distance-over-moving-time tracks. In a connected world only the
+   * stretches of a ride that followed the course from its start line count (its sections).
    */
   app.get('/api/ghosts', async (req, reply) => {
     const { route } = req.query as { route?: string };
     if (typeof route !== 'string' || !ID_RE.test(route)) return reply.code(400).send({ error: 'route needed' });
-    const on = (await loadRides()).filter((r) => r.routeId === route && (r.summary.totalDistanceM ?? 0) > 500);
-    if (!on.length) return { ghosts: [] };
+    const rides = await loadRides();
     const routeLen = synthetic.find((r) => r.id === route)?.lengthM ?? (await store.readJson<Route | null>(`routes/${route}.json`, null))?.lengthM ?? 0;
+    /** A candidate ghost: part of a ride (ride distance fromM..toM). */
+    interface Cand {
+      ride: RideIndexEntry;
+      fromM: number;
+      toM: number;
+      distM: number;
+      timeS: number;
+    }
+    const cands: Cand[] = [];
+    for (const r of rides) {
+      const total = r.summary.totalDistanceM ?? 0;
+      const timer = r.summary.totalTimerS ?? r.summary.totalElapsedS ?? 1;
+      if (total <= 500) continue;
+      if (r.sections?.length) {
+        for (const sec of r.sections) {
+          if (sec.courseId !== route || sec.courseFromM > 1) continue;
+          const distM = Math.min(sec.toM, total) - sec.fromM;
+          if (distM > 500) cands.push({ ride: r, fromM: sec.fromM, toM: sec.toM, distM, timeS: sec.movingS || (timer * distM) / total });
+        }
+      } else if (r.routeId === route) cands.push({ ride: r, fromM: 0, toM: Infinity, distM: total, timeS: timer });
+    }
+    if (!cands.length) return { ghosts: [] };
     // A best ride must have covered most of the route (or 5 km on long loops), so a short spin can't be the PR.
     const minM = Math.min(routeLen * 0.8 || 5000, 5000 + routeLen * 0.5);
-    const speed = (r: RideIndexEntry) => (r.summary.totalDistanceM ?? 0) / Math.max(1, r.summary.totalTimerS ?? r.summary.totalElapsedS ?? 1);
-    const best = on.filter((r) => (r.summary.totalDistanceM ?? 0) >= minM).sort((a, b) => speed(b) - speed(a))[0];
-    const last = on[0]!; // rides are newest first
-    const picks: { ride: RideIndexEntry; kind: GhostTrack['kind']; label: string }[] = [];
-    if (best) picks.push({ ride: best, kind: 'pr', label: best.id === last.id ? 'Best (last ride)' : 'Best' });
-    if (!best || best.id !== last.id) picks.push({ ride: last, kind: 'self', label: 'Last ride' });
+    const speed = (c: Cand) => c.distM / Math.max(1, c.timeS);
+    const best = cands.filter((c) => c.distM >= minM).sort((a, b) => speed(b) - speed(a))[0];
+    // Rides are newest first; from the newest, its longest stretch.
+    const newest = cands.filter((c) => c.ride.id === cands[0]!.ride.id).sort((a, b) => b.distM - a.distM)[0]!;
+    const sameAsBest = best && best.ride.id === newest.ride.id && best.fromM === newest.fromM;
+    const picks: { c: Cand; kind: GhostTrack['kind']; label: string }[] = [];
+    if (best) picks.push({ c: best, kind: 'pr', label: sameAsBest ? 'Best (last ride)' : 'Best' });
+    if (!sameAsBest) picks.push({ c: newest, kind: 'self', label: 'Last ride' });
     const ghosts = [];
     for (const p of picks) {
       try {
-        const d = decodeFitDetail(new Uint8Array(await store.read(p.ride.file)));
-        const g = ghostFromRecords({ id: p.ride.id, label: p.label, kind: p.kind }, d.t, d.distanceM);
+        const d = decodeFitDetail(new Uint8Array(await store.read(p.c.ride.file)));
+        const t: number[] = [];
+        const dist: (number | null)[] = [];
+        for (let i = 0; i < d.t.length; i++) {
+          const x = d.distanceM[i];
+          if (x == null || x < p.c.fromM || x > p.c.toM) continue;
+          t.push(d.t[i]!);
+          dist.push(x);
+        }
+        const g = ghostFromRecords({ id: `${p.c.ride.id}@${Math.round(p.c.fromM)}`, label: p.label, kind: p.kind }, t, dist);
         if (!g) continue;
         ghosts.push({
           ...thinGhost(g, 2),
-          rideId: p.ride.id,
-          date: p.ride.summary.startTime,
+          rideId: p.c.ride.id,
+          date: p.c.ride.summary.startTime,
           distanceM: g.d.at(-1),
           movingS: g.t.at(-1),
-          avgPowerW: p.ride.summary.avgPowerW,
+          avgPowerW: p.c.ride.summary.avgPowerW,
         });
       } catch (e) {
-        app.log.warn({ ride: p.ride.id, err: (e as Error).message }, 'could not build ghost');
+        app.log.warn({ ride: p.c.ride.id, err: (e as Error).message }, 'could not build ghost');
       }
     }
     return { ghosts };

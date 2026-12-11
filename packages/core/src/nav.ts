@@ -49,6 +49,31 @@ export interface CourseSection {
   fromM: number;
   toM: number;
   courseFromM: number;
+  /** Moving time spent in the section (s); filled in when the ride is saved. */
+  movingS?: number;
+}
+
+const SECTION_RE = /^[a-zA-Z0-9_-]{1,80}$/;
+
+/** Sections as one short string for an upload URL: "id:from:to:courseFrom:movingS;…" (metres and seconds, rounded). */
+export function encodeSections(sections: CourseSection[]): string {
+  return sections
+    .map((s) => [s.courseId, Math.round(s.fromM), Math.round(s.toM), Math.round(s.courseFromM), Math.round(s.movingS ?? 0)].join(':'))
+    .join(';');
+}
+
+/** The reverse of encodeSections; anything malformed is dropped. At most 200 sections. */
+export function parseSections(raw: unknown): CourseSection[] {
+  if (typeof raw !== 'string' || raw.length > 20_000) return [];
+  const out: CourseSection[] = [];
+  for (const part of raw.split(';').slice(0, 200)) {
+    const [id, ...nums] = part.split(':');
+    const [fromM, toM, courseFromM, movingS] = nums.map(Number);
+    if (!id || !SECTION_RE.test(id) || nums.length !== 4) continue;
+    if (![fromM, toM, courseFromM, movingS].every((n) => Number.isFinite(n) && n! >= 0) || toM! <= fromM!) continue;
+    out.push({ courseId: id, fromM: fromM!, toM: toM!, courseFromM: courseFromM!, movingS: movingS! });
+  }
+  return out;
 }
 
 /** Sent with each snapshot so other screens can rebuild the ride road. */

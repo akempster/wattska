@@ -24,6 +24,7 @@ import {
   DEFAULT_FEEL,
   DEFAULT_PROFILE,
   encodeFit,
+  encodeSections,
   normaliseProfile,
   RideEngine,
   syntheticRoutes,
@@ -710,6 +711,7 @@ async function saveRecord(record: RideRecord): Promise<void> {
   await kv.set(`pending-name:${record.id}`, rideName(record));
   // Workout rides don't count as rides of the route (for ghosts).
   if (!record.workout) await kv.set(`pending-route:${record.id}`, record.routeId);
+  if (!record.workout && record.sections?.length) await kv.set(`pending-sections:${record.id}`, encodeSections(record.sections));
   finished.value = fin;
   await kv.set(`pending-upload:${record.id}`, fit);
   await uploadPending(record.id, fit);
@@ -719,10 +721,12 @@ async function uploadPending(id: string, fit: Uint8Array): Promise<void> {
   try {
     const name = await kv.get<string>(`pending-name:${id}`);
     const routeId = await kv.get<string>(`pending-route:${id}`);
-    const res = await api.uploadRide(fit, name, routeId ?? undefined);
+    const sections = await kv.get<string>(`pending-sections:${id}`);
+    const res = await api.uploadRide(fit, name, routeId ?? undefined, sections ?? undefined);
     await kv.del(`pending-upload:${id}`);
     await kv.del(`pending-name:${id}`);
     await kv.del(`pending-route:${id}`);
+    await kv.del(`pending-sections:${id}`);
     if (routeId && ghostOffers.value?.routeId === routeId) ghostOffers.value = null; // a new best or last ride
     if (finished.value?.record.id === id)
       finished.value = { ...finished.value, upload: 'ok', serverId: res.ride.id, pbs: res.pbs, career: res.career };

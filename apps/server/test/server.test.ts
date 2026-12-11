@@ -216,4 +216,23 @@ describe('ghosts', () => {
     r = await app.inject({ method: 'GET', url: '/api/ghosts?route=../x' });
     expect(r.statusCode).toBe(400);
   });
+
+  it('builds world course ghosts from the stretches that followed the course', async () => {
+    // A ride that followed one course for its first 2 km, then another from its start line.
+    const fit = Buffer.from(fakeRideFit(300, 600, 16, 0));
+    const sections = 'valley-pass:0:2000:0:250;valley-beeches:0:4000:0:500;valley-orchard:2500:4000:900:180;bad:x';
+    let r = await app.inject({ method: 'POST', url: `/api/rides?route=valley-pass&sections=${encodeURIComponent(sections)}`, headers, payload: fit });
+    expect(r.statusCode).toBe(201);
+    // The malformed one is dropped.
+    expect(r.json().ride.sections.map((x: { courseId: string }) => x.courseId)).toEqual(['valley-pass', 'valley-beeches', 'valley-orchard']);
+    r = await app.inject({ method: 'GET', url: '/api/ghosts?route=valley-pass' });
+    const pass = r.json().ghosts as { kind: string; d: number[] }[];
+    // Too short for a best: just the last ride, cut to its 2 km.
+    expect(pass.map((g) => g.kind)).toEqual(['self']);
+    expect(pass[0]!.d.at(-1)).toBeLessThanOrEqual(2000);
+    expect(pass[0]!.d.at(-1)).toBeGreaterThan(1800);
+    // A section that started part way round a course can't be a ghost.
+    r = await app.inject({ method: 'GET', url: '/api/ghosts?route=valley-orchard' });
+    expect(r.json().ghosts).toEqual([]);
+  });
 });

@@ -616,7 +616,13 @@ export class RideEngine {
 
   private extras(): Pick<RideRecord, 'workout' | 'standUp' | 'sections'> {
     return {
-      sections: this.nav ? this.nav.sections(this.distanceM) : undefined,
+      sections: this.nav
+        ? this.nav.sections(this.distanceM).map((s) => ({
+            ...s,
+            // One sample a second while moving: count them.
+            movingS: this.samples.filter((x) => x.distanceM >= s.fromM && x.distanceM < s.toM).length,
+          }))
+        : undefined,
       workout: this.workout
         ? { id: this.workout.id, name: this.workout.name, completed: workoutAt(this.workout, this.workoutTimeS).done, ftpW: this.ftpW }
         : undefined,
