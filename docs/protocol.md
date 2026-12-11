@@ -29,13 +29,18 @@ The ride client is authoritative. It produces about 10 snapshots a second.
 | `lateralM` | number (optional) | Where across the road the rider is: metres from the centre line, positive to the right. The road is 6 m wide; lanes are at −2.2, −1.2, −0.2, 0.8 and 1.8 m. Views only: it doesn't change the distance ridden |
 | `racingLine` | boolean (optional) | True while following the racing line on its own |
 | `workout` | `WorkoutStatus` \| null | Present in workout mode: `{id, name, index, count, label, kind, stepElapsedS, stepRemainingS, elapsedS, totalS, targetW, nextTargetW, cadenceRpm, intensityPct, hrCapped, ftpW, done}`. `targetW` is null on free-ride steps |
-| `ghosts` | `GhostState[]` | `{id, label, distanceM, gapS, kind}`. Empty until M2 |
+| `ghosts` | `GhostState[]` | `{id, label, distanceM, gapS, kind}`. `distanceM` is in ride distance. In a connected world, ghosts show only while the rider is on the starting course |
+| `nav` | `NavSnapshot` \| null (optional) | In a connected world (docs/world.md): `{world, courseId, legs, onCourse, junction}`. `legs` is every leg of the ride road (`{road, reverse}`), ridden and planned, so another screen can rebuild it with `navRoute()`. `junction` is the next junction once it's within 400 m: `{node, name, atD, options: [{leg, road, toward, turn, course}], choice}`, options left to right |
 
 ## Route geometry
 
 `GET /api/routes/:id` returns a `Route`:
-- `points[]` with `{d, ele, lat?, lon?}`, evenly spaced every `spacingM` metres;
-- `lengthM`, `loop` and `geo`.
+- `points[]` with `{d, ele, lat?, lon?, x?, z?}`, evenly spaced every `spacingM` metres. `x`/`z` (metres, x east, z south) are set on courses laid out in a world;
+- `lengthM`, `loop`, `geo`, and `world` on world courses.
+
+In a connected world the snapshot's `routeId` stays the starting course, while `routeLengthM` is the ride road's (it grows as you ride).
+
+Ride uploads (`POST /api/rides`) may carry `sections=` for world rides: `courseId:fromM:toM:courseFromM:movingS` joined by `;`. Ghosts for a course use only sections that start at the course's start line.
 
 Renderers interpolate along `d`.
 

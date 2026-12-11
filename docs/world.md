@@ -1,6 +1,7 @@
 # The connected world (NEU-4: junctions)
 
-Status: design, 11 Dec 2026. Lanes and the racing line are already built (`packages/core/src/lanes.ts`).
+Status: built, 11 Dec 2026 (steps 1–5 below). Lanes and the racing line: `packages/core/src/lanes.ts`.
+World and courses: `world.ts`; junction navigation and sections: `nav.ts`.
 
 ## What it is
 
@@ -44,8 +45,9 @@ Course  { id, name, loop, legs: { road, reverse }[] }
 - **On or off course:** you're on a course while the roads you take match its legs in order. Leaving it
   ends that section. Joining any course's legs in the same direction starts a section on that course,
   from that point of it. Off course, straight on is the default at each junction.
-- **Ghosts** belong to a course. They show while you're on a section of that course. Joining it part way
-  through, a ghost starts level with you, using its own time from that point.
+- **Ghosts** belong to the course you started on. They show while you're on a section of it. Rejoining it part
+  way round, each ghost starts level with you, on its own time from that point. Only sections that start at a
+  course's start line become ghosts, so a ghost always has the course from the start.
 
 ## Records
 
@@ -64,6 +66,13 @@ Course  { id, name, loop, legs: { road, reverse }[] }
   current course, or the ride road when off course.
 - **Watch screens:** the snapshot gains the world id and the legs ridden (`nav`), so a watcher rebuilds the
   same ride road.
+
+## Not done yet
+
+- Junctions where your own GPX routes cross.
+- The start/finish arch only stands at the ride's start, not at the village on later laps.
+- A map of the valley showing where you are and the way ahead.
+- Ghosts of other courses you join mid-ride (only the starting course's ghosts ride with you).
 
 ## Steps
 
