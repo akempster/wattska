@@ -706,9 +706,7 @@ function makeCyclist(colour: string, ghost: boolean): Cyclist {
   const bar = (m: THREE.Material, t: number) => {
     const b = new THREE.Mesh(BAR, m);
     b.scale.set(1, t, t);
-    // Only the torso is thick enough to cast a clean shadow: thin legs and tubes came out as
-    // dark lines flickering on the road under the rider as the legs went round.
-    b.castShadow = !ghost && t >= 0.15;
+    b.castShadow = !ghost;
     group.add(b);
     return (a: THREE.Vector3Like, c: THREE.Vector3Like) => {
       const dx = c.x - a.x;
@@ -745,18 +743,8 @@ function makeCyclist(colour: string, ghost: boolean): Cyclist {
   const armR = bar(skinM, 0.06);
   const thighs = [bar(legM, 0.11), bar(legM, 0.11)];
   const shins = [bar(legM, 0.08), bar(legM, 0.08)];
-  // No crank arms: seen from the chase cam behind, a thin arm turning under the foot read as a line
-  // flickering below the rider. A chainring and shoes on the pedals show the drive instead.
-  const ringGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.02, 14).rotateX(Math.PI / 2);
-  const ring = new THREE.Mesh(ringGeo, tyreM);
-  ring.position.set(bb.x, bb.y, 0.07);
-  group.add(ring);
-  const shoeGeo = new THREE.BoxGeometry(0.2, 0.06, 0.08);
-  const shoes = [0, 1].map(() => {
-    const m = new THREE.Mesh(shoeGeo, legM);
-    group.add(m);
-    return m;
-  });
+  // Cranks in tyre black: in frame colour they flashed as a bright line under the foot every turn.
+  const crankBars = [bar(tyreM, 0.025), bar(tyreM, 0.025)];
   const helmet = new THREE.Mesh(new THREE.IcosahedronGeometry(0.13, 0), helmetM);
   helmet.castShadow = !ghost;
   group.add(helmet);
@@ -772,7 +760,7 @@ function makeCyclist(colour: string, ghost: boolean): Cyclist {
       const a = crank + s * Math.PI;
       const z = s ? 0.12 : -0.12;
       const pedal = V(bb.x + Math.cos(a) * 0.17, bb.y + Math.sin(a) * 0.17, z);
-      shoes[s]!.position.set(pedal.x + 0.04, pedal.y - 0.02, z);
+      crankBars[s]!(V(bb.x, bb.y, z), pedal);
       // Two-bone IK in the bike's side plane, knee forward.
       const h = V(hip.x, hip.y, z);
       const dx = pedal.x - h.x;
@@ -792,8 +780,6 @@ function makeCyclist(colour: string, ghost: boolean): Cyclist {
     pose,
     dispose: () => {
       wheelGeo.dispose();
-      ringGeo.dispose();
-      shoeGeo.dispose();
       for (const m of mats) m.dispose();
     },
   };
