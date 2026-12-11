@@ -4,7 +4,19 @@
  * route, then `frame()` is called every animation frame.
  */
 import * as THREE from 'three';
-import { elevationAt, findClimbs, pathPose, routePath, seededRandom, type GhostState, type Route, type RoutePath } from '@neutron/core';
+import {
+  builtInWorld,
+  elevationAt,
+  exits,
+  findClimbs,
+  pathPose,
+  routePath,
+  seededRandom,
+  type GhostState,
+  type Route,
+  type RoutePath,
+  type World,
+} from '@neutron/core';
 
 export const ROAD_W = 6;
 /** The road sits this far above the ground under it so the two never fight. */
@@ -48,6 +60,22 @@ const smoothstep = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
+/** A road's centre line on the ground with its height: the ride's route, or one road of a world. */
+export interface RoadLine {
+  x: ArrayLike<number>;
+  z: ArrayLike<number>;
+  ele: ArrayLike<number>;
+  loop: boolean;
+}
+
+export function routeLine(route: Route, path: RoutePath): RoadLine {
+  return { x: path.x, z: path.z, ele: route.points.map((p) => p.ele), loop: route.loop };
+}
+
+export function worldLines(world: World): RoadLine[] {
+  return world.roads.map((r) => ({ x: r.pts.map((p) => p.x), z: r.pts.map((p) => p.z), ele: r.pts.map((p) => p.ele), loop: false }));
+}
+
 /**
  * The ground: follows the road closely near it, and turns into hills and
  * valleys further away, around the road's general height.
@@ -69,20 +97,31 @@ export class Ground {
   /** The built ground mesh's height, once there is one (it can sit lower than `height` near the road). */
   surface: ((x: number, z: number) => number | null) | null = null;
 
-  private route: Route;
-  private path: RoutePath;
+  /** Every road point, all roads together. */
+  private px: Float64Array;
+  private pz: Float64Array;
+  private pe: Float32Array;
 
-  constructor(route: Route, path: RoutePath, seed: number) {
-    this.route = route;
-    this.path = path;
+  constructor(lines: RoadLine[], seed: number) {
+    const total = lines.reduce((a, l) => a + l.x.length, 0);
+    this.px = new Float64Array(total);
+    this.pz = new Float64Array(total);
+    this.pe = new Float32Array(total);
+    let o = 0;
+    for (const l of lines)
+      for (let i = 0; i < l.x.length; i++, o++) {
+        this.px[o] = l.x[i]!;
+        this.pz[o] = l.z[i]!;
+        this.pe[o] = l.ele[i]!;
+      }
     this.noise = makeNoise(seed);
     let minX = Infinity;
     let maxX = -Infinity;
     let minZ = Infinity;
     let maxZ = -Infinity;
-    for (let i = 0; i < path.x.length; i++) {
-      const x = path.x[i]!;
-      const z = path.z[i]!;
+    for (let i = 0; i < total; i++) {
+      const x = this.px[i]!;
+      const z = this.pz[i]!;
       minX = Math.min(minX, x);
       maxX = Math.max(maxX, x);
       minZ = Math.min(minZ, z);
@@ -106,15 +145,15 @@ export class Ground {
     this.fm = Math.ceil((this.maxZ - this.minZ) / F) + 1;
     const sum = new Float32Array(this.fn * this.fm);
     const cnt = new Float32Array(this.fn * this.fm);
-    for (let i = 0; i < path.x.length; i++) {
-      const gx = Math.round((path.x[i]! - this.fx0) / F);
-      const gz = Math.round((path.z[i]! - this.fz0) / F);
-      sum[gz * this.fn + gx]! += route.points[i]!.ele;
-      cnt[gz * this.fn + gx]! += 1;
-    }
     let mean = 0;
-    for (const p of route.points) mean += p.ele;
-    mean /= route.points.length;
+    for (let i = 0; i < total; i++) {
+      const gx = Math.round((this.px[i]! - this.fx0) / F);
+      const gz = Math.round((this.pz[i]! - this.fz0) / F);
+      sum[gz * this.fn + gx]! += this.pe[i]!;
+      cnt[gz * this.fn + gx]! += 1;
+      mean += this.pe[i]!;
+    }
+    mean /= Math.max(1, total);
     const f = new Float32Array(this.fn * this.fm).fill(mean);
     const fixed = new Uint8Array(this.fn * this.fm);
     for (let i = 0; i < f.length; i++)
@@ -167,8 +206,8 @@ export class Ground {
         const c = this.cells.get(`${cx + dx},${cz + dz}`);
         if (!c) continue;
         for (const i of c) {
-          const ex = this.path.x[i]! - x;
-          const ez = this.path.z[i]! - z;
+          const ex = this.px[i]! - x;
+          const ez = this.pz[i]! - z;
           const q = ex * ex + ez * ez;
           if (q < best) {
             best = q;
@@ -176,7 +215,13 @@ export class Ground {
           }
         }
       }
-    return bi < 0 ? null : { dist: Math.sqrt(best), ele: this.route.points[bi]!.ele };
+    return bi < 0 ? null : { dist: Math.sqrt(best), ele: this.pe[bi]! };
+  }
+
+  /** A random road point (for scattering trees near roads). */
+  roadPoint(r: number): { x: number; z: number } {
+    const i = Math.min(this.px.length - 1, Math.floor(r * this.px.length));
+    return { x: this.px[i]!, z: this.pz[i]! };
   }
 
   /** Hills: 0 at the road, up to ±70 m well away from it. */
@@ -248,23 +293,25 @@ function meshLocator(pos: ArrayLike<number>, idx: ArrayLike<number>): (x: number
 }
 
 /** Ground triangles span tens of metres, so on hills they can rise through the road: push them back under. */
-function sinkUnderRoad(pos: Float32Array, idx: number[], route: Route, path: RoutePath): void {
-  const n = path.x.length;
-  // Sample across the road and just past its edges, at every route point and halfway between.
+function sinkUnderRoad(pos: Float32Array, idx: number[], lines: RoadLine[]): void {
+  // Sample across the road and just past its edges, at every road point and halfway between.
   const offs = [-(ROAD_W / 2 + 0.6), -ROAD_W / 4, 0, ROAD_W / 4, ROAD_W / 2 + 0.6];
   const samples: { x: number; z: number; y: number }[] = [];
-  const last = route.loop ? n : n - 1;
-  for (let k = 0; k < last; k++) {
-    const i = k;
-    const j = (k + 1) % n;
-    const h = Math.atan2(path.z[j]! - path.z[i]!, path.x[j]! - path.x[i]!);
-    const rx = -Math.sin(h);
-    const rz = Math.cos(h);
-    for (const f of [0, 0.5, 1]) {
-      const cx = path.x[i]! + (path.x[j]! - path.x[i]!) * f;
-      const cz = path.z[i]! + (path.z[j]! - path.z[i]!) * f;
-      const y = route.points[i]!.ele + (route.points[j]!.ele - route.points[i]!.ele) * f - CLEAR;
-      for (const o of offs) samples.push({ x: cx + rx * o, z: cz + rz * o, y });
+  for (const l of lines) {
+    const n = l.x.length;
+    const last = l.loop ? n : n - 1;
+    for (let k = 0; k < last; k++) {
+      const i = k;
+      const j = (k + 1) % n;
+      const h = Math.atan2(l.z[j]! - l.z[i]!, l.x[j]! - l.x[i]!);
+      const rx = -Math.sin(h);
+      const rz = Math.cos(h);
+      for (const f of [0, 0.5, 1]) {
+        const cx = l.x[i]! + (l.x[j]! - l.x[i]!) * f;
+        const cz = l.z[i]! + (l.z[j]! - l.z[i]!) * f;
+        const y = l.ele[i]! + (l.ele[j]! - l.ele[i]!) * f - CLEAR;
+        for (const o of offs) samples.push({ x: cx + rx * o, z: cz + rz * o, y });
+      }
     }
   }
   // Lowering only ever lowers, so a few passes settle it.
@@ -281,7 +328,7 @@ function sinkUnderRoad(pos: Float32Array, idx: number[], route: Route, path: Rou
   }
 }
 
-export function groundMesh(g: Ground, route: Route, path: RoutePath): THREE.Mesh {
+export function groundMesh(g: Ground, lines: RoadLine[]): THREE.Mesh {
   const extent = Math.max(g.maxX - g.minX, g.maxZ - g.minZ);
   const step = Math.max(18, Math.min(60, extent / 280));
   const nx = Math.ceil((g.maxX - g.minX) / step) + 1;
@@ -324,7 +371,7 @@ export function groundMesh(g: Ground, route: Route, path: RoutePath): THREE.Mesh
       if ((ix + iz) % 2) idx.push(a, d, b, b, d, e);
       else idx.push(a, d, e, a, e, b);
     }
-  sinkUnderRoad(pos, idx, route, path);
+  sinkUnderRoad(pos, idx, lines);
   g.surface = groundSampler(pos, idx);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -345,21 +392,21 @@ export function groundMesh(g: Ground, route: Route, path: RoutePath): THREE.Mesh
 }
 
 /** A strip `width` wide along the road, `off` metres to the right of the centre line. */
-function roadStrip(route: Route, path: RoutePath, width: number, off: number, lift: number, every = 1): THREE.BufferGeometry {
-  const n = path.x.length;
-  const count = route.loop ? n + 1 : n;
+function roadStrip(l: RoadLine, width: number, off: number, lift: number, every = 1): THREE.BufferGeometry {
+  const n = l.x.length;
+  const count = l.loop ? n + 1 : n;
   const pos: number[] = [];
   const idx: number[] = [];
   for (let k = 0; k < count; k++) {
     const i = k % n;
-    const a = route.loop ? (i - 1 + n) % n : Math.max(0, i - 1);
-    const b = route.loop ? (i + 1) % n : Math.min(n - 1, i + 1);
-    const h = Math.atan2(path.z[b]! - path.z[a]!, path.x[b]! - path.x[a]!);
+    const a = l.loop ? (i - 1 + n) % n : Math.max(0, i - 1);
+    const b = l.loop ? (i + 1) % n : Math.min(n - 1, i + 1);
+    const h = Math.atan2(l.z[b]! - l.z[a]!, l.x[b]! - l.x[a]!);
     const rx = -Math.sin(h);
     const rz = Math.cos(h);
-    const y = route.points[i]!.ele + lift;
-    const cx = path.x[i]! + rx * off;
-    const cz = path.z[i]! + rz * off;
+    const y = l.ele[i]! + lift;
+    const cx = l.x[i]! + rx * off;
+    const cz = l.z[i]! + rz * off;
     pos.push(cx - (rx * width) / 2, y, cz - (rz * width) / 2, cx + (rx * width) / 2, y, cz + (rz * width) / 2);
     if (k > 0 && (every === 1 || (k - 1) % every === 0)) {
       const p = (k - 1) * 2;
@@ -374,22 +421,22 @@ function roadStrip(route: Route, path: RoutePath, width: number, off: number, li
 }
 
 /** Grass banks falling away from both road edges, so where the ground was sunk the road doesn't float. */
-function verges(route: Route, path: RoutePath): THREE.BufferGeometry {
-  const n = path.x.length;
-  const count = route.loop ? n + 1 : n;
+function verges(l: RoadLine): THREE.BufferGeometry {
+  const n = l.x.length;
+  const count = l.loop ? n + 1 : n;
   const pos: number[] = [];
   const idx: number[] = [];
   for (let k = 0; k < count; k++) {
     const i = k % n;
-    const a = route.loop ? (i - 1 + n) % n : Math.max(0, i - 1);
-    const b = route.loop ? (i + 1) % n : Math.min(n - 1, i + 1);
-    const h = Math.atan2(path.z[b]! - path.z[a]!, path.x[b]! - path.x[a]!);
+    const a = l.loop ? (i - 1 + n) % n : Math.max(0, i - 1);
+    const b = l.loop ? (i + 1) % n : Math.min(n - 1, i + 1);
+    const h = Math.atan2(l.z[b]! - l.z[a]!, l.x[b]! - l.x[a]!);
     const rx = -Math.sin(h);
     const rz = Math.cos(h);
-    const y = route.points[i]!.ele;
+    const y = l.ele[i]!;
     // Four points across: outer-left, left edge, right edge, outer-right.
     for (const [o, dy] of [[-(ROAD_W / 2 + 4), -4], [-ROAD_W / 2, LIFT - 0.02], [ROAD_W / 2, LIFT - 0.02], [ROAD_W / 2 + 4, -4]] as const)
-      pos.push(path.x[i]! + rx * o, y + dy, path.z[i]! + rz * o);
+      pos.push(l.x[i]! + rx * o, y + dy, l.z[i]! + rz * o);
     if (k > 0) {
       const p = (k - 1) * 4;
       const q = k * 4;
@@ -403,39 +450,76 @@ function verges(route: Route, path: RoutePath): THREE.BufferGeometry {
   return geo;
 }
 
-function roadMeshes(route: Route, path: RoutePath): THREE.Object3D {
+function roadMeshes(lines: RoadLine[]): THREE.Object3D {
   const group = new THREE.Group();
-  const bank = new THREE.Mesh(verges(route, path), new THREE.MeshLambertMaterial({ color: '#8fb862', side: THREE.DoubleSide }));
-  bank.receiveShadow = true;
-  group.add(bank);
-  const asphalt = new THREE.Mesh(
-    roadStrip(route, path, ROAD_W, 0, LIFT),
-    new THREE.MeshLambertMaterial({ color: '#4a4f57', polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
-  );
-  asphalt.receiveShadow = true;
-  group.add(asphalt);
+  const bankM = new THREE.MeshLambertMaterial({ color: '#8fb862', side: THREE.DoubleSide });
+  const asphaltM = new THREE.MeshLambertMaterial({ color: '#4a4f57', polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   const white = new THREE.MeshBasicMaterial({ color: '#e8e8e8', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  for (const off of [-(ROAD_W / 2 - 0.3), ROAD_W / 2 - 0.3]) group.add(new THREE.Mesh(roadStrip(route, path, 0.15, off, LIFT + 0.01), white));
   const dashes = new THREE.MeshBasicMaterial({ color: '#f0f0f0', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  group.add(new THREE.Mesh(roadStrip(route, path, 0.14, 0, LIFT + 0.01, 2), dashes));
+  for (const l of lines) {
+    const bank = new THREE.Mesh(verges(l), bankM);
+    bank.receiveShadow = true;
+    const asphalt = new THREE.Mesh(roadStrip(l, ROAD_W, 0, LIFT), asphaltM);
+    asphalt.receiveShadow = true;
+    group.add(bank, asphalt);
+    for (const off of [-(ROAD_W / 2 - 0.3), ROAD_W / 2 - 0.3]) group.add(new THREE.Mesh(roadStrip(l, 0.15, off, LIFT + 0.01), white));
+    group.add(new THREE.Mesh(roadStrip(l, 0.14, 0, LIFT + 0.01, 2), dashes));
+  }
   return group;
 }
 
-function trees(g: Ground, route: Route, path: RoutePath, seed: number): THREE.Object3D {
+/** Where roads meet: a disc of asphalt over the joins, and a signpost naming the place and the roads out. */
+function junctions(world: World, g: Ground): THREE.Object3D {
+  const group = new THREE.Group();
+  const asphaltM = new THREE.MeshLambertMaterial({ color: '#4a4f57', polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const postMat = new THREE.MeshLambertMaterial({ color: '#dddddd' });
+  for (const n of world.nodes) {
+    const ways = exits(world, n.id);
+    if (ways.length < 2) continue;
+    const pad = new THREE.Mesh(new THREE.CircleGeometry(ROAD_W * 0.8, 20), asphaltM);
+    pad.rotation.x = -Math.PI / 2;
+    pad.position.set(n.x, n.ele + LIFT + 0.005, n.z);
+    pad.receiveShadow = true;
+    group.add(pad);
+    if (ways.length < 3) continue;
+    // The signpost stands off the corner between two roads, clear of all of them.
+    let best = { x: n.x + 8, z: n.z + 8, gap: -1 };
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2;
+      const x = n.x + Math.cos(a) * 9;
+      const z = n.z + Math.sin(a) * 9;
+      const gap = g.nearest(x, z, 40)?.dist ?? 40;
+      if (gap > best.gap) best = { x, z, gap };
+    }
+    const y = g.surface?.(best.x, best.z) ?? n.ele;
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 3.2, 0.14), postMat);
+    post.position.set(best.x, y + 1.6, best.z);
+    post.castShadow = true;
+    const label = textSprite(n.name ?? n.id, '#0d1117', '#f5f5f5');
+    label.position.set(best.x, y + 3.6, best.z);
+    const roads = ways.map((w) => world.roads.find((r) => r.id === w.road)!.name).join(' · ');
+    const sub = textSprite(roads, '#f5f5f5', 'rgba(35,95,55,0.9)');
+    sub.scale.multiplyScalar(0.7);
+    sub.position.set(best.x, y + 2.9, best.z);
+    group.add(post, label, sub);
+  }
+  return group;
+}
+
+function trees(g: Ground, lengthM: number, seed: number): THREE.Object3D {
   // Most trees go where you can see them: within a few hundred metres of the road.
-  const want = Math.min(9000, Math.round(route.lengthM * 0.35) + 1500);
+  const want = Math.min(12000, Math.round(lengthM * 0.35) + 1500);
   const rnd = seededRandom(seed ^ 0x5eed);
-  const n = path.x.length;
   const spots: { x: number; y: number; z: number; s: number; c: number }[] = [];
   for (let tries = 0; spots.length < want && tries < want * 6; tries++) {
     let x: number;
     let z: number;
     if (rnd() < 0.85) {
-      const i = Math.floor(rnd() * n);
+      const c = g.roadPoint(rnd());
       const r = 10 + Math.pow(rnd(), 1.6) * 600;
       const a = rnd() * Math.PI * 2;
-      x = path.x[i]! + Math.cos(a) * r;
-      z = path.z[i]! + Math.sin(a) * r;
+      x = c.x + Math.cos(a) * r;
+      z = c.z + Math.sin(a) * r;
     } else {
       x = g.minX + rnd() * (g.maxX - g.minX);
       z = g.minZ + rnd() * (g.maxZ - g.minZ);
@@ -714,8 +798,11 @@ export class ChaseScene {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.path = routePath(route);
-    const seed = route.id.split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7);
-    this.ground = new Ground(route, this.path, seed);
+    // A course in a connected world shows the whole world; any other route is a world of its own.
+    const world = route.world === builtInWorld().id ? builtInWorld() : null;
+    const lines = world ? worldLines(world) : [routeLine(route, this.path)];
+    const seed = (world?.id ?? route.id).split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7);
+    this.ground = new Ground(lines, seed);
 
     this.scene.background = this.skyTexture();
     this.scene.fog = new THREE.Fog(HORIZON, 350, 2600);
@@ -733,13 +820,15 @@ export class ChaseScene {
 
     // Beyond the modelled ground, a plain far field the fog fades into.
     let low = Infinity;
-    for (const p of route.points) low = Math.min(low, p.ele);
+    for (const l of lines) for (let i = 0; i < l.ele.length; i++) low = Math.min(low, l.ele[i]!);
     const far = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000), new THREE.MeshLambertMaterial({ color: '#5f9e4b' }));
     far.rotation.x = -Math.PI / 2;
     far.position.set((this.ground.minX + this.ground.maxX) / 2, low - 40, (this.ground.minZ + this.ground.maxZ) / 2);
     this.scene.add(far);
 
-    this.scene.add(groundMesh(this.ground, route, this.path), roadMeshes(route, this.path), trees(this.ground, route, this.path, seed), furniture(route, this.path));
+    const roadLen = lines.reduce((a, l) => a + l.x.length * 10, 0);
+    this.scene.add(groundMesh(this.ground, lines), roadMeshes(lines), trees(this.ground, roadLen, seed), furniture(route, this.path));
+    if (world) this.scene.add(junctions(world, this.ground));
     this.rider = makeCyclist(RIDER_COLOUR, false);
     this.scene.add(this.rider.group);
   }

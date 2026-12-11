@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { routePath, syntheticRoutes, type Route } from '@neutron/core';
-import { Ground, groundMesh, groundSampler, LIFT, ROAD_W } from '../src/views/chase/scene.ts';
+import { builtInWorld, routePath, syntheticRoutes, type Route } from '@neutron/core';
+import { Ground, groundMesh, groundSampler, LIFT, ROAD_W, routeLine, worldLines } from '../src/views/chase/scene.ts';
 
 /** How far the ground rises above the road surface, worst case, across the road's width. */
 function worstPokeThrough(route: Route): { m: number; at: number } {
   const path = routePath(route);
-  const pos = groundMesh(new Ground(route, path, 1), route, path).geometry.getAttribute('position').array;
+  // Courses in the world are drawn as part of it, with every other road.
+  const lines = route.world ? worldLines(builtInWorld()) : [routeLine(route, path)];
+  const pos = groundMesh(new Ground(lines, 1), lines).geometry.getAttribute('position').array;
   const below = groundSampler(pos, Array.from({ length: pos.length / 3 }, (_, i) => i));
   let worst = { m: -Infinity, at: 0 };
   const n = path.x.length;
