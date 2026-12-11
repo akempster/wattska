@@ -10,6 +10,7 @@ import {
   type CourseSection,
   type GhostTrack,
   computeCareer,
+  bestRideHr,
   FACTS_VERSION,
   rideFacts,
   type CareerRide,
@@ -291,6 +292,11 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   });
 
   app.get('/api/rides', async () => ({ rides: await loadRides() }));
+
+  /** The highest heart rate held for a few seconds in any stored ride (to offer as max HR). */
+  app.get('/api/stats/max-hr', async () => ({
+    best: bestRideHr((await loadRides()).map((r) => ({ id: r.id, date: r.summary.startTime, facts: r.facts }))),
+  }));
 
   /** Level, totals, records (all time and past year) and achievements, worked out from every ride. */
   app.get('/api/career', async () => computeCareer((await loadRides()).map(careerRide)));

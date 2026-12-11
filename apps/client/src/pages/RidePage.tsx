@@ -48,6 +48,7 @@ import {
 } from '../store.ts';
 import { WorkoutChart } from '../views/Charts.tsx';
 import { Hud, shifting } from '../views/Hud.tsx';
+import { MaxHrOffer } from '../views/MaxHrOffer.tsx';
 import { ChaseView } from '../views/ChaseView.tsx';
 import { gradeColour, ProfileView } from '../views/ProfileView.tsx';
 
@@ -405,6 +406,7 @@ function Finished() {
           </div>
         </div>
       )}
+      <MaxHrOffer bpm={f.hrPeak} where="This ride" />
       <p class="hint">
         Server:{' '}
         {f.upload === 'ok' ? 'saved ✓' : f.upload === 'pending' ? 'uploading…' : `not saved yet (${f.error}); will retry on next start`}

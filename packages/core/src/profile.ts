@@ -13,8 +13,10 @@ export interface RiderProfile {
   heightCm: number;
   /** Functional threshold power, if known. Used for zones and ERG defaults. */
   ftpW?: number;
-  /** Highest heart rate (bpm), if known. Used for heart-rate zones. */
+  /** Highest heart rate (bpm), if known. Used for heart-rate zones. Set by the rider, or from a ride peak they approved. */
   maxHrBpm?: number;
+  /** A ride peak the rider turned down: higher peaks are still offered, this one and lower aren't. */
+  maxHrDeclinedBpm?: number;
   /** Override the estimated drag area (m²). */
   cdaM2?: number;
   /** Rolling resistance coefficient. */
@@ -58,6 +60,7 @@ export function normaliseProfile(p: Partial<RiderProfile> | null | undefined): R
   out.heightCm = num(p.heightCm, 100, 230) ?? out.heightCm;
   out.ftpW = num(p.ftpW, 50, 700);
   out.maxHrBpm = num(p.maxHrBpm, 120, 230);
+  out.maxHrDeclinedBpm = num(p.maxHrDeclinedBpm, 40, 230);
   out.cdaM2 = num(p.cdaM2, 0.15, 0.8);
   out.crr = num(p.crr, 0.001, 0.02) ?? out.crr;
   out.wheelCircumferenceM = num(p.wheelCircumferenceM, 1.5, 2.5) ?? out.wheelCircumferenceM;

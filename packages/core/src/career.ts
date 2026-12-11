@@ -7,6 +7,8 @@
  * fair against your own history rather than against outdoor rides.
  */
 
+import { peakHr } from './hr.ts';
+
 // ------------------------------------------------------------ per-ride facts
 
 /** Distances (m) for "fastest N km" records. */
@@ -15,7 +17,7 @@ export const EFFORT_DISTANCES = [5000, 10000, 20000, 40000, 50000, 100000] as co
 export const POWER_RECORD_DURATIONS = [5, 60, 300, 1200, 3600] as const;
 
 /** Current version of RideFacts; stored facts with a lower version are worked out again. */
-export const FACTS_VERSION = 2;
+export const FACTS_VERSION = 3;
 
 /** Seconds spent in the hard power zones (share of FTP). */
 export interface HardSeconds {
@@ -36,6 +38,8 @@ export interface RideFacts {
   /** Time in hard zones, against `ftpW` (the FTP known when the facts were worked out). */
   hard?: HardSeconds;
   ftpW?: number;
+  /** Highest heart rate held for a few seconds (bpm), if heart rate was recorded (facts v3). */
+  maxHrBpm?: number;
 }
 
 /**
@@ -93,16 +97,18 @@ export function fastestEfforts(
 }
 
 export function rideFacts(
-  detail: { t: number[]; speedMs: (number | null)[]; distanceM: (number | null)[]; power?: (number | null)[] },
+  detail: { t: number[]; speedMs: (number | null)[]; distanceM: (number | null)[]; power?: (number | null)[]; heartRate?: (number | null)[] },
   ftpW?: number | null,
 ): RideFacts {
   let maxSpeedMs = 0;
   for (const v of detail.speedMs) if (v != null && v > maxSpeedMs && v < 40) maxSpeedMs = v;
+  const hr = detail.heartRate ? peakHr(detail.heartRate) : null;
   return {
     v: FACTS_VERSION,
     maxSpeedMs: +maxSpeedMs.toFixed(2),
     efforts: fastestEfforts(detail.t, detail.distanceM),
     ...(ftpW && detail.power ? { hard: hardSeconds(detail.power, ftpW), ftpW } : {}),
+    ...(hr != null ? { maxHrBpm: hr } : {}),
   };
 }
 

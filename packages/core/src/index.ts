@@ -22,3 +22,4 @@ export * from './lanes.ts';
 export * from './world.ts';
 export * from './nav.ts';
 export * from './scenery.ts';
+export * from './hr.ts';

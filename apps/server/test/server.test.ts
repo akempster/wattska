@@ -259,3 +259,21 @@ describe('client files', () => {
     }
   });
 });
+
+describe('max heart rate from rides', () => {
+  it('reports the highest heart rate held in the stored rides', async () => {
+    const d = await mkdtemp(join(tmpdir(), 'neutron-hr-'));
+    const a = await buildApp({ dataDir: d });
+    try {
+      let r = await a.inject({ method: 'GET', url: '/api/stats/max-hr' });
+      expect(r.json()).toEqual({ best: null });
+      r = await a.inject({ method: 'POST', url: '/api/rides', headers: { 'content-type': 'application/octet-stream' }, payload: Buffer.from(fakeRideFit()) });
+      expect(r.statusCode).toBe(201);
+      r = await a.inject({ method: 'GET', url: '/api/stats/max-hr' });
+      expect(r.json().best).toMatchObject({ bpm: 130 });
+    } finally {
+      await a.close();
+      await rm(d, { recursive: true, force: true });
+    }
+  });
+});

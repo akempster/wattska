@@ -101,6 +101,7 @@ export const api = {
       json<{ ride: RideIndexEntry; detail: FitDetail; allTime: CurveBest }>(r),
     ),
   bests: () => call('/api/stats/bests').then((r) => json<Bests>(r)),
+  maxHr: () => call('/api/stats/max-hr').then((r) => json<{ best: { bpm: number; id: string; date?: string } | null }>(r)),
   curve: (days?: number) => call(`/api/stats/curve${days ? `?days=${days}` : ''}`).then((r) => json<{ curve: CurveBest; rides: number }>(r)),
   listWorkouts: () => call('/api/workouts').then((r) => json<{ workouts: WorkoutSummary[] }>(r)),
   getWorkout: (id: string) => call(`/api/workouts/${encodeURIComponent(id)}`).then((r) => json<Workout>(r)),

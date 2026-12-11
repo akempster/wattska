@@ -1,6 +1,8 @@
 import { useSignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import { BUILD } from '../build.ts';
+import { api } from '../api.ts';
+import { MaxHrOffer } from '../views/MaxHrOffer.tsx';
 import { QUALITY_PREFS, qualityPref, setQualityPref, type QualityPref } from '../views/chase/quality.ts';
 import { shell } from '@neutron/devices';
 import {
@@ -43,6 +45,18 @@ import {
   standUpSettings,
   updateActiveSetup,
 } from '../store.ts';
+
+/** The highest heart rate in your stored rides, offered as max HR when it beats it. */
+function RideMaxHr() {
+  const best = useSignal<{ bpm: number; date?: string } | null>(null);
+  useEffect(() => {
+    api.maxHr().then((r) => (best.value = r.best), () => {});
+  }, []);
+  const b = best.value;
+  if (!b) return null;
+  const when = b.date ? ` (${new Date(b.date).toLocaleDateString()})` : '';
+  return <MaxHrOffer bpm={b.bpm} where={`Your rides${when}`} />;
+}
 
 /** 3D detail: kept on this device, since setups are shared between devices. */
 function QualityChoice() {
@@ -122,6 +136,7 @@ export function SettingsPage({ section }: { section?: string | null }) {
           <Num label="Height (cm)" value={p.heightCm} onChange={(v) => set({ heightCm: v ?? 0 })} />
           <Num label="FTP (W), if known" value={p.ftpW} onChange={(v) => set({ ftpW: v })} placeholder="unknown" />
           <Num label="Max heart rate (bpm), for HR zones" value={p.maxHrBpm} onChange={(v) => set({ maxHrBpm: v })} placeholder="unknown" />
+          <RideMaxHr />
           <Num
             label="Drag area CdA (m²)"
             value={p.cdaM2}

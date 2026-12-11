@@ -14,6 +14,7 @@ import {
   DEFAULT_STANDUP,
   gradeAt,
   ftpTestEstimate,
+  peakHr,
   StandUpCoach,
   summariseWorkout,
   type StandUpPrompt,
@@ -272,6 +273,8 @@ export interface FinishedRide {
   career?: CareerDelta;
   /** Suggested FTP after an FTP test (ramp or 20-minute). */
   ftpEstimate?: number | null;
+  /** Highest heart rate held for a few seconds this ride (offered as max HR if it beats it). */
+  hrPeak?: number | null;
   upload: 'pending' | 'ok' | 'error' | 'offline';
   error?: string;
   serverId?: string;
@@ -810,7 +813,8 @@ async function saveRecord(record: RideRecord): Promise<void> {
   const check = decodeFit(fit);
   if (!check.ok) log(`warning: FIT self-check failed: ${check.errors.join('; ')}`);
   const ftpEstimate = ftpTestEstimate(record.workout?.id, record.samples.map((s) => s.powerW ?? 0));
-  const fin: FinishedRide = { record, fit, upload: 'pending', ftpEstimate };
+  const hrPeak = peakHr(record.samples.map((s) => s.heartRateBpm));
+  const fin: FinishedRide = { record, fit, upload: 'pending', ftpEstimate, hrPeak };
   await kv.set(`pending-name:${record.id}`, rideName(record));
   // Workout rides don't count as rides of the route (for ghosts).
   if (!record.workout) await kv.set(`pending-route:${record.id}`, record.routeId);
