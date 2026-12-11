@@ -1,0 +1,75 @@
+# The connected world (NEU-4: junctions)
+
+Status: design, 11 Dec 2026. Lanes and the racing line are already built (`packages/core/src/lanes.ts`).
+
+## What it is
+
+One road network, **Neutron Valley**, where courses share roads and branch at junctions. You ride a course,
+and at any junction Left/Right (or straight on) takes you somewhere else mid-ride. The 3D view shows the
+whole valley, with side roads branching off and signposts at junctions.
+
+Decisions taken:
+- **Records count per course section.** A ride is saved once, split into sections, one per stretch where
+  you followed a course. Each section can set a best on its course and becomes a "last ride" ghost there.
+- **The eight classic routes stay as they are** (standalone, no junctions), so existing rides, bests and
+  ghosts keep working. The valley's courses are new, with new ids (`valley:<name>`).
+- **GPX/FIT routes stay standalone.** Junctions where your own routes cross can come later.
+
+## Model (`packages/core/src/world.ts`)
+
+```ts
+World   { id, name, nodes: Node[], roads: Road[], courses: Course[] }
+Node    { id, x, z, ele }                       // a junction or a road end; x east, z south (m)
+Road    { id, name, from, to, pts: {x,z,ele}[] } // 10 m spacing, from → to; ridden either way
+Course  { id, name, loop, legs: { road, reverse }[] }
+```
+
+- Elevations meet at nodes, so every road joins its neighbours smoothly.
+- A course turns into an ordinary `Route` (evenly spaced points with distance and elevation) plus its ground
+  geometry, so the ride engine, physics, FIT, ghosts, climbs and the profile view work on it unchanged.
+  `Route` gains an optional `xz` (ground positions); `routePath` uses it when present.
+- The valley is defined in code (hand-placed nodes; road shapes and profiles from a few parameters), and a
+  test checks it: roads connect, grades stay within ±12 %, roads don't cross except at junctions, every
+  course is a valid path.
+
+## Riding through junctions
+
+- **The ride's road** is a `Route` that grows: the roads taken so far plus the planned way ahead (the
+  course's next legs, or straight on when off course), always at least 2 km ahead. Distance keeps counting
+  up; nothing jumps.
+- **At a junction:** from 400 m out, a callout shows the ways on ("← Climb to the pass · ↑ Valley loop ·
+  → River road") with your choice highlighted. Left/Right change the choice there instead of the lane,
+  and the rider drifts to that side. The default is to stay on your course. Passing the node commits it,
+  and the way ahead is re-planned.
+- **On or off course:** you're on a course while the roads you take match its legs in order. Leaving it
+  ends that section. Joining any course's legs in the same direction starts a section on that course,
+  from that point of it. Off course, straight on is the default at each junction.
+- **Ghosts** belong to a course. They show while you're on a section of that course. Joining it part way
+  through, a ghost starts level with you, using its own time from that point.
+
+## Records
+
+- The ride index gains `sections: { courseId, fromM, toM, courseFromM }[]` (ride distance → course
+  distance). A ride on a classic or GPX route has one section, the same as today.
+- `/api/ghosts?route=` builds a course's ghosts from the matching sections only, mapped to course distance.
+  A best still needs most of the course, as now.
+- FIT files are unchanged: one activity, continuous distance. Sections live in the index.
+
+## Views
+
+- **3D:** the scene is built from the whole world: ground shaped by every road, all roads with junction
+  pads and signposts, and trees kept off all of them. The rider is placed from the ride road's geometry.
+  Built once per world, so switching courses doesn't rebuild anything.
+- **2D profile:** shows the ride road ahead, so it follows your choices. The whole-route strip shows the
+  current course, or the ride road when off course.
+- **Watch screens:** the snapshot gains the world id and the legs ridden (`nav`), so a watcher rebuilds the
+  same ride road.
+
+## Steps
+
+1. World model, the Neutron Valley map, course → `Route`, tests.
+2. 3D view builds the world; `routePath` takes route geometry.
+3. Engine: the growing ride road, junction choices, snapshot `nav`; junction callout and controls.
+4. Sections in ride records; ghosts and bests per course section.
+5. Profile view, strip and Watch page on the ride road.
+6. Docs, changelog, ride test.

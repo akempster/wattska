@@ -2,6 +2,7 @@
  * Routes: a distance-indexed elevation profile, optionally with lat/long.
  * Points are resampled to a fixed spacing so look-ups are O(1).
  */
+import { worldCourseRoutes } from './world.ts';
 
 export interface RoutePoint {
   /** Distance from start, metres. */
@@ -10,6 +11,9 @@ export interface RoutePoint {
   ele: number;
   lat?: number;
   lon?: number;
+  /** Ground position (m, x east, z south) on routes laid out in a world. */
+  x?: number;
+  z?: number;
 }
 
 export interface Route {
@@ -24,6 +28,8 @@ export interface Route {
   /** True when lat/long are real-world coordinates. */
   geo: boolean;
   source: 'synthetic' | 'gpx' | 'fit';
+  /** Set on courses in a connected world (docs/world.md): the world's id. */
+  world?: string;
 }
 
 export interface RouteSummary {
@@ -275,7 +281,12 @@ function segmented(id: string, name: string, pieces: [number, number][], closeM:
   return { id, name, points, spacingM, lengthM: n * spacingM, loop: true, geo: false, source: 'synthetic' };
 }
 
+/** The built-in routes: the classic standalone loops, then the connected world's courses. */
 export function syntheticRoutes(): Route[] {
+  return [...classicRoutes(), ...worldCourseRoutes()];
+}
+
+function classicRoutes(): Route[] {
   return [
     synthetic('flat', 'Flat loop · 10 km', 10000, () => 20),
     synthetic('rolling', 'Rolling hills · 20 km', 20000, (d) => {

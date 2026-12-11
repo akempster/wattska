@@ -19,3 +19,4 @@ export * from './climbs.ts';
 export * from './live.ts';
 export * from './path.ts';
 export * from './lanes.ts';
+export * from './world.ts';

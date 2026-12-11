@@ -50,6 +50,14 @@ export function routePath(route: Route): RoutePath {
   const x = new Float64Array(n);
   const z = new Float64Array(n);
   const p0 = route.points[0];
+  if (p0?.x != null && p0.z != null) {
+    // Laid out in a world: the route already knows where it is.
+    for (let i = 0; i < n; i++) {
+      x[i] = route.points[i]!.x ?? 0;
+      z[i] = route.points[i]!.z ?? 0;
+    }
+    return { x, z };
+  }
   if (route.geo && p0?.lat != null && p0.lon != null) {
     // Equirectangular around the start: plenty accurate over a ride's few tens of km.
     const R = 6371008.8;
