@@ -559,6 +559,7 @@ export async function prepareRide(setup: RideSetup): Promise<void> {
     workout,
     intensityPct: setup.intensityPct,
     hrCapBpm: setup.hrCapBpm,
+    racingLine: activeSetup.value.ride.racingLine,
   });
   // Ghosts ride routes, not workouts.
   const g = setup.ghosts;
@@ -770,8 +771,15 @@ export function controlAction(a: ControlAction, by = 'screen'): void {
       standUpPrompt.value = null;
       break;
     case 'turn-left':
-    case 'turn-right':
-      break; // reserved for route navigation (junctions), not built yet
+    case 'turn-right': {
+      const wasLine = eng.racingLine;
+      eng.steer(a === 'turn-left' ? -1 : 1);
+      if (wasLine) setRacingLine(false);
+      break;
+    }
+    case 'racing-line':
+      setRacingLine(!eng.racingLine);
+      break;
     case 'up':
     case 'down': {
       const sign = a === 'up' ? 1 : -1;
@@ -787,6 +795,12 @@ export function controlAction(a: ControlAction, by = 'screen'): void {
       break;
     }
   }
+}
+
+/** Racing line on or off, for this ride and as the setup's default. */
+export function setRacingLine(on: boolean): void {
+  ride.value?.setRacingLine(on);
+  if (activeSetup.value.ride.racingLine !== on) updateActiveSetup({ ride: { ...activeSetup.value.ride, racingLine: on } });
 }
 
 export function keyAction(e: KeyboardEvent): ControlAction | null {

@@ -684,6 +684,8 @@ export interface ChaseFrame {
   riding: boolean;
   standing: boolean;
   ghosts: GhostState[];
+  /** Where across the road the rider is (m from the centre line, + = right). */
+  lateralM: number;
 }
 
 export class ChaseScene {
@@ -696,6 +698,8 @@ export class ChaseScene {
   private rider: Cyclist;
   private ghosts = new Map<string, { c: Cyclist; label: THREE.Sprite; crank: number; lastD: number; movedAt: number }>();
   private crank = 0;
+  /** Shown position across the road, eased towards the snapshot's (which may only arrive 4× a second). */
+  private lateral: number | null = null;
   private camPos: THREE.Vector3 | null = null;
   private camLook = new THREE.Vector3();
   private disposables: { dispose(): void }[] = [];
@@ -783,7 +787,8 @@ export class ChaseScene {
     // The rider keeps left of the centre line; ghosts pass on the right.
     this.crank += (f.riding ? f.cadenceRpm / 60 : 0) * Math.PI * 2 * f.dt;
     this.rider.pose(this.crank, f.standing);
-    const p = this.place(this.rider, f.d, -1.2);
+    this.lateral = this.lateral == null ? f.lateralM : this.lateral + (f.lateralM - this.lateral) * (1 - Math.exp(-f.dt * 6));
+    const p = this.place(this.rider, f.d, this.lateral);
     const pos = this.rider.group.position;
 
     const seen = new Set<string>();

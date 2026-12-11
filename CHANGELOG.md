@@ -5,6 +5,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ## [Unreleased]
 
 ### Added
+- Navigation in the 3D view (first part of NEU-4): Left/Right (Click, arrow keys, d-pad) move you a lane across the road (five lanes, you start in the left one), and you drift over smoothly as you ride. **Racing line** follows the shortest way along the road on its own, cutting to the inside of bends; turn it on in the ride setup or with the **Line** button on the ride screen, and steering by hand takes over from it. A new "Racing line on / off" action can be bound to any button. Where you are across the road is sent to Watch screens too (`lateralM` in the snapshot). It doesn't change the distance ridden, so ghosts and records stay fair.
 - View B, a low-poly 3D chase cam (first version). Pick it per setup in Settings, or switch at any time with the **3D / 2D** button on the ride screen. Each Watch screen has its own switch, so a desktop can show 3D while the phone shows 2D.
   - A world built around the route: faceted hills that follow the road's climbs, woods and copses, a road with edge lines and centre dashes, km boards, a start/finish arch and flags at climb summits.
   - Real (GPX/FIT) routes follow their GPS track. The built-in routes get a fixed winding road of their own, and loops close up.

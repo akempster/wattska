@@ -65,6 +65,10 @@ export interface RideSnapshot {
   heartRateBpm: number | null;
   trainerSpeedKmh: number | null;
   position: { lat: number; lon: number } | null;
+  /** Where across the road the rider is: metres from the centre line, + = right (added in 0.2; optional). */
+  lateralM?: number;
+  /** True while following the racing line on its own (added in 0.2; optional). */
+  racingLine?: boolean;
   ghosts: GhostState[];
   /** Present when riding a structured workout. */
   workout: WorkoutStatus | null;

@@ -12,8 +12,9 @@ export const CONTROL_ACTIONS = [
   { id: 'lap', label: 'Lap' },
   { id: 'skip', label: 'Skip workout step' },
   { id: 'standup-skip', label: 'Skip stand-up prompt' },
-  { id: 'turn-left', label: 'Turn left (navigation, coming later)' },
-  { id: 'turn-right', label: 'Turn right (navigation, coming later)' },
+  { id: 'racing-line', label: 'Racing line on / off' },
+  { id: 'turn-left', label: 'Left: move a lane left' },
+  { id: 'turn-right', label: 'Right: move a lane right' },
   { id: 'none', label: 'Nothing' },
 ] as const;
 export type ControlActionId = (typeof CONTROL_ACTIONS)[number]['id'];

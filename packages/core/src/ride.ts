@@ -9,6 +9,8 @@ import { ghostState, paceBot, type GhostTrack } from './ghost.ts';
 import { effectiveCdA, physicalRatio, totalMassKg, type RiderProfile } from './profile.ts';
 import { clampGear, DEFAULT_GEAR, gearRatio, GEAR_COUNT, shiftedGrade } from './shifting.ts';
 import { elevationAt, gradeAt, positionAt, type Route } from './route.ts';
+import { clampLane, DEFAULT_LANE, LANES, nearestLane, racingLine, racingLineAt, steerToward } from './lanes.ts';
+import { routePath } from './path.ts';
 import type { RideSnapshot } from './snapshot.ts';
 import { computeStats, type RideStats } from './stats.ts';
 import { guessFtp, stepTarget, workoutAt, workoutDuration, type Workout } from './workout.ts';
@@ -86,6 +88,8 @@ export interface RideOptions {
   gear?: number;
   /** Past rides or pace bots riding alongside. */
   ghosts?: GhostTrack[];
+  /** Follow the racing line instead of holding a lane. */
+  racingLine?: boolean;
 }
 
 const STALE_MS = 3000;
@@ -132,6 +136,13 @@ export class RideEngine {
   /** Current virtual gear (1-based). Only used when the profile's shifting is 'virtual'. */
   gear: number;
   ghosts: GhostTrack[];
+  /** Lane (index into LANES) when steering by hand. */
+  lane = DEFAULT_LANE;
+  /** Following the racing line on its own. */
+  racingLine: boolean;
+  /** Where across the road the rider is now (m from the centre line, + = right). */
+  lateralM = LANES[DEFAULT_LANE]!;
+  private line: Float32Array | null = null;
 
   constructor(opts: RideOptions) {
     this.route = opts.route;
@@ -150,6 +161,37 @@ export class RideEngine {
     if (this.workout && !opts.mode) this.mode = 'workout';
     this.gear = clampGear(opts.gear ?? DEFAULT_GEAR);
     this.ghosts = opts.ghosts ?? [];
+    this.racingLine = opts.racingLine ?? false;
+    if (this.racingLine) this.ensureLine();
+  }
+
+  /** Worked out once per ride, when first wanted (tens of ms on a long route). */
+  private ensureLine(): Float32Array {
+    return (this.line ??= racingLine(this.route, routePath(this.route)));
+  }
+
+  /** Move one lane left (-1) or right (+1). Takes over from the racing line. Returns true if the lane changed. */
+  steer(dir: -1 | 1): boolean {
+    if (this.racingLine) {
+      this.racingLine = false;
+      this.lane = nearestLane(this.lateralM);
+    }
+    const l = clampLane(this.lane + dir);
+    if (l === this.lane) return false;
+    this.lane = l;
+    return true;
+  }
+
+  setRacingLine(on: boolean): void {
+    if (!on && this.racingLine) this.lane = nearestLane(this.lateralM);
+    if (on) this.ensureLine();
+    this.racingLine = on;
+  }
+
+  /** Where the rider is heading across the road. */
+  private lateralTarget(): number {
+    if (!this.racingLine) return LANES[this.lane]!;
+    return racingLineAt(this.route, this.ensureLine(), this.distanceM);
   }
 
   get virtualShifting(): boolean {
@@ -305,6 +347,7 @@ export class RideEngine {
       this.distanceM = this.route.lengthM;
     }
     this.movingMs += dt * 1000;
+    this.lateralM = steerToward(this.lateralM, this.lateralTarget(), this.speedMs, dt);
 
     // Auto-pause: no power and nearly stopped for a few seconds.
     if (p < 5 && this.speedMs < 0.6) {
@@ -457,6 +500,8 @@ export class RideEngine {
       heartRateBpm: c.heartRateBpm,
       trainerSpeedKmh: this.tel.trainerSpeedKmh ?? null,
       position: positionAt(this.route, this.distanceM),
+      lateralM: Math.round(this.lateralM * 100) / 100,
+      racingLine: this.racingLine,
       ghosts: this.ghosts.map((g) => ghostState(g, this.movingMs / 1000, this.distanceM, this.speedMs)),
       workout: this.workoutStatus(),
     };

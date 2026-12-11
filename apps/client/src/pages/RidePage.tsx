@@ -14,6 +14,7 @@ import {
   connectTacxFec,
   setups,
   updateActiveSetup,
+  setRacingLine,
   controlAction,
   devices,
   deviceStates,
@@ -197,6 +198,7 @@ function Setup({ go }: { go: (page: string) => void }) {
   const intensity = useSignal(def.intensityPct);
   const hrCap = useSignal(def.hrCapBpm ? String(def.hrCapBpm) : '');
   const ghosts = useSignal<RideGhostChoice>(def.ghosts);
+  const line = useSignal(def.racingLine);
   const err = useSignal<string | null>(null);
   const t = trainer.value;
   return (
@@ -261,6 +263,12 @@ function Setup({ go }: { go: (page: string) => void }) {
           </label>
         )}
         {mode.value === 'sim' && <GhostPicker routeId={routeId.value} choice={ghosts} />}
+        {mode.value === 'sim' && (
+          <label class="check">
+            <input type="checkbox" checked={line.value} onChange={(e) => (line.value = (e.target as HTMLInputElement).checked)} />
+            Follow the racing line (3D view; Left/Right switch lanes)
+          </label>
+        )}
         <p class="hint">
           Stand-up prompts: {standUpSettings.value.enabled ? 'on' : 'off'} (<a onClick={() => go('settings')}>change</a>)
         </p>
@@ -282,6 +290,7 @@ function Setup({ go }: { go: (page: string) => void }) {
                     intensityPct: intensity.value,
                     hrCapBpm: Number.isFinite(cap) && cap >= 80 ? cap : undefined,
                     ghosts: ghosts.value,
+                    racingLine: line.value,
                   },
                 });
                 await prepareRide({
@@ -689,6 +698,15 @@ function Riding() {
       <ShiftFlash />
       <div class="ride-controls">
         <ViewToggle view={activeSetup.value.view} set={(view) => updateActiveSetup({ view })} />
+        {activeSetup.value.view === 'chase' && eng.mode === 'sim' && (
+          <button
+            class={`small${eng.racingLine ? ' on' : ''}`}
+            onClick={() => setRacingLine(!eng.racingLine)}
+            title={eng.racingLine ? 'Following the racing line; Left/Right or tap to steer by lane' : 'Follow the racing line'}
+          >
+            Line
+          </button>
+        )}
         {s?.state === 'ready' && (
           <button class="primary big" onClick={startRide}>
             Start

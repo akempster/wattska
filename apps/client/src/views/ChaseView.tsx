@@ -1,6 +1,6 @@
 import type { ReadonlySignal } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { Route, RideSnapshot } from '@neutron/core';
+import { DEFAULT_LANE, LANES, type Route, type RideSnapshot } from '@neutron/core';
 import { log, snap, standUpPrompt } from '../store.ts';
 import { drawStrip, ProfileView } from './ProfileView.tsx';
 import type { ChaseScene } from './chase/scene.ts';
@@ -56,6 +56,7 @@ export function ChaseView({
             riding: s?.state === 'riding',
             standing: standing ? standing.peek() : !!standUpPrompt.peek(),
             ghosts: ghosts,
+            lateralM: s?.lateralM ?? LANES[DEFAULT_LANE]!,
           });
           const strip = stripRef.current;
           if (strip) {

@@ -200,7 +200,8 @@ button.small {
   border-radius: 0;
   background: transparent;
 }
-.seg button.on {
+.seg button.on,
+button.small.on {
   background: var(--accent);
 }
 .pill {

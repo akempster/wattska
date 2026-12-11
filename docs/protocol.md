@@ -26,6 +26,8 @@ The ride client is authoritative. It produces about 10 snapshots a second.
 | `powerW`, `power3sW`, `cadenceRpm`, `heartRateBpm` | number \| null | null = no fresh data |
 | `trainerSpeedKmh` | number \| null | The trainer's own speed reading (informational) |
 | `position` | `{lat, lon}` \| null | Virtual GPS position on real-world routes |
+| `lateralM` | number (optional) | Where across the road the rider is: metres from the centre line, positive to the right. The road is 6 m wide; lanes are at −2.2, −1.2, −0.2, 0.8 and 1.8 m. Views only: it doesn't change the distance ridden |
+| `racingLine` | boolean (optional) | True while following the racing line on its own |
 | `workout` | `WorkoutStatus` \| null | Present in workout mode: `{id, name, index, count, label, kind, stepElapsedS, stepRemainingS, elapsedS, totalS, targetW, nextTargetW, cadenceRpm, intensityPct, hrCapped, ftpW, done}`. `targetW` is null on free-ride steps |
 | `ghosts` | `GhostState[]` | `{id, label, distanceM, gapS, kind}`. Empty until M2 |
 

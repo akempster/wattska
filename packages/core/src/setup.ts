@@ -43,6 +43,8 @@ export interface SetupRideDefaults {
   hrCapBpm?: number;
   /** Who rides with you: your best and last ride on the route, and a steady-power bot (0 W = off). */
   ghosts: RideGhostChoice;
+  /** Follow the road's racing line on its own (Left/Right still pick a lane). */
+  racingLine: boolean;
 }
 
 export interface RideGhostChoice {
@@ -77,6 +79,7 @@ export const DEFAULT_SETUP: Setup = {
     workoutId: 'recovery-30',
     intensityPct: 100,
     ghosts: { best: true, last: false, botW: 0 },
+    racingLine: false,
   },
   feel: { ...DEFAULT_FEEL },
   standUp: { ...DEFAULT_STANDUP },
@@ -149,6 +152,7 @@ export function normaliseSetup(raw: unknown, fallbackId = DEFAULT_SETUP.id): Set
         last: bool(gh.last, D.ride.ghosts.last),
         botW: botW >= 50 ? botW : 0,
       },
+      racingLine: bool(ride.racingLine, D.ride.racingLine),
     },
     feel: {
       difficultyPct: Math.round(num(feel.difficultyPct, 0, 100, D.feel.difficultyPct)),
