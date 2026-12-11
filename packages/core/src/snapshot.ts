@@ -65,6 +65,8 @@ export interface RideSnapshot {
   power3sW: number | null;
   cadenceRpm: number | null;
   heartRateBpm: number | null;
+  /** Heart-rate zone to one decimal (e.g. 3.7), when max HR is known (added in 0.1.1; optional). */
+  hrZone?: number | null;
   trainerSpeedKmh: number | null;
   position: { lat: number; lon: number } | null;
   /** Where across the road the rider is: metres from the centre line, + = right (added in 0.2; optional). */

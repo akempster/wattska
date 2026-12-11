@@ -112,7 +112,7 @@ describe('Neutron Valley', () => {
     }, 0);
     expect(curves.length).toBeGreaterThan(pairs / 2);
     expect(curves.length).toBeLessThanOrEqual(pairs);
-    for (const c of curves) expect(c.length).toBeGreaterThan(2);
+    for (const c of curves) expect(c.pts.length).toBeGreaterThan(2);
   });
 
   it('lists the courses with the built-in routes', () => {

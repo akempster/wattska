@@ -311,12 +311,24 @@ function onCorner(c: Corner, t: number): { x: number; z: number } {
 
 const CORNER_STEPS = 24;
 
+/** One way through a junction, for drawing: the curve from one road onto another. */
+export interface JunctionCurve {
+  node: string;
+  /** The two roads it joins, each leaving the node. */
+  ways: [Leg, Leg];
+  /** How far back along each road the curve starts (m from the node). */
+  cut: number;
+  /** How sharply it turns (radians, 0 = straight on). */
+  turn: number;
+  pts: RoadPoint[];
+}
+
 /**
  * Every way through every junction as a curved line, for drawing: one per pair of roads
  * meeting there, so turns look like real junctions with rounded corners.
  */
-export function junctionCurves(world: World): RoadPoint[][] {
-  const out: RoadPoint[][] = [];
+export function junctionCurves(world: World): JunctionCurve[] {
+  const out: JunctionCurve[] = [];
   for (const n of world.nodes) {
     const ways = exits(world, n.id);
     for (let i = 0; i < ways.length; i++) {
@@ -325,14 +337,17 @@ export function junctionCurves(world: World): RoadPoint[][] {
         const o = legLine(world, ways[j]!);
         const c = cornerOf(inn, o);
         if (!c) continue;
-        const line: RoadPoint[] = [];
+        const pts: RoadPoint[] = [];
         for (let q = 0; q <= CORNER_STEPS; q++) {
           const t = q / CORNER_STEPS;
           // Heights as the ride road has them: along the road in, then along the road out.
           const ele = t < 0.5 ? pointAt(inn, inn.lengthM - c.cut + 2 * t * c.cut).ele : pointAt(o, (2 * t - 1) * c.cut).ele;
-          line.push({ ...onCorner(c, t), ele });
+          pts.push({ ...onCorner(c, t), ele });
         }
-        out.push(line);
+        const u1 = unit(c.p0, c.p1);
+        const u2 = unit(c.p2, c.p3);
+        const turn = Math.acos(Math.max(-1, Math.min(1, u1.x * u2.x + u1.z * u2.z)));
+        out.push({ node: n.id, ways: [ways[i]!, ways[j]!], cut: c.cut, turn, pts });
       }
     }
   }

@@ -246,3 +246,16 @@ describe('sample routes', () => {
     expect(routes.filter((r) => r.lengthM >= 30000).length).toBeGreaterThanOrEqual(4);
   });
 });
+
+describe('heart-rate zone', () => {
+  it('gives the zone to one decimal from % of max HR', async () => {
+    const { hrZone } = await import('../src/index.ts');
+    expect(hrZone(148, 200)).toBe(3.4); // 74 %
+    expect(hrZone(154, 200)).toBe(3.7);
+    expect(hrZone(140, 200)).toBe(3); // exactly 70 %
+    expect(hrZone(80, 200)).toBe(1); // below zone 1
+    expect(hrZone(205, 200)).toBe(5.9);
+    expect(hrZone(150, undefined)).toBeNull();
+    expect(hrZone(null, 190)).toBeNull();
+  });
+});

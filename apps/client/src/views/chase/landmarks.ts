@@ -1,0 +1,381 @@
+/**
+ * Draws a world's scenery (core scenery.ts) in the 3D view: the sea, the
+ * river, the bridge, and the landmarks at the named places. Repeated things
+ * (houses, fruit trees, rocks…) are instanced, a few draw calls per kind.
+ * Landmarks are grouped by detail level, so the quality governor can hide
+ * the finer ones on a struggling device.
+ */
+import * as THREE from 'three';
+import { coastZAt, riverNear, seaDepth, type Landmark, type LandmarkKind, type Scenery, type Water } from '@neutron/core';
+
+/** Where the 3D view finds ground height (Ground.surface, falling back to Ground.height). */
+export type HeightAt = (x: number, z: number) => number;
+
+export interface SceneryMeshes {
+  group: THREE.Group;
+  /** Groups of landmarks by detail level (0 always shown). */
+  detail: [THREE.Group, THREE.Group, THREE.Group];
+  /** Animate: the mill wheel turns, boats bob. `t` in seconds. */
+  update(t: number): void;
+  dispose(): void;
+}
+
+const mat = (color: string, opts: Partial<THREE.MeshLambertMaterialParameters> = {}) => new THREE.MeshLambertMaterial({ color, flatShading: true, ...opts });
+
+/** A roof: a triangular prism along x, `w` wide (z), `h` high, sitting on y = 0. */
+function roofGeo(len: number, w: number, h: number): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(-w / 2, 0);
+  shape.lineTo(w / 2, 0);
+  shape.lineTo(0, h);
+  shape.closePath();
+  const g = new THREE.ExtrudeGeometry(shape, { depth: len, bevelEnabled: false });
+  // Extruded along +z: turn it to run along x, centred.
+  g.translate(0, 0, -len / 2);
+  g.rotateY(Math.PI / 2);
+  return g;
+}
+
+interface Part {
+  geo: THREE.BufferGeometry;
+  mat: THREE.Material;
+  /** Per-variant colours (instance colours), if any. */
+  colours?: string[];
+  shadow?: boolean;
+}
+
+/** The parts each kind is built from, in its own frame: x along `rot`, y up, standing on y = 0. */
+function kindParts(): Record<Exclude<LandmarkKind, 'boat' | 'mill' | 'quay' | 'lighthouse'>, Part[]> {
+  const wall = mat('#ffffff');
+  const stone = mat('#b5ab97');
+  return {
+    house: [
+      { geo: new THREE.BoxGeometry(8, 5, 6).translate(0, 2.5, 0), mat: wall, colours: ['#efe6d2', '#e6d6b0', '#d8c4a4', '#f3f0ea'], shadow: true },
+      { geo: roofGeo(8.6, 6.8, 2.8).translate(0, 5, 0), mat: mat('#ffffff'), colours: ['#9b4a3a', '#5b616b', '#8a4434', '#6a5a4c'], shadow: true },
+    ],
+    church: [
+      { geo: new THREE.BoxGeometry(16, 7, 8).translate(0, 3.5, 0), mat: stone, shadow: true },
+      { geo: roofGeo(16.6, 8.8, 4).translate(0, 7, 0), mat: mat('#5b616b'), shadow: true },
+      { geo: new THREE.BoxGeometry(4.5, 14, 4.5).translate(9.5, 7, 0), mat: stone, shadow: true },
+      { geo: new THREE.ConeGeometry(3.4, 10, 4).rotateY(Math.PI / 4).translate(9.5, 19, 0), mat: mat('#4d535c'), shadow: true },
+    ],
+    barn: [
+      { geo: new THREE.BoxGeometry(14, 6, 9).translate(0, 3, 0), mat: mat('#8e3b2f'), shadow: true },
+      { geo: roofGeo(14.6, 9.8, 3.6).translate(0, 6, 0), mat: mat('#4a4d52'), shadow: true },
+    ],
+    'fruit-tree': [
+      { geo: new THREE.CylinderGeometry(0.14, 0.2, 1.6, 5).translate(0, 0.8, 0), mat: mat('#6b4a2f') },
+      { geo: new THREE.IcosahedronGeometry(1.5, 0).scale(1, 0.85, 1).translate(0, 2.4, 0), mat: mat('#ffffff'), colours: ['#4f8f3a', '#5c9a40', '#477f35'], shadow: true },
+    ],
+    rock: [{ geo: new THREE.DodecahedronGeometry(1, 0).scale(1.2, 0.7, 1).translate(0, 0.2, 0), mat: mat('#8a877c'), shadow: true }],
+    snow: [{ geo: new THREE.IcosahedronGeometry(1, 1).scale(1, 0.05, 0.7), mat: mat('#f4f7fb') }],
+    cairn: [
+      { geo: new THREE.DodecahedronGeometry(0.9, 0).translate(0, 0.6, 0), mat: mat('#8f8b80'), shadow: true },
+      { geo: new THREE.DodecahedronGeometry(0.65, 0).translate(0.1, 1.6, 0), mat: mat('#9a968a'), shadow: true },
+      { geo: new THREE.DodecahedronGeometry(0.45, 0).translate(-0.05, 2.3, 0), mat: mat('#8a867b'), shadow: true },
+    ],
+    willow: [
+      { geo: new THREE.CylinderGeometry(0.3, 0.45, 3.2, 5).translate(0, 1.6, 0), mat: mat('#6e5a3c') },
+      { geo: new THREE.ConeGeometry(3.6, 6.5, 7).translate(0, 4.6, 0), mat: mat('#8fae5a'), shadow: true },
+    ],
+  };
+}
+
+/** Instanced meshes for every landmark of the instanced kinds, split by detail level. */
+function instanced(items: Landmark[], heightAt: HeightAt, detail: THREE.Group[], disposables: { dispose(): void }[]): void {
+  const parts = kindParts();
+  for (const [kind, ps] of Object.entries(parts) as [keyof typeof parts, Part[]][]) {
+    for (const p of ps) disposables.push(p.geo, p.mat);
+    for (let lv = 0; lv < 3; lv++) {
+      const list = items.filter((l) => l.kind === kind && l.detail === lv);
+      if (!list.length) continue;
+      const m = new THREE.Matrix4();
+      const q = new THREE.Quaternion();
+      const up = new THREE.Vector3(0, 1, 0);
+      const s = new THREE.Vector3();
+      const v = new THREE.Vector3();
+      const c = new THREE.Color();
+      for (const part of ps) {
+        const mesh = new THREE.InstancedMesh(part.geo, part.mat, list.length);
+        list.forEach((l, i) => {
+          // Sunk a little so slopes don't show a gap under the walls.
+          const y = heightAt(l.x, l.z) - (kind === 'snow' ? 0.15 : kind === 'house' || kind === 'barn' || kind === 'church' ? 0.6 : 0.1);
+          q.setFromAxisAngle(up, -l.rot);
+          m.compose(v.set(l.x, y, l.z), q, s.setScalar(l.scale));
+          mesh.setMatrixAt(i, m);
+          if (part.colours) mesh.setColorAt(i, c.set(part.colours[l.variant % part.colours.length]!));
+        });
+        mesh.castShadow = !!part.shadow;
+        mesh.receiveShadow = true;
+        mesh.computeBoundingSphere();
+        detail[lv]!.add(mesh);
+      }
+    }
+  }
+}
+
+function seaMesh(w: Water, minX: number, maxX: number): THREE.Mesh {
+  // Facets near the shore catch the light; a few big quads further out.
+  const step = 60;
+  const x0 = Math.max(w.coastX0, minX - 6000);
+  const x1 = Math.min(w.coastX0 + (w.coastZ.length - 1) * 50, maxX + 6000);
+  const nx = Math.ceil((x1 - x0) / step) + 1;
+  const rows = [-40, 0, 60, 140, 260, 420, 650, 1000, 1600, 2600, 4500, 9000, 20000];
+  const pos: number[] = [];
+  const col: number[] = [];
+  const base = new THREE.Color('#3f86ad');
+  const deep = new THREE.Color('#2d6e96');
+  const c = new THREE.Color();
+  let seed = 11;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const grid: [number, number, number][][] = [];
+  for (let r = 0; r < rows.length; r++) {
+    const row: [number, number, number][] = [];
+    for (let i = 0; i < nx; i++) {
+      const x = x0 + i * step + (r > 0 && r < 6 ? (rnd() - 0.5) * step * 0.4 : 0);
+      const z = coastZAt(w, x) + rows[r]! + (r > 0 && r < 6 ? (rnd() - 0.5) * 30 : 0);
+      row.push([x, w.seaLevel + (r > 1 && r < 7 ? (rnd() - 0.5) * 0.35 : 0), z]);
+    }
+    grid.push(row);
+  }
+  for (let r = 0; r < rows.length - 1; r++)
+    for (let i = 0; i < nx - 1; i++) {
+      const a = grid[r]![i]!;
+      const b = grid[r]![i + 1]!;
+      const d = grid[r + 1]![i]!;
+      const e = grid[r + 1]![i + 1]!;
+      for (const tri of [
+        [a, d, b],
+        [b, d, e],
+      ]) {
+        c.copy(base).lerp(deep, Math.min(1, r / 8)).offsetHSL(0, 0, (rnd() - 0.5) * 0.04);
+        for (const p of tri) {
+          pos.push(p[0], p[1], p[2]);
+          col.push(c.r, c.g, c.b);
+        }
+      }
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+  m.receiveShadow = true;
+  return m;
+}
+
+function riverMesh(w: Water): THREE.Mesh {
+  const r = w.river;
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (let i = 0; i < r.length; i++) {
+    const a = r[Math.max(0, i - 1)]!;
+    const b = r[Math.min(r.length - 1, i + 1)]!;
+    const h = Math.atan2(b.z - a.z, b.x - a.x);
+    const nx = -Math.sin(h);
+    const nz = Math.cos(h);
+    // Widens towards the mouth.
+    const half = (w.riverW / 2) * (1 + Math.max(0, (i - r.length + 15) / 15) * 2);
+    const p = r[i]!;
+    pos.push(p.x - nx * half, p.level, p.z - nz * half, p.x + nx * half, p.level, p.z + nz * half);
+    if (i) idx.push(2 * i - 2, 2 * i, 2 * i - 1, 2 * i - 1, 2 * i, 2 * i + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, mat('#4b93b8', { side: THREE.DoubleSide }));
+  m.receiveShadow = true;
+  return m;
+}
+
+/** Stone parapets either side of the road where it crosses the river, and piers in the water. */
+function bridgeMesh(w: Water, roadW: number, disposables: { dispose(): void }[]): THREE.Group {
+  const b = w.bridge!;
+  const group = new THREE.Group();
+  const stone = mat('#a99f8b');
+  const wallGeo = new THREE.BoxGeometry(34, 1.1, 0.5);
+  const pierGeo = new THREE.BoxGeometry(2.2, 1, roadW + 1.4);
+  disposables.push(stone, wallGeo, pierGeo);
+  const level = riverNear(w, b.x, b.z).level;
+  for (const side of [-1, 1]) {
+    const wall = new THREE.Mesh(wallGeo, stone);
+    wall.position.set(b.x - Math.sin(b.heading) * (roadW / 2 + 0.35) * side, b.ele + 0.6, b.z + Math.cos(b.heading) * (roadW / 2 + 0.35) * side);
+    wall.rotation.y = -b.heading;
+    wall.castShadow = true;
+    group.add(wall);
+  }
+  // Under the deck: a slab, and piers down to the water.
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(34, 0.8, roadW + 1.4), stone);
+  disposables.push(deck.geometry);
+  deck.position.set(b.x, b.ele - 0.45, b.z);
+  deck.rotation.y = -b.heading;
+  group.add(deck);
+  for (const along of [-9, 9]) {
+    const pier = new THREE.Mesh(pierGeo, stone);
+    const hgt = b.ele - level + 1.5;
+    pier.scale.y = hgt;
+    pier.position.set(b.x + Math.cos(b.heading) * along, level - 1.5 + hgt / 2, b.z + Math.sin(b.heading) * along);
+    pier.rotation.y = -b.heading;
+    group.add(pier);
+  }
+  return group;
+}
+
+/** The mill: a stone house by the river with a wheel that turns. */
+function millMesh(l: Landmark, heightAt: HeightAt, w: Water, disposables: { dispose(): void }[]): { group: THREE.Group; wheel: THREE.Object3D } {
+  const group = new THREE.Group();
+  const stone = mat('#b9ad97');
+  const roofM = mat('#4d4a46');
+  const wood = mat('#6b4a2f');
+  const body = new THREE.Mesh(new THREE.BoxGeometry(11, 7, 8).translate(0, 3.5, 0), stone);
+  const roof = new THREE.Mesh(roofGeo(11.6, 8.8, 3.4).translate(0, 7, 0), roofM);
+  body.castShadow = roof.castShadow = true;
+  group.add(body, roof);
+  const y = heightAt(l.x, l.z) - 0.6;
+  group.position.set(l.x, y, l.z);
+  group.rotation.y = -l.rot;
+  // The wheel stands on the river side of the house, turning with the flow.
+  const wheel = new THREE.Group();
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.3, 5, 16), wood);
+  wheel.add(rim);
+  for (let k = 0; k < 8; k++) {
+    const paddle = new THREE.Mesh(new THREE.BoxGeometry(0.25, 3.2, 1.2).translate(0, 1.6, 0), wood);
+    paddle.rotation.z = (k / 8) * Math.PI * 2;
+    wheel.add(paddle);
+  }
+  const level = riverNear(w, l.x, l.z).level;
+  wheel.position.set(0, Math.max(3.4, level - y + 2.6), 4.8 * -l.variant);
+  group.add(wheel);
+  group.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.geometry) disposables.push(m.geometry);
+  });
+  disposables.push(stone, roofM, wood);
+  return { group, wheel };
+}
+
+function harbourMeshes(items: Landmark[], heightAt: HeightAt, w: Water, disposables: { dispose(): void }[]) {
+  const group = new THREE.Group();
+  const boats: { o: THREE.Object3D; phase: number; y: number }[] = [];
+  const stone = mat('#a59e8e');
+  const white = mat('#f4f4f0');
+  const red = mat('#c0392b');
+  const lamp = new THREE.MeshBasicMaterial({ color: '#ffe27a' });
+  disposables.push(stone, white, red, lamp);
+  for (const l of items) {
+    if (l.kind === 'quay') {
+      const g = new THREE.BoxGeometry(16, 5, 150).translate(0, -2.5 + 2.2, 0);
+      disposables.push(g);
+      const q = new THREE.Mesh(g, stone);
+      q.position.set(l.x, w.seaLevel, l.z + 35);
+      q.receiveShadow = true;
+      group.add(q);
+    } else if (l.kind === 'lighthouse') {
+      const parts: [THREE.BufferGeometry, THREE.Material][] = [
+        [new THREE.CylinderGeometry(3, 3.4, 3, 8).translate(0, 1.5, 0), stone],
+        [new THREE.CylinderGeometry(1.5, 2.1, 14, 10).translate(0, 10, 0), white],
+        [new THREE.CylinderGeometry(1.75, 1.85, 2, 10).translate(0, 8, 0), red],
+        [new THREE.CylinderGeometry(1.55, 1.65, 2, 10).translate(0, 13, 0), red],
+        [new THREE.CylinderGeometry(1.2, 1.2, 1.6, 8).translate(0, 17.8, 0), lamp],
+        [new THREE.ConeGeometry(1.6, 1.6, 8).translate(0, 19.4, 0), red],
+      ];
+      const lh = new THREE.Group();
+      for (const [g, m] of parts) {
+        disposables.push(g);
+        const mesh = new THREE.Mesh(g, m);
+        mesh.castShadow = true;
+        lh.add(mesh);
+      }
+      lh.position.set(l.x, w.seaLevel + 2.2, l.z);
+      group.add(lh);
+    } else if (l.kind === 'boat') {
+      const hullColours = ['#2e5c8a', '#b23a2e', '#e8e2d0'];
+      const hull = mat(hullColours[l.variant % 3]!);
+      const hg = new THREE.BoxGeometry(6, 1.3, 2.3).translate(0, 0.25, 0);
+      const cg = new THREE.BoxGeometry(2, 1.3, 1.6).translate(-0.6, 1.5, 0);
+      const mg = new THREE.CylinderGeometry(0.07, 0.07, 6, 4).translate(0.8, 3.6, 0);
+      disposables.push(hull, hg, cg, mg);
+      const b = new THREE.Group();
+      b.add(new THREE.Mesh(hg, hull), new THREE.Mesh(cg, white), new THREE.Mesh(mg, white));
+      b.scale.setScalar(l.scale);
+      b.rotation.y = -l.rot;
+      b.position.set(l.x, w.seaLevel, l.z);
+      boats.push({ o: b, phase: (l.x * 0.13 + l.z * 0.07) % 6.28, y: w.seaLevel });
+      group.add(b);
+    }
+  }
+  void heightAt;
+  return { group, boats };
+}
+
+export function sceneryMeshes(s: Scenery, heightAt: HeightAt, bounds: { minX: number; maxX: number }, roadW: number): SceneryMeshes {
+  const group = new THREE.Group();
+  const detail: [THREE.Group, THREE.Group, THREE.Group] = [new THREE.Group(), new THREE.Group(), new THREE.Group()];
+  group.add(...detail);
+  const disposables: { dispose(): void }[] = [];
+  const sea = seaMesh(s.water, bounds.minX, bounds.maxX);
+  const river = riverMesh(s.water);
+  disposables.push(sea.geometry, sea.material as THREE.Material, river.geometry, river.material as THREE.Material);
+  group.add(sea, river);
+  if (s.water.bridge) group.add(bridgeMesh(s.water, roadW, disposables));
+  instanced(s.landmarks, heightAt, detail, disposables);
+  const mill = s.landmarks.find((l) => l.kind === 'mill');
+  const m = mill ? millMesh(mill, heightAt, s.water, disposables) : null;
+  if (m) detail[0].add(m.group);
+  const hb = harbourMeshes(s.landmarks.filter((l) => l.kind === 'quay' || l.kind === 'lighthouse' || (l.kind === 'boat' && l.detail === 0)), heightAt, s.water, disposables);
+  const hb1 = harbourMeshes(s.landmarks.filter((l) => l.kind === 'boat' && l.detail > 0), heightAt, s.water, disposables);
+  detail[0].add(hb.group);
+  detail[1].add(hb1.group);
+  const boats = [...hb.boats, ...hb1.boats];
+  return {
+    group,
+    detail,
+    update(t) {
+      if (m) m.wheel.rotation.z = -t * 0.9;
+      for (const b of boats) {
+        b.o.position.y = b.y + Math.sin(t * 1.1 + b.phase) * 0.18;
+        b.o.rotation.x = Math.sin(t * 0.9 + b.phase) * 0.04;
+      }
+    },
+    dispose() {
+      for (const d of disposables) d.dispose();
+    },
+  };
+}
+
+/**
+ * Lower the ground for the water: beaches that slope into the sea, and a
+ * river valley with a bed under the surface. `h` is the ground height
+ * without water; returns the height with it.
+ */
+export function carveForWater(w: Water, x: number, z: number, h: number, roadDist: number): number {
+  const raw = h;
+  const depth = seaDepth(w, x, z);
+  if (depth > -400) {
+    const target = depth > 0 ? w.seaLevel - 3 - Math.min(depth, 300) * 0.04 : w.seaLevel - 3 + Math.max(0, -depth - 20) * 0.3;
+    h = Math.min(h, target + Math.max(0, -depth - 260) * 2);
+  }
+  const r = riverNear(w, x, z);
+  if (r.dist < 260) {
+    // A flat floor a little wider than the water (the ground's triangles are tens of metres across), then gentle banks.
+    const target = r.level - 1.2 + Math.max(0, r.dist - w.riverW / 2 - 12) * 0.12;
+    h = Math.min(h, target + Math.max(0, r.dist - 160) * 2);
+  }
+  // Roads keep their ground, except where the bridge carries one over the river.
+  const b = w.bridge;
+  const underBridge = b ? Math.max(0, Math.min(1, 1.6 - Math.hypot(x - b.x, z - b.z) / 25)) : 0;
+  const keep = Math.max(0, Math.min(1, 1 - (roadDist - 6) / 14)) * (1 - underBridge);
+  return h + (raw - h) * keep;
+}
+
+/** Ground you shouldn't scatter trees on: water, its banks and beaches. */
+export function wet(w: Water, x: number, z: number): boolean {
+  return seaDepth(w, x, z) > -45 || riverNear(w, x, z).dist < w.riverW / 2 + 9;
+}
+
+/** How muddy the ground is here (river banks), 0–1. */
+export function bank(w: Water, x: number, z: number): number {
+  const d = riverNear(w, x, z).dist - w.riverW / 2;
+  return d < 18 ? Math.min(1, (18 - d) / 10) : 0;
+}

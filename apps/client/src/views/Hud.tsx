@@ -38,6 +38,9 @@ function gradeTone(raw: number): string | undefined {
   return undefined;
 }
 
+/** Zone 1–5 colours, as for power. */
+const HR_TONES = ['#adb5bd', '#74c0fc', '#8ce99a', '#ffa94d', '#ff6b8b'];
+
 /** Virtual shifting is on and the trainer simulates the road (so gears mean something). */
 export const shifting = (s: RideSnapshot) => !!s.gear && (s.mode === 'sim' || (s.mode === 'workout' && s.workout?.targetW == null));
 
@@ -58,7 +61,14 @@ export function Hud({ s, ftp, tiles, gear = true }: { s: RideSnapshot; ftp?: num
         } value={dash(s.power3sW)} unit="W" big tone={powerTone} />}
       {/* The gear is how virtual shifting talks back, so it always shows while shifting with a remote. */}
       {gear && shifting(s) && <GearTile n={s.gear!.n} of={s.gear!.of} />}
-      {show('hr') && <Tile label="Heart rate" value={dash(s.heartRateBpm)} unit="bpm" />}
+      {show('hr') && (
+        <Tile
+          label={s.hrZone != null ? `HR · zone ${s.hrZone.toFixed(1)}` : 'Heart rate'}
+          value={dash(s.heartRateBpm)}
+          unit="bpm"
+          tone={s.hrZone == null ? undefined : HR_TONES[Math.floor(s.hrZone) - 1]}
+        />
+      )}
       {show('cadence') && <Tile label="Cadence" value={dash(s.cadenceRpm)} unit="rpm" />}
       {show('speed') && <Tile label="Speed" value={fmtKmh(s.speedMs)} unit="km/h" />}
       {show('grade') && <Tile label="Grade" value={fmtGrade(s.grade)} unit="%" tone={gradeTone(s.grade)} />}

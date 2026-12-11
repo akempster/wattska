@@ -144,13 +144,26 @@ export function pathPose(route: Route, path: RoutePath, d: number): PathPose {
     j = i + 1;
   }
   const f = Math.max(0, Math.min(1, fx - Math.floor(fx)));
-  // On a loop the last point joins back to the first, which may be a short hop.
-  const x = path.x[i]! + (path.x[j]! - path.x[i]!) * f;
-  const z = path.z[i]! + (path.z[j]! - path.z[i]!) * f;
-  // Heading over a few points for a steadier camera.
+  const at = (k: number) => (route.loop ? ((k % n) + n) % n : Math.max(0, Math.min(n - 1, k)));
+  // A smooth curve through the points (Catmull–Rom), so tight bends and junction turns
+  // are round rather than a chain of 10 m straights.
+  const h = at(i - 1);
+  const m = at(j + 1);
+  // On a loop the last point joins back to the first, which may be a short hop: keep that straight.
+  const smooth = !route.loop || (i !== n - 1 && j !== 0);
+  const cr = (p0: number, p1: number, p2: number, p3: number) =>
+    0.5 * (2 * p1 + (-p0 + p2) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f + (-p0 + 3 * p1 - 3 * p2 + p3) * f * f * f);
+  const x = smooth ? cr(path.x[h]!, path.x[i]!, path.x[j]!, path.x[m]!) : path.x[i]! + (path.x[j]! - path.x[i]!) * f;
+  const z = smooth ? cr(path.z[h]!, path.z[i]!, path.z[j]!, path.z[m]!) : path.z[i]! + (path.z[j]! - path.z[i]!) * f;
+  // Heading over a few points for a steadier camera, blended between points so it turns smoothly.
   const k = Math.max(1, Math.round(10 / route.spacingM));
-  const a = route.loop ? (((i - k) % n) + n) % n : Math.max(0, i - k);
-  const b = route.loop ? (i + k + 1) % n : Math.min(n - 1, i + k + 1);
-  const heading = Math.atan2(path.z[b]! - path.z[a]!, path.x[b]! - path.x[a]!);
+  const headingAt = (c: number) => {
+    const a = at(c - k);
+    const b = at(c + k);
+    return Math.atan2(path.z[b]! - path.z[a]!, path.x[b]! - path.x[a]!);
+  };
+  const h0 = headingAt(i);
+  const h1 = headingAt(j);
+  const heading = h0 + Math.atan2(Math.sin(h1 - h0), Math.cos(h1 - h0)) * f;
   return { x, z, heading };
 }

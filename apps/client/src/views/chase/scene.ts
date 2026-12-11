@@ -14,10 +14,29 @@ import {
   routePath,
   seededRandom,
   type GhostState,
+  type Leg,
   type Route,
   type RoutePath,
   type World,
+  seaDepth,
+  worldScenery,
 } from '@neutron/core';
+import { bank, carveForWater, sceneryMeshes, wet, type SceneryMeshes } from './landmarks.ts';
+import { QualityGovernor, qualityPref, type DeviceHints, type QualityLevel } from './quality.ts';
+
+/** What the device says about itself, for the starting quality. */
+function deviceHints(r: THREE.WebGLRenderer): DeviceHints {
+  let gpu: string | undefined;
+  try {
+    const gl = r.getContext();
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    gpu = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : undefined;
+  } catch {
+    /* not told */
+  }
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  return { coarse: matchMedia('(pointer: coarse)').matches, cores: nav.hardwareConcurrency || 4, memoryGb: nav.deviceMemory, gpu };
+}
 
 export const ROAD_W = 6;
 /** The road sits this far above the ground under it so the two never fight. */
@@ -31,6 +50,8 @@ export const GHOST_COLOURS: Record<GhostState['kind'], string> = { pr: '#bc8cff'
 
 const SKY_TOP = '#5b93c9';
 const HORIZON = '#cfe0ea';
+const SAND = new THREE.Color('#d9c89a');
+const MUD = new THREE.Color('#7d7454');
 
 // ------------------------------------------------------------------ ground shape
 
@@ -61,30 +82,209 @@ const smoothstep = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
+/** Road markings: edge lines (left, right in the line's direction), centre dashes, and where they stop short of each end (m). */
+export interface Marks {
+  edges: [boolean, boolean];
+  dashes: boolean;
+  /** Metres of [left edge, right edge, dashes] left unmarked at the start and at the end. */
+  trimStart: [number, number, number];
+  trimEnd: [number, number, number];
+}
+
+const FULL_MARKS = (): Marks => ({ edges: [true, true], dashes: true, trimStart: [0, 0, 0], trimEnd: [0, 0, 0] });
+
 /** A road's centre line on the ground with its height: the ride's route, or one road of a world. */
 export interface RoadLine {
   x: ArrayLike<number>;
   z: ArrayLike<number>;
   ele: ArrayLike<number>;
   loop: boolean;
-  /** Edge lines and centre dashes (not on the curves through junctions). */
-  marked?: boolean;
+  /** Markings; none for a plain strip of asphalt. */
+  marks?: Marks;
+  /** Grass banks down from the edges (not for curves inside a junction's mouth). */
+  banks?: boolean;
+  /** Metres of asphalt and banks left off at the start and end (where a bend's curve takes over). */
+  trimRoad?: [number, number];
+}
+
+/** The filled corner of a junction: asphalt from the node out to the kerb, which curves from one road onto the next. */
+export interface JunctionMouth {
+  x: number;
+  z: number;
+  ele: number;
+  kerb: { x: number; z: number; ele: number }[];
+}
+
+/** Give-way lines across the lane coming into a junction from a side road. */
+export interface GiveWay {
+  x: number;
+  z: number;
+  ele: number;
+  /** Heading towards the junction. */
+  heading: number;
 }
 
 export function routeLine(route: Route, path: RoutePath): RoadLine {
-  return { x: path.x, z: path.z, ele: route.points.map((p) => p.ele), loop: route.loop };
+  return { x: path.x, z: path.z, ele: route.points.map((p) => p.ele), loop: route.loop, marks: FULL_MARKS() };
 }
 
-export function worldLines(world: World): RoadLine[] {
-  const line = (pts: { x: number; z: number; ele: number }[], marked: boolean): RoadLine => ({
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** Heading at point i of a line (from its neighbours). */
+function lineHeading(pts: { x: number; z: number }[], i: number): number {
+  const a = pts[Math.max(0, i - 1)]!;
+  const b = pts[Math.min(pts.length - 1, i + 1)]!;
+  return Math.atan2(b.z - a.z, b.x - a.x);
+}
+
+/**
+ * A world's roads for drawing, with junctions laid out like real ones: the
+ * corner between two neighbouring roads is filled to a rounded kerb, the edge
+ * lines stop where the kerb starts, side roads end at give-way lines, and a
+ * plain bend (two roads) is marked through like any road.
+ */
+export function worldRoads(world: World): { lines: RoadLine[]; mouths: JunctionMouth[]; giveWays: GiveWay[]; kerbArcs: RoadLine[] } {
+  const curves = junctionCurves(world);
+  const marks = new Map(world.roads.map((r) => [r.id, FULL_MARKS()]));
+  const lines: RoadLine[] = [];
+  const mouths: JunctionMouth[] = [];
+  const giveWays: GiveWay[] = [];
+  const kerbArcs: RoadLine[] = [];
+  const roadTrim = new Map(world.roads.map((r) => [r.id, [0, 0] as [number, number]]));
+  const line = (pts: { x: number; z: number; ele: number }[], m?: Marks, banks = true): RoadLine => ({
     x: pts.map((p) => p.x),
     z: pts.map((p) => p.z),
     ele: pts.map((p) => p.ele),
     loop: false,
-    marked,
+    ...(m ? { marks: m } : {}),
+    ...(banks ? {} : { banks: false }),
   });
-  // The roads, then a curved strip for every way through every junction (rounded corners).
-  return [...world.roads.map((r) => line(r.pts, true)), ...junctionCurves(world).map((c) => line(c, false))];
+  /** Trim one end of a road's markings: `side` 0 left, 1 right, 2 the dashes; in the way's outward direction. */
+  const trim = (way: Leg, side: 0 | 1 | 2, m: number) => {
+    const mk = marks.get(way.road)!;
+    // A way leaving from the road's end runs against the road: its left is the road's right.
+    const s = side === 2 ? 2 : way.reverse ? 1 - side : side;
+    const end = way.reverse ? mk.trimEnd : mk.trimStart;
+    end[s] = Math.max(end[s]!, m);
+  };
+  for (const n of world.nodes) {
+    const ways = exits(world, n.id);
+    if (ways.length < 2) continue;
+    const pts = (w: Leg) => {
+      const r = world.roads.find((x) => x.id === w.road)!.pts;
+      return w.reverse ? [...r].reverse() : r;
+    };
+    const out = (w: Leg) => {
+      const p = pts(w);
+      const q = p[Math.min(p.length - 1, 2)]!;
+      return Math.atan2(q.z - n.z, q.x - n.x);
+    };
+    const here = curves.filter((c) => c.node === n.id);
+    const same = (a: Leg, b: Leg) => a.road === b.road && a.reverse === b.reverse;
+    for (const c of here) {
+      const a = out(c.ways[0]);
+      const b = out(c.ways[1]);
+      const sweep = wrap(b - a);
+      // Neighbours: no other road leaves between them (on the side the curve cuts across).
+      const between = ways.some((w) => {
+        if (same(w, c.ways[0]) || same(w, c.ways[1])) return false;
+        const d = wrap(out(w) - a);
+        return Math.sign(d) === Math.sign(sweep) && Math.abs(d) < Math.abs(sweep);
+      });
+      // Which side of the curve its kerb is on: away from the node.
+      const mid = Math.floor(c.pts.length / 2);
+      const h = lineHeading(c.pts, mid);
+      const nodeRight = (n.x - c.pts[mid]!.x) * -Math.sin(h) + (n.z - c.pts[mid]!.z) * Math.cos(h) > 0;
+      const kerbSide: 0 | 1 = nodeRight ? 0 : 1;
+      if (ways.length === 2) {
+        // A bend: the curve is the road, marked through; the roads' markings stop where it starts.
+        lines.push(line(c.pts, FULL_MARKS()));
+        for (const w of c.ways) {
+          for (const s of [0, 1, 2] as const) trim(w, s, c.cut);
+          // …and so does their asphalt, a little inside the curve so there's no seam.
+          roadTrim.get(w.road)![w.reverse ? 1 : 0] = Math.max(0, c.cut - 1);
+        }
+      } else if (!between) {
+        const edges: [boolean, boolean] = [kerbSide === 0, kerbSide === 1];
+        lines.push(line(c.pts, { edges, dashes: false, trimStart: [0, 0, 0], trimEnd: [0, 0, 0] }, false));
+        // Each road's edge line on the side facing the other stops where the kerb curves away.
+        for (const [w, other] of [
+          [c.ways[0], b],
+          [c.ways[1], a],
+        ] as const) {
+          const o = out(w);
+          const right = wrap(other - o) > 0;
+          trim(w, right ? 1 : 0, c.cut);
+        }
+      } else lines.push(line(c.pts, undefined, false));
+      if (ways.length === 2 || !between) {
+        const k = kerbSide === 0 ? -1 : 1;
+        mouths.push({
+          x: n.x,
+          z: n.z,
+          ele: n.ele,
+          kerb: c.pts.map((p, i) => {
+            const hh = lineHeading(c.pts, i);
+            return { x: p.x - Math.sin(hh) * (ROAD_W / 2) * k, z: p.z + Math.cos(hh) * (ROAD_W / 2) * k, ele: p.ele };
+          }),
+        });
+      }
+    }
+    // The outside of a junction, where neighbouring roads are more than half a turn apart:
+    // their outer edge lines join round the node.
+    if (ways.length >= 3) {
+      const sorted = ways.map((w) => out(w)).sort((p, q) => p - q);
+      for (let i = 0; i < sorted.length; i++) {
+        const a1 = sorted[i]!;
+        const a2 = i + 1 < sorted.length ? sorted[i + 1]! : sorted[0]! + Math.PI * 2;
+        if (a2 - a1 < Math.PI) continue;
+        const from = a1 + Math.PI / 2;
+        const to = a2 - Math.PI / 2;
+        const steps = Math.max(2, Math.ceil((to - from) / 0.25));
+        const r = ROAD_W / 2 - 0.3;
+        const pts = Array.from({ length: steps + 1 }, (_, k) => {
+          const t = from + ((to - from) * k) / steps;
+          return { x: n.x + Math.cos(t) * r, z: n.z + Math.sin(t) * r, ele: n.ele };
+        });
+        kerbArcs.push(line(pts));
+      }
+    }
+    // Side roads (no road straight on from them) give way: their centre line stops at the junction mouth.
+    if (ways.length >= 3)
+      for (const w of ways) {
+        const mine = here.filter((c) => same(c.ways[0], w) || same(c.ways[1], w));
+        if (!mine.length || mine.some((c) => c.turn < 0.5)) continue;
+        const at = Math.max(...mine.map((c) => c.cut)) + 1;
+        trim(w, 2, at);
+        const p = pts(w);
+        // The point `at` metres out along the road (its points are about 10 m apart).
+        let acc = 0;
+        for (let i = 1; i < p.length; i++) {
+          const seg = Math.hypot(p[i]!.x - p[i - 1]!.x, p[i]!.z - p[i - 1]!.z);
+          if (acc + seg >= at) {
+            const f = (at - acc) / seg;
+            giveWays.push({
+              x: p[i - 1]!.x + (p[i]!.x - p[i - 1]!.x) * f,
+              z: p[i - 1]!.z + (p[i]!.z - p[i - 1]!.z) * f,
+              ele: p[i - 1]!.ele + (p[i]!.ele - p[i - 1]!.ele) * f,
+              heading: Math.atan2(p[i - 1]!.z - p[i]!.z, p[i - 1]!.x - p[i]!.x),
+            });
+            break;
+          }
+          acc += seg;
+        }
+      }
+  }
+  const roadLines = world.roads.map((r) => {
+    const l = line(r.pts, marks.get(r.id));
+    const t = roadTrim.get(r.id)!;
+    return t[0] || t[1] ? { ...l, trimRoad: t } : l;
+  });
+  return { lines: [...roadLines, ...lines], mouths, giveWays, kerbArcs };
+}
+
+export function worldLines(world: World): RoadLine[] {
+  return worldRoads(world).lines;
 }
 
 /**
@@ -240,12 +440,22 @@ export class Ground {
     return this.noise(x, z) * 70 + 12;
   }
 
+  /** Reshapes the ground after the roads are in (the sea and rivers): height in, height out. */
+  shape?: (x: number, z: number, h: number, roadDist: number) => number;
+  /** Ground not to put trees on (water and its banks). */
+  wet?: (x: number, z: number) => boolean;
+  /** Sand colour here (a beach), 0–1. */
+  sand?: (x: number, z: number) => number;
+  /** Mud colour here (a river bank), 0–1. */
+  mud?: (x: number, z: number) => number;
+
   height(x: number, z: number): { h: number; dist: number } {
     const far = this.general(x, z) + this.hills(x, z);
     const near = this.nearest(x, z);
-    if (!near) return { h: far, dist: Infinity };
+    if (!near) return { h: this.shape ? this.shape(x, z, far, Infinity) : far, dist: Infinity };
     const t = smoothstep(ROAD_W / 2 + 3, 260, near.dist);
-    return { h: near.ele - 0.3 + (far - near.ele + 0.3) * t, dist: near.dist };
+    const h = near.ele - 0.3 + (far - near.ele + 0.3) * t;
+    return { h: this.shape ? this.shape(x, z, h, near.dist) : h, dist: near.dist };
   }
 }
 
@@ -304,7 +514,7 @@ function meshLocator(pos: ArrayLike<number>, idx: ArrayLike<number>): (x: number
 }
 
 /** Ground triangles span tens of metres, so on hills they can rise through the road: push them back under. */
-function sinkUnderRoad(pos: Float32Array, idx: number[], lines: RoadLine[]): void {
+function sinkUnderRoad(pos: Float32Array, idx: number[], lines: RoadLine[], mouths: JunctionMouth[] = []): void {
   // Sample across the road and just past its edges, at every road point and halfway between.
   const offs = [-(ROAD_W / 2 + 0.6), -ROAD_W / 4, 0, ROAD_W / 4, ROAD_W / 2 + 0.6];
   const samples: { x: number; z: number; y: number }[] = [];
@@ -325,6 +535,11 @@ function sinkUnderRoad(pos: Float32Array, idx: number[], lines: RoadLine[]): voi
       }
     }
   }
+  // Junction mouths: from the node out to just past the kerb.
+  for (const m of mouths)
+    for (const k of m.kerb)
+      for (const f of [0.25, 0.5, 0.75, 1, 1.12])
+        samples.push({ x: m.x + (k.x - m.x) * f, z: m.z + (k.z - m.z) * f, y: Math.min(m.ele, k.ele) - CLEAR });
   // Lowering only ever lowers, so a few passes settle it.
   for (let pass = 0; pass < 6; pass++) {
     const find = meshLocator(pos, idx);
@@ -339,41 +554,71 @@ function sinkUnderRoad(pos: Float32Array, idx: number[], lines: RoadLine[]): voi
   }
 }
 
-export function groundMesh(g: Ground, lines: RoadLine[]): THREE.Mesh {
+/** An area where the ground is modelled finer (around a bridge, where a narrow river runs under a road). */
+export interface DetailPatch {
+  x0: number;
+  z0: number;
+  x1: number;
+  z1: number;
+}
+
+export function groundMesh(g: Ground, lines: RoadLine[], mouths: JunctionMouth[] = [], patches: DetailPatch[] = []): THREE.Mesh {
   const extent = Math.max(g.maxX - g.minX, g.maxZ - g.minZ);
   const step = Math.max(18, Math.min(60, extent / 280));
   const nx = Math.ceil((g.maxX - g.minX) / step) + 1;
   const nz = Math.ceil((g.maxZ - g.minZ) / step) + 1;
-  const pos = new Float32Array(nx * nz * 3);
-  const col = new Float32Array(nx * nz * 3);
+  // Patches as whole cells of the coarse grid.
+  const wins = patches
+    .map((p) => ({
+      ix0: Math.max(1, Math.floor((p.x0 - g.minX) / step)),
+      ix1: Math.min(nx - 2, Math.ceil((p.x1 - g.minX) / step)),
+      iz0: Math.max(1, Math.floor((p.z0 - g.minZ) / step)),
+      iz1: Math.min(nz - 2, Math.ceil((p.z1 - g.minZ) / step)),
+    }))
+    .filter((w) => w.ix1 > w.ix0 && w.iz1 > w.iz0);
+  const inWin = (ix: number, iz: number, cell: boolean) =>
+    wins.some((w) => ix >= w.ix0 && iz >= w.iz0 && (cell ? ix < w.ix1 && iz < w.iz1 : ix <= w.ix1 && iz <= w.iz1));
+  const sub = Math.max(1, Math.ceil(step / 6));
+  const fineCount = wins.reduce((a, w) => a + ((w.ix1 - w.ix0) * sub + 1) * ((w.iz1 - w.iz0) * sub + 1), 0);
+  const total = nx * nz + fineCount;
+  const pos = new Float32Array(total * 3);
+  const col = new Float32Array(total * 3);
   const c = new THREE.Color();
   const grass = [new THREE.Color('#5f9e4b'), new THREE.Color('#6fae55'), new THREE.Color('#4f8a3f'), new THREE.Color('#86b75a')];
   const verge = new THREE.Color('#9cbf6b');
   const rock = new THREE.Color('#8d8a7e');
   const rnd = seededRandom(7);
+  const put = (i: number, x: number, z: number, h: number, dist: number) => {
+    pos[i * 3] = x;
+    pos[i * 3 + 1] = h;
+    pos[i * 3 + 2] = z;
+    c.copy(grass[Math.floor(rnd() * grass.length)]!);
+    if (dist < 14) c.lerp(verge, 0.5);
+    const high = g.hills(x, z);
+    if (high > 55) c.lerp(rock, Math.min(1, (high - 55) / 20));
+    const sand = g.sand?.(x, z) ?? 0;
+    if (sand > 0) c.lerp(SAND, sand);
+    const mud = g.mud?.(x, z) ?? 0;
+    if (mud > 0) c.lerp(MUD, mud * 0.6);
+    col[i * 3] = c.r;
+    col[i * 3 + 1] = c.g;
+    col[i * 3 + 2] = c.b;
+  };
   for (let iz = 0; iz < nz; iz++)
     for (let ix = 0; ix < nx; ix++) {
-      // A little jitter breaks the grid up, for the faceted low-poly look.
-      const jx = ix > 0 && ix < nx - 1 ? (rnd() - 0.5) * step * 0.5 : 0;
-      const jz = iz > 0 && iz < nz - 1 ? (rnd() - 0.5) * step * 0.5 : 0;
+      // A little jitter breaks the grid up, for the faceted low-poly look (not where a patch joins on).
+      let jx = ix > 0 && ix < nx - 1 ? (rnd() - 0.5) * step * 0.5 : 0;
+      let jz = iz > 0 && iz < nz - 1 ? (rnd() - 0.5) * step * 0.5 : 0;
+      if (inWin(ix, iz, false)) jx = jz = 0;
       const x = g.minX + ix * step + jx;
       const z = g.minZ + iz * step + jz;
       const { h, dist } = g.height(x, z);
-      const i = (iz * nx + ix) * 3;
-      pos[i] = x;
-      pos[i + 1] = h;
-      pos[i + 2] = z;
-      c.copy(grass[Math.floor(rnd() * grass.length)]!);
-      if (dist < 14) c.lerp(verge, 0.5);
-      const high = g.hills(x, z);
-      if (high > 55) c.lerp(rock, Math.min(1, (high - 55) / 20));
-      col[i] = c.r;
-      col[i + 1] = c.g;
-      col[i + 2] = c.b;
+      put(iz * nx + ix, x, z, h, dist);
     }
   const idx: number[] = [];
   for (let iz = 0; iz < nz - 1; iz++)
     for (let ix = 0; ix < nx - 1; ix++) {
+      if (inWin(ix, iz, true)) continue;
       const a = iz * nx + ix;
       const b = a + 1;
       const d = a + nx;
@@ -382,7 +627,56 @@ export function groundMesh(g: Ground, lines: RoadLine[]): THREE.Mesh {
       if ((ix + iz) % 2) idx.push(a, d, b, b, d, e);
       else idx.push(a, d, e, a, e, b);
     }
-  sinkUnderRoad(pos, idx, lines);
+  // The patches: each coarse cell split `sub` × `sub`. Their edge points sit on the coarse
+  // grid's edges and take its heights (set again after sinking), so there are no cracks.
+  const edges: { i: number; a: number; b: number; t: number }[] = [];
+  let next = nx * nz;
+  for (const w of wins) {
+    const cols = (w.ix1 - w.ix0) * sub + 1;
+    const rows = (w.iz1 - w.iz0) * sub + 1;
+    const base = next;
+    for (let r = 0; r < rows; r++)
+      for (let k = 0; k < cols; k++) {
+        const i = next++;
+        const x = g.minX + (w.ix0 + k / sub) * step;
+        const z = g.minZ + (w.iz0 + r / sub) * step;
+        const { h, dist } = g.height(x, z);
+        put(i, x, z, h, dist);
+        const onX = r === 0 || r === rows - 1;
+        const onZ = k === 0 || k === cols - 1;
+        if (onX || onZ) {
+          // Along a boundary row: between two coarse points in x; along a column: in z.
+          const cz = w.iz0 + r / sub;
+          const cx = w.ix0 + k / sub;
+          if (onX) {
+            const ia = Math.floor(cx);
+            const t = cx - ia;
+            const izc = Math.round(cz);
+            edges.push({ i, a: izc * nx + ia, b: izc * nx + Math.min(nx - 1, ia + 1), t });
+          } else {
+            const ia = Math.floor(cz);
+            const t = cz - ia;
+            const ixc = Math.round(cx);
+            edges.push({ i, a: ia * nx + ixc, b: Math.min(nz - 1, ia + 1) * nx + ixc, t });
+          }
+        }
+      }
+    for (let r = 0; r < rows - 1; r++)
+      for (let k = 0; k < cols - 1; k++) {
+        const a = base + r * cols + k;
+        const b = a + 1;
+        const d = a + cols;
+        const e = d + 1;
+        if ((r + k) % 2) idx.push(a, d, b, b, d, e);
+        else idx.push(a, d, e, a, e, b);
+      }
+  }
+  const seal = () => {
+    for (const e of edges) pos[e.i * 3 + 1] = pos[e.a * 3 + 1]! + (pos[e.b * 3 + 1]! - pos[e.a * 3 + 1]!) * e.t;
+  };
+  seal();
+  sinkUnderRoad(pos, idx, lines, mouths);
+  seal();
   g.surface = groundSampler(pos, idx);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -432,7 +726,7 @@ function roadStrip(l: RoadLine, width: number, off: number, lift: number, every 
 }
 
 /** Grass banks falling away from both road edges, so where the ground was sunk the road doesn't float. */
-function verges(l: RoadLine): THREE.BufferGeometry {
+function verges(l: RoadLine, skip?: (x: number, z: number) => boolean): THREE.BufferGeometry {
   const n = l.x.length;
   const count = l.loop ? n + 1 : n;
   const pos: number[] = [];
@@ -448,7 +742,7 @@ function verges(l: RoadLine): THREE.BufferGeometry {
     // Four points across: outer-left, left edge, right edge, outer-right.
     for (const [o, dy] of [[-(ROAD_W / 2 + 4), -4], [-ROAD_W / 2, LIFT - 0.02], [ROAD_W / 2, LIFT - 0.02], [ROAD_W / 2 + 4, -4]] as const)
       pos.push(l.x[i]! + rx * o, y + dy, l.z[i]! + rz * o);
-    if (k > 0) {
+    if (k > 0 && !skip?.(l.x[i]!, l.z[i]!)) {
       const p = (k - 1) * 4;
       const q = k * 4;
       idx.push(p, q, p + 1, p + 1, q, q + 1, p + 2, q + 2, p + 3, p + 3, q + 2, q + 3);
@@ -461,23 +755,142 @@ function verges(l: RoadLine): THREE.BufferGeometry {
   return geo;
 }
 
-function roadMeshes(lines: RoadLine[]): THREE.Object3D {
+/** The part of an open line from `from` metres to `to` metres short of its end, ends interpolated. */
+function subLine(l: RoadLine, from: number, to: number): RoadLine | null {
+  if (l.loop || (from <= 0 && to <= 0)) return l;
+  const n = l.x.length;
+  const s = [0];
+  for (let i = 1; i < n; i++) s.push(s[i - 1]! + Math.hypot(l.x[i]! - l.x[i - 1]!, l.z[i]! - l.z[i - 1]!));
+  const a = Math.max(0, from);
+  const b = s[n - 1]! - Math.max(0, to);
+  if (b - a < 1) return null;
+  const at = (d: number) => {
+    let i = 1;
+    while (i < n - 1 && s[i]! < d) i++;
+    const f = (d - s[i - 1]!) / Math.max(1e-6, s[i]! - s[i - 1]!);
+    const lerp = (v: ArrayLike<number>) => v[i - 1]! + (v[i]! - v[i - 1]!) * f;
+    return [lerp(l.x), lerp(l.z), lerp(l.ele)] as const;
+  };
+  const x: number[] = [];
+  const z: number[] = [];
+  const e: number[] = [];
+  const push = (p: readonly [number, number, number]) => (x.push(p[0]), z.push(p[1]), e.push(p[2]));
+  push(at(a));
+  for (let i = 0; i < n; i++) if (s[i]! > a + 0.5 && s[i]! < b - 0.5) push([l.x[i]!, l.z[i]!, l.ele[i]!]);
+  push(at(b));
+  return { x, z, ele: e, loop: false };
+}
+
+function roadMeshes(lines: RoadLine[], mouths: JunctionMouth[] = [], giveWays: GiveWay[] = [], kerbArcs: RoadLine[] = [], bridges: { x: number; z: number; r: number }[] = []): THREE.Object3D {
   const group = new THREE.Group();
   const bankM = new THREE.MeshLambertMaterial({ color: '#8fb862', side: THREE.DoubleSide });
   const asphaltM = new THREE.MeshLambertMaterial({ color: '#4a4f57', polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   const white = new THREE.MeshBasicMaterial({ color: '#e8e8e8', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const dashes = new THREE.MeshBasicMaterial({ color: '#f0f0f0', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   for (const l of lines) {
-    const bank = new THREE.Mesh(verges(l), bankM);
-    bank.receiveShadow = true;
-    const asphalt = new THREE.Mesh(roadStrip(l, ROAD_W, 0, LIFT), asphaltM);
+    const body = l.trimRoad ? subLine(l, l.trimRoad[0], l.trimRoad[1]) : l;
+    if (!body) continue;
+    if (l.banks !== false) {
+      const overWater = bridges.length ? (x: number, z: number) => bridges.some((b) => Math.hypot(x - b.x, z - b.z) < b.r) : undefined;
+      const bank = new THREE.Mesh(verges(body, overWater), bankM);
+      bank.receiveShadow = true;
+      group.add(bank);
+    }
+    const asphalt = new THREE.Mesh(roadStrip(body, ROAD_W, 0, LIFT), asphaltM);
     asphalt.receiveShadow = true;
-    group.add(bank, asphalt);
-    if (l.marked === false) continue;
-    for (const off of [-(ROAD_W / 2 - 0.3), ROAD_W / 2 - 0.3]) group.add(new THREE.Mesh(roadStrip(l, 0.15, off, LIFT + 0.01), white));
-    group.add(new THREE.Mesh(roadStrip(l, 0.14, 0, LIFT + 0.01, 2), dashes));
+    group.add(asphalt);
+    const m = l.marks;
+    if (!m) continue;
+    for (const side of [0, 1] as const) {
+      if (!m.edges[side]) continue;
+      const part = subLine(l, m.trimStart[side], m.trimEnd[side]);
+      if (part) group.add(new THREE.Mesh(roadStrip(part, 0.15, (side ? 1 : -1) * (ROAD_W / 2 - 0.3), LIFT + 0.01), white));
+    }
+    const mid = m.dashes ? subLine(l, m.trimStart[2], m.trimEnd[2]) : null;
+    if (mid) group.add(new THREE.Mesh(roadStrip(mid, 0.14, 0, LIFT + 0.01, 2), dashes));
   }
+  if (mouths.length) {
+    group.add(new THREE.Mesh(mouthGeometry(mouths), asphaltM), new THREE.Mesh(mouthBanks(mouths), bankM));
+    group.children.at(-2)!.receiveShadow = true;
+  }
+  if (giveWays.length) group.add(new THREE.Mesh(giveWayGeometry(giveWays), white));
+  for (const k of kerbArcs) group.add(new THREE.Mesh(roadStrip(k, 0.15, 0, LIFT + 0.01), white));
   return group;
+}
+
+/** Each mouth as a fan from its node out to the kerb. */
+function mouthGeometry(mouths: JunctionMouth[]): THREE.BufferGeometry {
+  const pos: number[] = [];
+  for (const m of mouths)
+    for (let i = 1; i < m.kerb.length; i++) {
+      const a = m.kerb[i - 1]!;
+      const b = m.kerb[i]!;
+      // Wound so the face points up whichever way the kerb runs round the node.
+      const up = (a.x - m.x) * (b.z - m.z) - (a.z - m.z) * (b.x - m.x) < 0;
+      const tri = up ? [m, a, b] : [m, b, a];
+      for (const p of tri) pos.push(p.x, p.ele + LIFT + 0.002, p.z);
+    }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** A grass bank falling away outside each kerb, like a road's verges. */
+function mouthBanks(mouths: JunctionMouth[]): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (const m of mouths) {
+    const base = pos.length / 3;
+    m.kerb.forEach((k) => {
+      const dx = k.x - m.x;
+      const dz = k.z - m.z;
+      const d = Math.hypot(dx, dz) || 1;
+      pos.push(k.x, k.ele + LIFT - 0.02, k.z, k.x + (dx / d) * 4, k.ele - 4, k.z + (dz / d) * 4);
+    });
+    for (let i = 1; i < m.kerb.length; i++) {
+      const p = base + (i - 1) * 2;
+      idx.push(p, p + 2, p + 1, p + 1, p + 2, p + 3);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** Two rows of short dashes across the lane into the junction (the left lane: traffic keeps left). */
+function giveWayGeometry(gws: GiveWay[]): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const idx: number[] = [];
+  const quad = (pts: number[][]) => {
+    const b = pos.length / 3;
+    for (const p of pts) pos.push(p[0]!, p[1]!, p[2]!);
+    idx.push(b, b + 2, b + 1, b, b + 3, b + 2);
+  };
+  for (const g of gws) {
+    const fx = Math.cos(g.heading);
+    const fz = Math.sin(g.heading);
+    // Left of the way in.
+    const lx = Math.sin(g.heading);
+    const lz = -Math.cos(g.heading);
+    const y = g.ele + LIFT + 0.012;
+    for (const back of [0, 0.7])
+      for (let a = 0.15; a < ROAD_W / 2 - 0.4; a += 0.9) {
+        const b = a + 0.55;
+        const p = (along: number, across: number) => [g.x - fx * along + lx * across, y, g.z - fz * along + lz * across];
+        quad([p(back, a), p(back, b), p(back + 0.3, b), p(back + 0.3, a)]);
+      }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  // Face up, whichever way the quads were wound.
+  const n = geo.getAttribute('normal') as THREE.BufferAttribute;
+  for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
+  return geo;
 }
 
 /** Where roads meet: a disc of asphalt over the joins, and a signpost naming the place and the roads out. */
@@ -488,7 +901,7 @@ function junctions(world: World, g: Ground): THREE.Object3D {
   for (const n of world.nodes) {
     const ways = exits(world, n.id);
     if (ways.length < 2) continue;
-    const pad = new THREE.Mesh(new THREE.CircleGeometry(ROAD_W * 0.8, 20), asphaltM);
+    const pad = new THREE.Mesh(new THREE.CircleGeometry(ROAD_W / 2 + 0.05, 28), asphaltM);
     pad.rotation.x = -Math.PI / 2;
     pad.position.set(n.x, n.ele + LIFT + 0.005, n.z);
     pad.receiveShadow = true;
@@ -540,7 +953,7 @@ function trees(g: Ground, lengthM: number, seed: number): THREE.Object3D {
     const forest = g.hills(x, z) - 12;
     if (forest < -10 && rnd() > 0.25) continue;
     const { h, dist } = g.height(x, z);
-    if (dist < ROAD_W / 2 + 5) continue;
+    if (dist < ROAD_W / 2 + 5 || g.wet?.(x, z)) continue;
     spots.push({ x, y: g.surface?.(x, z) ?? h, z, s: 0.7 + rnd() * 0.9, c: rnd() });
   }
   const crownGeo = new THREE.ConeGeometry(2.2, 6, 6);
@@ -565,6 +978,7 @@ function trees(g: Ground, lengthM: number, seed: number): THREE.Object3D {
   trunks.castShadow = true;
   const group = new THREE.Group();
   group.add(crowns, trunks);
+  group.userData.total = spots.length;
   return group;
 }
 
@@ -817,6 +1231,12 @@ export class ChaseScene {
   private canvas: HTMLCanvasElement;
   private route: Route;
   private furniture: THREE.Object3D;
+  private trees: THREE.Object3D;
+  private scenery: SceneryMeshes | null = null;
+  private quality: QualityGovernor;
+  private dprCap = 2;
+  private lastFrameAt = 0;
+  private clock = 0;
 
   constructor(canvas: HTMLCanvasElement, route: Route) {
     this.canvas = canvas;
@@ -824,12 +1244,25 @@ export class ChaseScene {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.quality = new QualityGovernor(qualityPref(), deviceHints(this.renderer));
     this.path = routePath(route);
     // A course in a connected world shows the whole world; any other route is a world of its own.
     const world = route.world === builtInWorld().id ? builtInWorld() : null;
-    const lines = world ? worldLines(world) : [routeLine(route, this.path)];
+    const roads = world ? worldRoads(world) : { lines: [routeLine(route, this.path)], mouths: [], giveWays: [], kerbArcs: [] };
+    const lines = roads.lines;
     const seed = (world?.id ?? route.id).split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7);
     this.ground = new Ground(lines, seed);
+    const scenery = world ? worldScenery(world) : null;
+    if (scenery) {
+      const w = scenery.water;
+      this.ground.shape = (x, z, h, roadDist) => carveForWater(w, x, z, h, roadDist);
+      this.ground.wet = (x, z) => wet(w, x, z);
+      this.ground.mud = (x, z) => bank(w, x, z);
+      this.ground.sand = (x, z) => {
+        const d = seaDepth(w, x, z);
+        return d > -60 ? Math.min(1, (d + 60) / 30) : 0;
+      };
+    }
 
     this.scene.background = this.skyTexture();
     this.scene.fog = new THREE.Fog(HORIZON, 350, 2600);
@@ -845,9 +1278,10 @@ export class ChaseScene {
     this.sun.shadow.bias = -0.0008;
     this.scene.add(this.sun, this.sun.target);
 
-    // Beyond the modelled ground, a plain far field the fog fades into.
+    // Beyond the modelled ground, a plain far field the fog fades into (under the sea, where there is one).
     let low = Infinity;
     for (const l of lines) for (let i = 0; i < l.ele.length; i++) low = Math.min(low, l.ele[i]!);
+    if (scenery) low = Math.min(low, scenery.water.seaLevel - 6);
     const far = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000), new THREE.MeshLambertMaterial({ color: '#5f9e4b' }));
     far.rotation.x = -Math.PI / 2;
     far.position.set((this.ground.minX + this.ground.maxX) / 2, low - 40, (this.ground.minZ + this.ground.maxZ) / 2);
@@ -855,10 +1289,57 @@ export class ChaseScene {
 
     const roadLen = lines.reduce((a, l) => a + l.x.length * 10, 0);
     this.furniture = furniture(route, this.path);
-    this.scene.add(groundMesh(this.ground, lines), roadMeshes(lines), trees(this.ground, roadLen, seed), this.furniture);
+    this.trees = trees(this.ground, roadLen, seed);
+    // Finer ground round the bridge and the mill, so the river shows under the road.
+    const patches: DetailPatch[] = [];
+    const bridges: { x: number; z: number; r: number }[] = [];
+    const br = scenery?.water.bridge;
+    if (br) {
+      const mill = scenery!.landmarks.find((l) => l.kind === 'mill');
+      const xs = [br.x, mill?.x ?? br.x];
+      const zs = [br.z, mill?.z ?? br.z];
+      patches.push({ x0: Math.min(...xs) - 90, x1: Math.max(...xs) + 90, z0: Math.min(...zs) - 90, z1: Math.max(...zs) + 90 });
+      bridges.push({ x: br.x, z: br.z, r: 17 });
+    }
+    this.scene.add(
+      groundMesh(this.ground, lines, roads.mouths, patches),
+      roadMeshes(lines, roads.mouths, roads.giveWays, roads.kerbArcs, bridges),
+      this.trees,
+      this.furniture,
+    );
     if (world) this.scene.add(junctions(world, this.ground));
+    if (scenery) {
+      const g = this.ground;
+      this.scenery = sceneryMeshes(scenery, (x, z) => g.surface?.(x, z) ?? g.height(x, z).h, { minX: g.minX, maxX: g.maxX }, ROAD_W);
+      this.scene.add(this.scenery.group);
+    }
     this.rider = makeCyclist(RIDER_COLOUR, false);
     this.scene.add(this.rider.group);
+    this.applyQuality(this.quality.level);
+  }
+
+  /** Draw more or less: resolution, shadows, how much scenery, how far you can see. */
+  private applyQuality(q: QualityLevel): void {
+    const shadows = q.shadowMap > 0;
+    if (this.sun.castShadow !== shadows || (shadows && this.sun.shadow.mapSize.x !== q.shadowMap)) {
+      this.sun.castShadow = shadows;
+      if (shadows) {
+        this.sun.shadow.mapSize.set(q.shadowMap, q.shadowMap);
+        this.sun.shadow.map?.dispose();
+        this.sun.shadow.map = null;
+      }
+    }
+    if (this.scenery) this.scenery.detail.forEach((g, i) => (g.visible = i <= q.detail));
+    const total = (this.trees.userData.total as number) ?? 0;
+    const share = q.detail === 2 ? 1 : q.detail === 1 ? 0.7 : 0.45;
+    for (const c of this.trees.children) if (c instanceof THREE.InstancedMesh) c.count = Math.round(total * share);
+    (this.scene.fog as THREE.Fog).far = q.fogFar;
+    this.dprCap = q.maxDpr;
+  }
+
+  /** The quality level drawn now (for the HUD or debugging). */
+  get qualityLevel(): QualityLevel {
+    return this.quality.level;
   }
 
   /** A new ride road in the same world (after a junction): move the roadside furniture, keep the rest. */
@@ -902,8 +1383,16 @@ export class ChaseScene {
   frame(f: ChaseFrame): void {
     const w = this.canvas.clientWidth;
     const h = this.canvas.clientHeight;
-    // Phones have dense screens and small GPUs: 1.5× looks the same and costs half as much.
-    const dpr = Math.min(matchMedia('(pointer: coarse)').matches ? 1.5 : 2, window.devicePixelRatio || 1);
+    // Frame time drives the quality: step down when frames come too slowly, back up with headroom.
+    const now = performance.now();
+    if (this.lastFrameAt) {
+      const changed = this.quality.frame(now - this.lastFrameAt);
+      if (changed) this.applyQuality(changed);
+    }
+    this.lastFrameAt = now;
+    this.clock += f.dt;
+    this.scenery?.update(this.clock);
+    const dpr = Math.min(this.dprCap, window.devicePixelRatio || 1);
     if (this.canvas.width !== Math.round(w * dpr) || this.canvas.height !== Math.round(h * dpr)) {
       this.renderer.setPixelRatio(dpr);
       this.renderer.setSize(w, h, false);
@@ -975,6 +1464,7 @@ export class ChaseScene {
   }
 
   dispose(): void {
+    this.scenery?.dispose();
     disposeTree(this.scene);
     for (const d of this.disposables) d.dispose();
     this.renderer.dispose();

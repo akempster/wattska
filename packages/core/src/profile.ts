@@ -13,6 +13,8 @@ export interface RiderProfile {
   heightCm: number;
   /** Functional threshold power, if known. Used for zones and ERG defaults. */
   ftpW?: number;
+  /** Highest heart rate (bpm), if known. Used for heart-rate zones. */
+  maxHrBpm?: number;
   /** Override the estimated drag area (m²). */
   cdaM2?: number;
   /** Rolling resistance coefficient. */
@@ -55,6 +57,7 @@ export function normaliseProfile(p: Partial<RiderProfile> | null | undefined): R
   out.bikeMassKg = num(p.bikeMassKg, 3, 40) ?? out.bikeMassKg;
   out.heightCm = num(p.heightCm, 100, 230) ?? out.heightCm;
   out.ftpW = num(p.ftpW, 50, 700);
+  out.maxHrBpm = num(p.maxHrBpm, 120, 230);
   out.cdaM2 = num(p.cdaM2, 0.15, 0.8);
   out.crr = num(p.crr, 0.001, 0.02) ?? out.crr;
   out.wheelCircumferenceM = num(p.wheelCircumferenceM, 1.5, 2.5) ?? out.wheelCircumferenceM;
@@ -89,4 +92,15 @@ export function totalMassKg(p: RiderProfile): number {
 /** Physical gear ratio when shifting is virtual: front ring over the single cog. */
 export function physicalRatio(p: RiderProfile): number {
   return (p.chainrings[0] ?? 50) / p.cogTeeth;
+}
+
+/**
+ * Heart-rate zone with a decimal, e.g. 3.7 = 70 % of the way through zone 3:
+ * five zones of 10 % of max HR from 50 % (the usual Garmin split). 1.0 at or
+ * below 50 %, at most 5.9.
+ */
+export function hrZone(bpm: number | null | undefined, maxHrBpm: number | null | undefined): number | null {
+  if (bpm == null || !maxHrBpm) return null;
+  const z = 1 + ((bpm / maxHrBpm) * 100 - 50) / 10;
+  return Math.floor(Math.max(1, Math.min(5.9, z)) * 10) / 10;
 }

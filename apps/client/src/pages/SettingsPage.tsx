@@ -1,6 +1,7 @@
 import { useSignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import { BUILD } from '../build.ts';
+import { QUALITY_PREFS, qualityPref, setQualityPref, type QualityPref } from '../views/chase/quality.ts';
 import { shell } from '@neutron/devices';
 import {
   effectiveCdA,
@@ -42,6 +43,29 @@ import {
   standUpSettings,
   updateActiveSetup,
 } from '../store.ts';
+
+/** 3D detail: kept on this device, since setups are shared between devices. */
+function QualityChoice() {
+  const q = useSignal<QualityPref>(qualityPref());
+  return (
+    <label>
+      3D quality on this device
+      <select
+        value={q.value}
+        onChange={(e) => {
+          q.value = (e.target as HTMLSelectElement).value as QualityPref;
+          setQualityPref(q.value);
+        }}
+      >
+        {QUALITY_PREFS.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
 
 function Num({
   label,
@@ -97,6 +121,7 @@ export function SettingsPage({ section }: { section?: string | null }) {
           <Num label="Bike weight (kg)" value={p.bikeMassKg} step={0.1} onChange={(v) => set({ bikeMassKg: v ?? 0 })} />
           <Num label="Height (cm)" value={p.heightCm} onChange={(v) => set({ heightCm: v ?? 0 })} />
           <Num label="FTP (W), if known" value={p.ftpW} onChange={(v) => set({ ftpW: v })} placeholder="unknown" />
+          <Num label="Max heart rate (bpm), for HR zones" value={p.maxHrBpm} onChange={(v) => set({ maxHrBpm: v })} placeholder="unknown" />
           <Num
             label="Drag area CdA (m²)"
             value={p.cdaM2}
@@ -231,6 +256,7 @@ function SetupsCard({ focus }: { focus: boolean }) {
           ))}
         </select>
       </label>
+      {s.view === 'chase' && <QualityChoice />}
       <label>
         Trainer connection
         <select

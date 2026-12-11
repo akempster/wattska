@@ -57,3 +57,27 @@ describe('route path', () => {
     expect(b.z).toBeCloseTo(a.z);
   });
 });
+
+describe('pathPose through junction corners', () => {
+  it('turns smoothly, without a step at each road point', async () => {
+    const { builtInWorld, courseRoute, pathPose: pose, routePath: rp } = await import('../src/index.ts');
+    const world = builtInWorld();
+    for (const course of world.courses) {
+      const route = courseRoute(world, course);
+      const path = rp(route);
+      let worstJump = 0;
+      let prev = pose(route, path, 0);
+      for (let d = 0.25; d < route.lengthM; d += 0.25) {
+        const p = pose(route, path, d);
+        const turn = Math.abs(Math.atan2(Math.sin(p.heading - prev.heading), Math.cos(p.heading - prev.heading)));
+        // Not at the loop's join, which is a short straight hop.
+        if (!route.loop || (d > 20 && d < route.lengthM - 20)) worstJump = Math.max(worstJump, turn);
+        // Position moves on smoothly too: about as far as the distance ridden.
+        expect(Math.hypot(p.x - prev.x, p.z - prev.z)).toBeLessThan(0.5);
+        prev = p;
+      }
+      // 0.25 m at a time round an 18 m radius is 0.014 rad; anything near the old 10 m steps would be far more.
+      expect(worstJump, course.id).toBeLessThan(0.03);
+    }
+  });
+});

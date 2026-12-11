@@ -6,7 +6,7 @@
 import { DEFAULT_FEEL, trainerGrade, type RideMode, type TrainerCommand, type TrainerFeel } from './control.ts';
 import { advance, DEFAULT_PHYSICS, type PhysicsParams } from './physics.ts';
 import { ghostState, ghostTimeAt, paceBot, type GhostTrack } from './ghost.ts';
-import { effectiveCdA, physicalRatio, totalMassKg, type RiderProfile } from './profile.ts';
+import { effectiveCdA, hrZone, physicalRatio, totalMassKg, type RiderProfile } from './profile.ts';
 import { clampGear, DEFAULT_GEAR, gearRatio, GEAR_COUNT, shiftedGrade } from './shifting.ts';
 import { elevationAt, gradeAt, positionAt, type Route } from './route.ts';
 import { clampLane, DEFAULT_LANE, LANES, nearestLane, racingLine, racingLineAt, steerToward } from './lanes.ts';
@@ -584,6 +584,7 @@ export class RideEngine {
       power3sW: p3.length ? Math.round(p3.reduce((a, s) => a + s.powerW!, 0) / p3.length) : c.powerW,
       cadenceRpm: c.cadenceRpm,
       heartRateBpm: c.heartRateBpm,
+      hrZone: hrZone(c.heartRateBpm, this.profile.maxHrBpm),
       trainerSpeedKmh: this.tel.trainerSpeedKmh ?? null,
       position: positionAt(this.route, this.distanceM),
       lateralM: Math.round(this.lateralM * 100) / 100,
