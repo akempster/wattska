@@ -932,6 +932,49 @@ fieldset.ghosts input.watts {
   display: block;
   height: 100%;
 }
+.junction-callout {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px 8px;
+  border-radius: 14px;
+  background: #0d1117d9;
+  font-size: 15px;
+}
+.junction-callout .hint {
+  color: var(--muted);
+  font-size: 13px;
+}
+.junction-callout .ways {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+.junction-callout .way {
+  padding: 3px 10px;
+  border-radius: 10px;
+  border: 1px solid #ffffff33;
+  color: var(--muted);
+}
+.junction-callout .way.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+.junction-callout .arrow {
+  font-weight: 700;
+}
+.junction-callout .to {
+  font-size: 12px;
+  opacity: 0.85;
+}
+.junction-callout .course {
+  margin-left: 4px;
+  color: #f0b429;
+}
 .ghost-bar {
   display: flex;
   flex-wrap: wrap;

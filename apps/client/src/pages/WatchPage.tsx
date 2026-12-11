@@ -1,6 +1,6 @@
 import { signal, useSignal } from '@preact/signals';
-import { useEffect } from 'preact/hooks';
-import { extrapolateSnapshot, type LiveFrame, type ViewId, type RideSnapshot, type Route, type Workout } from '@neutron/core';
+import { useEffect, useMemo } from 'preact/hooks';
+import { extrapolateSnapshot, navRoute, type LiveFrame, type ViewId, type RideSnapshot, type Route, type Workout } from '@neutron/core';
 import { loadRoute, loadWorkout, ride } from '../store.ts';
 import { RideScene, ViewToggle } from './RidePage.tsx';
 
@@ -68,7 +68,11 @@ export function WatchPage() {
   }, []);
 
   const f = frame.value?.f ?? null;
-  const routeId = f?.snap.routeId;
+  // In a connected world the ride road is rebuilt from the legs the rider has taken.
+  const nav = f?.snap.nav ?? null;
+  const navKey = nav ? `${nav.courseId}|${nav.legs.map((l) => (l.reverse ? '-' : '+') + l.road).join(',')}` : '';
+  const navRoad = useMemo(() => (nav ? navRoute(nav) : null), [navKey]);
+  const routeId = nav ? undefined : f?.snap.routeId;
   const workoutId = f?.snap.workout?.id;
   useEffect(() => {
     route.value = null;
@@ -129,7 +133,7 @@ export function WatchPage() {
       <RideScene
         view={watchView.value}
         s={view.value}
-        route={route.value}
+        route={navRoad ?? route.value}
         ftpW={f.ftpW}
         hud={f.hud}
         workout={workout.value}

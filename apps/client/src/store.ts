@@ -772,9 +772,10 @@ export function controlAction(a: ControlAction, by = 'screen'): void {
       break;
     case 'turn-left':
     case 'turn-right': {
+      // At a junction this picks the way on; elsewhere it moves a lane (and takes over from the racing line).
       const wasLine = eng.racingLine;
       eng.steer(a === 'turn-left' ? -1 : 1);
-      if (wasLine) setRacingLine(false);
+      if (wasLine && !eng.racingLine) setRacingLine(false);
       break;
     }
     case 'racing-line':

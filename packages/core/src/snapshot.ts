@@ -1,3 +1,5 @@
+import type { NavSnapshot } from './nav.ts';
+
 /**
  * RideSnapshot — the one message every view consumes.
  *
@@ -70,6 +72,8 @@ export interface RideSnapshot {
   /** True while following the racing line on its own (added in 0.2; optional). */
   racingLine?: boolean;
   ghosts: GhostState[];
+  /** In a connected world: the ride road's legs and the next junction (added in 0.2; optional). */
+  nav?: NavSnapshot | null;
   /** Present when riding a structured workout. */
   workout: WorkoutStatus | null;
 }

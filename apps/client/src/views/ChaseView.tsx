@@ -22,6 +22,10 @@ export function ChaseView({
   const glRef = useRef<HTMLCanvasElement>(null);
   const stripRef = useRef<HTMLCanvasElement>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  // In a connected world the ride road changes at junctions; the world itself doesn't, so the scene is kept.
+  const routeRef = useRef(route);
+  routeRef.current = route;
+  const worldKey = route.world ?? route.id;
 
   useEffect(() => {
     let raf = 0;
@@ -36,6 +40,7 @@ export function ChaseView({
         log(`3D view: built ${route.name} in ${Math.round(performance.now() - t0)} ms`);
         setState('ready');
         let shownD = source.peek()?.distanceM ?? 0;
+        let shownRoute = route;
         let last = performance.now();
         const ghostSmoother = new GhostSmoother();
         const draw = () => {
@@ -44,6 +49,11 @@ export function ChaseView({
           const dt = Math.min(0.1, (now - last) / 1000);
           last = now;
           const s = source.peek();
+          const route = routeRef.current;
+          if (route !== shownRoute) {
+            scene!.setRoute(route);
+            shownRoute = route;
+          }
           const ghosts = ghostSmoother.update(s, now);
           // Extrapolate between snapshots, then ease towards it, as the profile view does.
           let target = s ? s.distanceM + (s.state === 'riding' ? (s.speedMs * (Date.now() - s.t)) / 1000 : 0) : 0;
@@ -83,7 +93,8 @@ export function ChaseView({
       cancelAnimationFrame(raf);
       scene?.dispose();
     };
-  }, [route, source, standing]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- rebuilt per world, not per ride road
+  }, [worldKey, source, standing]);
 
   if (state === 'failed') return <ProfileView route={route} source={source} standing={standing} />;
   return (

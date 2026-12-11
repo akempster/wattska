@@ -5,13 +5,15 @@
  */
 import { DEFAULT_FEEL, trainerGrade, type RideMode, type TrainerCommand, type TrainerFeel } from './control.ts';
 import { advance, DEFAULT_PHYSICS, type PhysicsParams } from './physics.ts';
-import { ghostState, paceBot, type GhostTrack } from './ghost.ts';
+import { ghostState, ghostTimeAt, paceBot, type GhostTrack } from './ghost.ts';
 import { effectiveCdA, physicalRatio, totalMassKg, type RiderProfile } from './profile.ts';
 import { clampGear, DEFAULT_GEAR, gearRatio, GEAR_COUNT, shiftedGrade } from './shifting.ts';
 import { elevationAt, gradeAt, positionAt, type Route } from './route.ts';
 import { clampLane, DEFAULT_LANE, LANES, nearestLane, racingLine, racingLineAt, steerToward } from './lanes.ts';
 import { routePath } from './path.ts';
-import type { RideSnapshot } from './snapshot.ts';
+import { WorldNav, type CourseSection } from './nav.ts';
+import type { GhostState, RideSnapshot } from './snapshot.ts';
+import { courseRoute } from './world.ts';
 import { computeStats, type RideStats } from './stats.ts';
 import { guessFtp, stepTarget, workoutAt, workoutDuration, type Workout } from './workout.ts';
 
@@ -65,6 +67,8 @@ export interface RideRecord {
   stats: RideStats;
   workout?: { id: string; name: string; completed: boolean; ftpW: number };
   standUp?: { prompted: number; completed: number };
+  /** In a connected world: the stretches that followed a course (docs/world.md). */
+  sections?: CourseSection[];
 }
 
 export interface RideOptions {
@@ -90,13 +94,20 @@ export interface RideOptions {
   ghosts?: GhostTrack[];
   /** Follow the racing line instead of holding a lane. */
   racingLine?: boolean;
+  /** Junction navigation for a course in a connected world; found from the route when left out. */
+  nav?: WorldNav | null;
 }
 
 const STALE_MS = 3000;
 const AUTOPAUSE_MS = 3000;
 
 export class RideEngine {
-  readonly route: Route;
+  /** The road being ridden. In a connected world it grows and changes as you choose ways at junctions. */
+  route: Route;
+  /** The route chosen at the start (the course, in a world): what the ride is filed under. */
+  readonly routeId: string;
+  readonly routeName: string;
+  readonly nav: WorldNav | null;
   profile: RiderProfile;
   feel: TrainerFeel;
   mode: RideMode;
@@ -143,9 +154,13 @@ export class RideEngine {
   /** Where across the road the rider is now (m from the centre line, + = right). */
   lateralM = LANES[DEFAULT_LANE]!;
   private line: Float32Array | null = null;
+  private ghostAnchor: { sectionFromM: number; courseFromM: number; movingS: number } | null = null;
 
   constructor(opts: RideOptions) {
-    this.route = opts.route;
+    this.routeId = opts.route.id;
+    this.routeName = opts.route.name;
+    this.nav = opts.nav === undefined ? WorldNav.forRoute(opts.route) : opts.nav;
+    this.route = this.nav ? this.nav.route() : opts.route;
     this.profile = opts.profile;
     this.feel = opts.feel ?? { ...DEFAULT_FEEL };
     this.mode = opts.mode ?? 'sim';
@@ -170,8 +185,28 @@ export class RideEngine {
     return (this.line ??= racingLine(this.route, routePath(this.route)));
   }
 
-  /** Move one lane left (-1) or right (+1). Takes over from the racing line. Returns true if the lane changed. */
+  /**
+   * Left/Right: near a junction they pick the way on; elsewhere they move a
+   * lane. Returns true if something changed.
+   */
   steer(dir: -1 | 1): boolean {
+    if (this.nav && this.state !== 'finished' && this.nav.junction(this.distanceM)) {
+      const changed = this.nav.choose(this.distanceM, dir);
+      if (changed) this.rerouted();
+      return changed;
+    }
+    return this.changeLane(dir);
+  }
+
+  /** The ride road changed: pick it up. */
+  private rerouted(): void {
+    this.route = this.nav!.route();
+    this.line = null;
+    if (this.racingLine) this.ensureLine();
+  }
+
+  /** Move one lane left (-1) or right (+1). Takes over from the racing line. Returns true if the lane changed. */
+  changeLane(dir: -1 | 1): boolean {
     if (this.racingLine) {
       this.racingLine = false;
       this.lane = nearestLane(this.lateralM);
@@ -190,6 +225,13 @@ export class RideEngine {
 
   /** Where the rider is heading across the road. */
   private lateralTarget(): number {
+    // Coming up to a junction, drift to the side you're turning to.
+    const j = this.nav?.junction(this.distanceM);
+    if (j && j.atD - this.distanceM < 150) {
+      const turn = j.options[j.choice]!.turn;
+      if (turn < -0.35) return LANES[0]!;
+      if (turn > 0.35) return LANES[LANES.length - 1]!;
+    }
     if (!this.racingLine) return LANES[this.lane]!;
     return racingLineAt(this.route, this.ensureLine(), this.distanceM);
   }
@@ -233,8 +275,36 @@ export class RideEngine {
 
   /** A steady-power bot on this route with the rider's own physics. */
   paceBot(powerW: number): GhostTrack {
-    const maxM = this.route.loop ? Math.max(this.route.lengthM, 100_000) : this.route.lengthM;
-    return paceBot(this.route, powerW, this.phys, maxM);
+    // In a world the bot rides the course, lap after lap, whatever way you go.
+    const r = this.nav ? courseRoute(this.nav.world, this.nav.course) : this.route;
+    const maxM = r.loop ? Math.max(r.lengthM, 100_000) : r.lengthM;
+    return paceBot(r, powerW, this.phys, maxM);
+  }
+
+  /**
+   * Ghosts ride the starting course. In a world they show only while you're
+   * on it; rejoining part way round, each ghost starts level with you on
+   * its own time from that point.
+   */
+  private ghostStates(): GhostState[] {
+    const movingS = this.movingMs / 1000;
+    if (!this.nav) return this.ghosts.map((g) => ghostState(g, movingS, this.distanceM, this.speedMs));
+    const on = this.nav.courseDistance(this.distanceM);
+    if (!on) {
+      this.ghostAnchor = null;
+      return [];
+    }
+    if (!this.ghostAnchor || this.ghostAnchor.sectionFromM !== on.sectionFromM) {
+      const courseFrom = on.courseD - (this.distanceM - on.sectionFromM);
+      this.ghostAnchor = { sectionFromM: on.sectionFromM, courseFromM: courseFrom, movingS: movingS - (this.distanceM - on.sectionFromM) / Math.max(1, this.speedMs) };
+      if (on.sectionFromM === 0) this.ghostAnchor.movingS = 0;
+    }
+    const a = this.ghostAnchor;
+    return this.ghosts.map((g) => {
+      const t0 = a.courseFromM > 0 ? (ghostTimeAt(g, a.courseFromM) ?? 0) : 0;
+      const gs = ghostState(g, t0 + movingS - a.movingS, on.courseD, this.speedMs);
+      return { ...gs, distanceM: gs.distanceM - on.courseD + this.distanceM };
+    });
   }
 
   private physicsFor(p: RiderProfile): PhysicsParams {
@@ -343,6 +413,7 @@ export class RideEngine {
     const grade = gradeAt(this.route, this.distanceM);
     this.speedMs = advance(this.speedMs, p, grade, dt, this.phys);
     this.distanceM += this.speedMs * dt;
+    if (this.nav?.update(this.distanceM)) this.rerouted();
     if (!this.route.loop && this.distanceM >= this.route.lengthM) {
       this.distanceM = this.route.lengthM;
     }
@@ -484,7 +555,7 @@ export class RideEngine {
       ergWatts: this.ergWatts,
       difficultyPct: this.feel.difficultyPct,
       gear: this.virtualShifting ? { n: this.gear, of: GEAR_COUNT, ratio: gearRatio(this.gear) } : null,
-      routeId: this.route.id,
+      routeId: this.routeId,
       distanceM: this.distanceM,
       routeLengthM: this.route.lengthM,
       lapDistanceM: this.distanceM - this.lapStart.d,
@@ -502,7 +573,8 @@ export class RideEngine {
       position: positionAt(this.route, this.distanceM),
       lateralM: Math.round(this.lateralM * 100) / 100,
       racingLine: this.racingLine,
-      ghosts: this.ghosts.map((g) => ghostState(g, this.movingMs / 1000, this.distanceM, this.speedMs)),
+      ghosts: this.ghostStates(),
+      nav: this.nav ? this.nav.snapshot(this.distanceM) : null,
       workout: this.workoutStatus(),
     };
   }
@@ -531,8 +603,8 @@ export class RideEngine {
       id: this.id,
       startedAt: this.startedAt,
       endedAt: now,
-      routeId: this.route.id,
-      routeName: this.route.name,
+      routeId: this.routeId,
+      routeName: this.routeName,
       geo: this.route.geo,
       samples: this.samples.slice(),
       laps,
@@ -542,8 +614,9 @@ export class RideEngine {
     };
   }
 
-  private extras(): Pick<RideRecord, 'workout' | 'standUp'> {
+  private extras(): Pick<RideRecord, 'workout' | 'standUp' | 'sections'> {
     return {
+      sections: this.nav ? this.nav.sections(this.distanceM) : undefined,
       workout: this.workout
         ? { id: this.workout.id, name: this.workout.name, completed: workoutAt(this.workout, this.workoutTimeS).done, ftpW: this.ftpW }
         : undefined,
@@ -563,8 +636,8 @@ export class RideEngine {
       id: this.id,
       startedAt: this.startedAt,
       endedAt: now,
-      routeId: this.route.id,
-      routeName: this.route.name,
+      routeId: this.routeId,
+      routeName: this.routeName,
       geo: this.route.geo,
       samples: this.samples,
       laps: this.laps,

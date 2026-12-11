@@ -632,7 +632,8 @@ function furniture(route: Route, path: RoutePath): THREE.Object3D {
     group.add(a);
   };
   arch(0);
-  if (!route.loop) arch(route.lengthM);
+  // A ride road in a world has no finish: its end is just as far as it's planned.
+  if (!route.loop && !route.world) arch(route.lengthM);
   // Summit flags.
   const flagMat = new THREE.MeshLambertMaterial({ color: '#e5534b', side: THREE.DoubleSide });
   for (const c of findClimbs(route)) {
@@ -648,6 +649,19 @@ function furniture(route: Route, path: RoutePath): THREE.Object3D {
     group.add(pole, flag, label);
   }
   return group;
+}
+
+/** Free the geometry, materials and textures under an object. */
+function disposeTree(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.geometry && m.geometry !== BAR) m.geometry.dispose();
+    const mat = m.material as THREE.Material | THREE.Material[] | undefined;
+    for (const x of Array.isArray(mat) ? mat : mat ? [mat] : []) {
+      (x as THREE.MeshBasicMaterial).map?.dispose();
+      x.dispose();
+    }
+  });
 }
 
 // ------------------------------------------------------------------ cyclist
@@ -790,6 +804,7 @@ export class ChaseScene {
 
   private canvas: HTMLCanvasElement;
   private route: Route;
+  private furniture: THREE.Object3D;
 
   constructor(canvas: HTMLCanvasElement, route: Route) {
     this.canvas = canvas;
@@ -827,10 +842,21 @@ export class ChaseScene {
     this.scene.add(far);
 
     const roadLen = lines.reduce((a, l) => a + l.x.length * 10, 0);
-    this.scene.add(groundMesh(this.ground, lines), roadMeshes(lines), trees(this.ground, roadLen, seed), furniture(route, this.path));
+    this.furniture = furniture(route, this.path);
+    this.scene.add(groundMesh(this.ground, lines), roadMeshes(lines), trees(this.ground, roadLen, seed), this.furniture);
     if (world) this.scene.add(junctions(world, this.ground));
     this.rider = makeCyclist(RIDER_COLOUR, false);
     this.scene.add(this.rider.group);
+  }
+
+  /** A new ride road in the same world (after a junction): move the roadside furniture, keep the rest. */
+  setRoute(route: Route): void {
+    this.route = route;
+    this.path = routePath(route);
+    this.scene.remove(this.furniture);
+    disposeTree(this.furniture);
+    this.furniture = furniture(route, this.path);
+    this.scene.add(this.furniture);
   }
 
   private skyTexture(): THREE.Texture {
@@ -937,15 +963,7 @@ export class ChaseScene {
   }
 
   dispose(): void {
-    this.scene.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.geometry && m.geometry !== BAR) m.geometry.dispose();
-      const mat = m.material as THREE.Material | THREE.Material[] | undefined;
-      for (const x of Array.isArray(mat) ? mat : mat ? [mat] : []) {
-        (x as THREE.MeshBasicMaterial).map?.dispose();
-        x.dispose();
-      }
-    });
+    disposeTree(this.scene);
     for (const d of this.disposables) d.dispose();
     this.renderer.dispose();
   }

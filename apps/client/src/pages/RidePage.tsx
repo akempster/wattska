@@ -1,6 +1,6 @@
 import { useSignal, type ReadonlySignal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
-import { climbAhead, findClimbs, fmtDuration, fmtKm, guessFtp, type CareerDelta, type Climb, type GhostState, type HudTileId, type RideGhostChoice, type RideMode, type RideSnapshot, type Route, type StandUpPrompt, type ViewId, type Workout } from '@neutron/core';
+import { climbAhead, findClimbs, fmtDuration, fmtKm, guessFtp, type CareerDelta, type Climb, type GhostState, type Junction, type HudTileId, type RideGhostChoice, type RideMode, type RideSnapshot, type Route, type StandUpPrompt, type ViewId, type Workout } from '@neutron/core';
 import { AchievementBadge, LevelBar, recordValue } from '../views/Career.tsx';
 import { api, downloadBytes, type PersonalBest } from '../api.ts';
 import { bluetoothAvailable } from '@neutron/devices';
@@ -589,6 +589,28 @@ function ClimbCallout({ route, d }: { route: Route; d: number }) {
   );
 }
 
+/** The coming junction: the ways on, left to right, with your choice lit up. */
+function JunctionCallout({ j, d, controls }: { j: Junction; d: number; controls: boolean }) {
+  const arrow = (turn: number) => (turn < -2.2 ? '↰' : turn < -0.35 ? '←' : turn > 2.2 ? '↱' : turn > 0.35 ? '→' : '↑');
+  const toGo = Math.max(0, j.atD - d);
+  return (
+    <div class="junction-callout">
+      <div class="where">
+        {j.name} in <b>{toGo >= 1000 ? `${(toGo / 1000).toFixed(1)} km` : `${Math.max(10, Math.round(toGo / 10) * 10)} m`}</b>
+        {controls && <span class="hint"> · Left / Right to choose</span>}
+      </div>
+      <div class="ways">
+        {j.options.map((o, i) => (
+          <span key={o.leg.road} class={`way${i === j.choice ? ' on' : ''}`}>
+            <span class="arrow">{arrow(o.turn)}</span> {o.road} <span class="to">to {o.toward}</span>
+            {o.course && <span class="course" title="Your course">★</span>}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Gap to each ghost: positive = ghost ahead of you. */
 function GhostBar({ ghosts }: { ghosts: GhostState[] }) {
   return (
@@ -653,6 +675,7 @@ export function RideScene({
         ))}
       {s && <Hud s={s} ftp={ftpW ?? undefined} tiles={hud} />}
       <div class="ride-mid">
+        {s?.nav?.junction && <JunctionCallout j={s.nav.junction} d={s.distanceM} controls={controls} />}
         {s && route && <ClimbCallout route={route} d={s.distanceM} />}
         {s && s.ghosts.length > 0 && <GhostBar ghosts={s.ghosts} />}
       </div>
@@ -687,7 +710,7 @@ function Riding() {
       <RideScene
         view={activeSetup.value.view}
         s={s}
-        route={route.value}
+        route={eng.nav ? eng.route : route.value}
         ftpW={s?.workout?.ftpW ?? profile.value.ftpW ?? null}
         hud={activeSetup.value.hud}
         workout={eng.workout ?? null}
