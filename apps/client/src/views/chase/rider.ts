@@ -34,8 +34,8 @@ const shared = <T extends THREE.BufferGeometry>(g: T): T => {
   g.userData.shared = true;
   return g;
 };
-/** A unit-length round limb along +x. */
-const LIMB = shared(new THREE.CylinderGeometry(1, 1, 1, 8, 1, true).rotateZ(-Math.PI / 2).translate(0.5, 0, 0));
+/** A unit-length round limb along +x, closed at both ends (an open end showed as a hole from behind). */
+const LIMB = shared(new THREE.CylinderGeometry(1, 1, 1, 8, 1, false).rotateZ(-Math.PI / 2).translate(0.5, 0, 0));
 /** The torso: wider at the shoulder end (+x). */
 const TORSO = shared(new THREE.CylinderGeometry(1, 0.78, 1, 10, 1, false).rotateZ(-Math.PI / 2).translate(0.5, 0, 0));
 const BALL = shared(new THREE.IcosahedronGeometry(1, 1));
@@ -193,7 +193,7 @@ export function makeCyclist(look: CyclistLook): Cyclist {
   const cranks = [limb(tyreM, 0.012, 0.012, LIMB), limb(tyreM, 0.012, 0.012, LIMB)];
 
   // ---- rider
-  const pelvis = ball(shortsM, 0.12, 0.1, 0.16);
+  const pelvis = ball(shortsM, 0.13, 0.11, 0.19);
   const torso = limb(jerseyM, 0.13, 0.18, TORSO);
   const neck = limb(skinM, 0.045);
   const head = ball(skinM, 0.095, 0.105, 0.09);
@@ -206,6 +206,8 @@ export function makeCyclist(look: CyclistLook): Cyclist {
   const elbows = [ball(skinM, 0.045), ball(skinM, 0.045)];
   const forearms = [limb(skinM, 0.042), limb(skinM, 0.042)];
   const hands = [ball(darkM, 0.045, 0.04, 0.04), ball(darkM, 0.045, 0.04, 0.04)];
+  // Each thigh starts in a ball of shorts, so its top never shows past the pelvis on the upstroke.
+  const hips = [ball(shortsM, 0.085), ball(shortsM, 0.085)];
   const thighs = [limb(shortsM, 0.078), limb(shortsM, 0.078)];
   const knees = [ball(skinM, 0.058), ball(skinM, 0.058)];
   const shins = [limb(skinM, 0.052), limb(skinM, 0.052)];
@@ -249,6 +251,7 @@ export function makeCyclist(look: CyclistLook): Cyclist {
       const h = V(hip.x, hip.y - 0.03, hip.z + z);
       const knee = joint(h, pedal, LEG, LEG, 1);
       knee.z = z + hip.z * 0.5;
+      hips[s]!.position.copy(h);
       thighs[s]!(h, knee);
       knees[s]!.position.copy(knee);
       shins[s]!(knee, V(pedal.x, pedal.y + 0.04, z));
