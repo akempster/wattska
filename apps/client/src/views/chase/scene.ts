@@ -24,6 +24,7 @@ import {
 import { bank, carveForWater, sceneryMeshes, wet, type SceneryMeshes } from './landmarks.ts';
 import { distantHills } from './hills.ts';
 import { fieldBoundaries, type Boundaries } from './hedges.ts';
+import { fieldLife, type Fields } from './fields.ts';
 import { makeCyclist, type Cyclist } from './rider.ts';
 import { QualityGovernor, qualityPref, type DeviceHints, type QualityLevel } from './quality.ts';
 
@@ -1128,6 +1129,8 @@ export class ChaseScene {
   private hills: THREE.Mesh;
   /** Hedges and stone walls, and how far away they're still drawn (by quality level). */
   private boundaries!: Boundaries;
+  /** Sheep, cows and hay bales; drawn as far as the hedges. */
+  private fields!: Fields;
   private boundaryView = 900;
   /** Sky and hills, drawn before the world. */
   private backdrop = new THREE.Scene();
@@ -1262,6 +1265,22 @@ export class ChaseScene {
           built.some((l) => (x - l.x) ** 2 + (z - l.z) ** 2 < 16 * 16),
       });
       this.scene.add(this.boundaries.group);
+      // Sheep, cows and hay bales in the open fields beyond.
+      this.fields = fieldLife({
+        seed,
+        roadLengthM: roadLen,
+        roadPoint: (r) => g.roadPoint(r),
+        height: (x, z) => g.surface?.(x, z) ?? g.height(x, z).h,
+        roadDist: (x, z) => g.nearest(x, z, 40)?.dist ?? Infinity,
+        // Where the tree scatter puts woods (see trees()).
+        wooded: (x, z) => g.hills(x, z) - 12 >= -10,
+        skip: (x, z) =>
+          !!g.wet?.(x, z) ||
+          (g.sand?.(x, z) ?? 0) > 0 ||
+          bridges.some((b) => (x - b.x) ** 2 + (z - b.z) ** 2 < (b.r + 30) ** 2) ||
+          built.some((l) => (x - l.x) ** 2 + (z - l.z) ** 2 < 25 * 25),
+      });
+      this.scene.add(this.fields.group);
     }
     if (scenery) {
       const g = this.ground;
@@ -1431,6 +1450,7 @@ export class ChaseScene {
     this.camera.lookAt(this.camLook);
     this.hills.position.set(this.camPos.x, 0, this.camPos.z);
     this.boundaries.update(this.camPos.x, this.camPos.z, this.boundaryView);
+    this.fields.update(this.camPos.x, this.camPos.z, this.boundaryView);
 
     // The sun's shadow box follows the rider.
     this.sun.position.set(pos.x - 60, pos.y + 110, pos.z - 35);

@@ -6,6 +6,7 @@
  * quality level).
  */
 import * as THREE from 'three';
+import { InstanceBlocks } from './blocks.ts';
 import type { RoadLine } from './scene.ts';
 
 export interface BoundaryOptions {
@@ -28,8 +29,6 @@ export interface Boundaries {
   counts: { hedge: number; wall: number };
 }
 
-/** Block size for culling (m). */
-const BLOCK = 400;
 /** Above this (m) boundaries are stone walls. */
 const UPLAND = 110;
 /** Shortest run worth drawing, in pieces (about 10 m each). */
@@ -80,24 +79,19 @@ export function fieldBoundaries(o: BoundaryOptions): Boundaries {
   const rand = rng(o.seed ^ 0x4ed6e);
   const hedgeGeo = run(0.22, 0.75, 7);
   const wallGeo = run(0.05, 0.6, 5);
-  type Piece = { m: THREE.Matrix4; c: THREE.Color };
-  const blocks = new Map<string, { hedge: Piece[]; wall: Piece[]; x: number; z: number }>();
   const counts = { hedge: 0, wall: 0 };
 
   const euler = new THREE.Euler(0, 0, 0, 'YZX');
   const q = new THREE.Quaternion();
   const off = o.roadWidth / 2 + 2.4;
 
+  // Double-sided: the pieces are thin shells, and flat shading lights them the same either way.
+  const blocks = new InstanceBlocks([
+    { geo: hedgeGeo, mat: new THREE.MeshLambertMaterial({ flatShading: true, side: THREE.DoubleSide }) },
+    { geo: wallGeo, mat: new THREE.MeshLambertMaterial({ flatShading: true, side: THREE.DoubleSide }) },
+  ]);
   const place = (p: { m: THREE.Matrix4; c: THREE.Color; wall: boolean; x: number; z: number }) => {
-    const bx = Math.floor(p.x / BLOCK);
-    const bz = Math.floor(p.z / BLOCK);
-    const key = `${bx},${bz}`;
-    let b = blocks.get(key);
-    if (!b) {
-      b = { hedge: [], wall: [], x: (bx + 0.5) * BLOCK, z: (bz + 0.5) * BLOCK };
-      blocks.set(key, b);
-    }
-    (p.wall ? b.wall : b.hedge).push({ m: p.m, c: p.c });
+    blocks.add(p.wall ? 1 : 0, p.m, p.c, p.x, p.z);
     counts[p.wall ? 'wall' : 'hedge']++;
   };
 
@@ -191,39 +185,10 @@ export function fieldBoundaries(o: BoundaryOptions): Boundaries {
     }
   }
 
-  const group = new THREE.Group();
-  // Double-sided: the pieces are thin shells, and flat shading lights them the same either way.
-  const hedgeMat = new THREE.MeshLambertMaterial({ flatShading: true, side: THREE.DoubleSide });
-  const wallMat = new THREE.MeshLambertMaterial({ flatShading: true, side: THREE.DoubleSide });
-  const shown: { obj: THREE.Object3D; x: number; z: number }[] = [];
-  for (const b of blocks.values()) {
-    const g = new THREE.Group();
-    for (const [pieces, geo, mat] of [
-      [b.hedge, hedgeGeo, hedgeMat],
-      [b.wall, wallGeo, wallMat],
-    ] as const) {
-      if (!pieces.length) continue;
-      const im = new THREE.InstancedMesh(geo, mat, pieces.length);
-      pieces.forEach((p, i) => {
-        im.setMatrixAt(i, p.m);
-        im.setColorAt(i, p.c);
-      });
-      im.castShadow = true;
-      im.receiveShadow = true;
-      im.computeBoundingSphere();
-      g.add(im);
-    }
-    group.add(g);
-    shown.push({ obj: g, x: b.x, z: b.z });
-  }
-
-  const reach = BLOCK * 0.71;
+  blocks.build();
   return {
-    group,
+    group: blocks.group,
     counts,
-    update(camX, camZ, viewM) {
-      const r = viewM + reach;
-      for (const s of shown) s.obj.visible = (s.x - camX) ** 2 + (s.z - camZ) ** 2 < r * r;
-    },
+    update: (camX, camZ, viewM) => blocks.update(camX, camZ, viewM),
   };
 }
