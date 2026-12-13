@@ -1118,3 +1118,13 @@ fieldset.ghosts input.watts {
 .ghost-gap.behind b {
   color: #3fb950;
 }
+
+/* Heart-rate drift under the HR zones on the ride page. */
+.drift {
+  margin: 12px 0 0;
+  line-height: 1.5;
+}
+.drift .hint {
+  display: block;
+  font-size: 0.85em;
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bestRideHr, maxHrToOffer, peakHr } from '../src/index.ts';
+import { bestRideHr, DRIFT_WARMUP_S, hrDrift, maxHrToOffer, peakHr } from '../src/index.ts';
 
 describe('max heart rate from rides', () => {
   it('takes the highest heart rate held for five seconds, ignoring spikes and noise', () => {
@@ -35,5 +35,34 @@ describe('time in heart-rate zones', () => {
     const { hrZoneSeconds } = await import('../src/index.ts');
     // Max 200: 90 → below Z1 (counts as Z1), 110 Z1, 130 Z2, 150 Z3, 170 Z4, 190 Z5.
     expect(hrZoneSeconds([90, 110, 130, 150, 150, 170, 190, null, 250], 200)).toEqual([2, 1, 2, 1, 1]);
+  });
+});
+
+describe('hrDrift', () => {
+  const ride = (n: number, hr: (i: number) => number | null, w = 200) =>
+    Array.from({ length: n }, (_, i) => ({ powerW: w, heartRateBpm: hr(i) }));
+
+  it('is null for a short ride', () => {
+    expect(hrDrift(ride(DRIFT_WARMUP_S + 600, () => 140))).toBeNull();
+  });
+
+  it('is zero when heart rate holds', () => {
+    expect(hrDrift(ride(3600, () => 140))?.pct).toBe(0);
+  });
+
+  it('measures heart rate rising at the same power', () => {
+    // 140 bpm in the first half (after warm-up), 150 in the second.
+    const n = 3600;
+    const mid = DRIFT_WARMUP_S + (n - DRIFT_WARMUP_S) / 2;
+    const d = hrDrift(ride(n, (i) => (i < mid ? 140 : 150)))!;
+    expect(d.first).toEqual({ powerW: 200, hrBpm: 140 });
+    expect(d.second).toEqual({ powerW: 200, hrBpm: 150 });
+    expect(d.pct).toBeCloseTo(6.7, 1);
+  });
+
+  it('skips coasting and missing heart rate', () => {
+    const s = ride(3600, (i) => (i % 10 === 0 ? null : 140));
+    for (let i = 0; i < s.length; i += 7) s[i]!.powerW = 0;
+    expect(hrDrift(s)?.pct).toBe(0);
   });
 });

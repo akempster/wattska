@@ -65,3 +65,39 @@ export function hrZoneSeconds(hr: readonly (number | null | undefined)[], maxHrB
   }
   return out;
 }
+
+/** Heart-rate drift needs this many usable seconds (after the warm-up) to mean anything. */
+export const DRIFT_MIN_S = 20 * 60;
+/** The first minutes are left out: heart rate is still settling. */
+export const DRIFT_WARMUP_S = 5 * 60;
+
+export interface HrDrift {
+  /** How much power per heartbeat fell from the first half to the second, in % (positive = drift). */
+  pct: number;
+  first: { powerW: number; hrBpm: number };
+  second: { powerW: number; hrBpm: number };
+}
+
+/**
+ * Aerobic decoupling (Pa:HR): power per beat in the first half against the second,
+ * from 1 Hz samples, after a warm-up. Only seconds with both pedalling power and a
+ * sane heart rate count. Under about 5 % on a steady ride means the aerobic base held up.
+ * Null when there's too little to go on.
+ */
+export function hrDrift(samples: readonly { powerW: number | null; heartRateBpm: number | null }[]): HrDrift | null {
+  const use = samples
+    .slice(DRIFT_WARMUP_S)
+    .filter((s) => s.powerW != null && s.powerW > 0 && s.heartRateBpm != null && s.heartRateBpm >= MIN_BPM && s.heartRateBpm <= MAX_BPM);
+  if (use.length < DRIFT_MIN_S) return null;
+  const half = Math.floor(use.length / 2);
+  const avg = (xs: typeof use) => ({
+    powerW: xs.reduce((a, s) => a + s.powerW!, 0) / xs.length,
+    hrBpm: xs.reduce((a, s) => a + s.heartRateBpm!, 0) / xs.length,
+  });
+  const first = avg(use.slice(0, half));
+  const second = avg(use.slice(half));
+  const ef1 = first.powerW / first.hrBpm;
+  const ef2 = second.powerW / second.hrBpm;
+  const round = (v: { powerW: number; hrBpm: number }) => ({ powerW: Math.round(v.powerW), hrBpm: Math.round(v.hrBpm) });
+  return { pct: Math.round(((ef1 - ef2) / ef1) * 1000) / 10, first: round(first), second: round(second) };
+}

@@ -5,6 +5,7 @@ import { log, reloadApp, ride, snap, standUpPrompt } from '../store.ts';
 import { drawStrip, ProfileView } from './ProfileView.tsx';
 import type { ChaseScene } from './chase/scene.ts';
 import { describeLevel } from './chase/quality.ts';
+import { describePhone, heatName, readPhone } from './chase/phone.ts';
 import { tracer } from '@neutron/devices';
 import { GhostSmoother } from './ghostSmoothing.ts';
 
@@ -57,6 +58,10 @@ export function ChaseView({
           const msg = `3D quality ${sc.qualityAuto ? 'auto' : 'fixed'}, starting ${l.name} (${l.detail}) · ${h.coarse ? 'touch' : 'desktop'}, ${h.cores} cores${h.memoryGb ? `, ${h.memoryGb} GB` : ''}${h.gpu ? `, ${h.gpu}` : ''}`;
           log(msg);
           tracer.event('3d', msg);
+          void readPhone().then((p) => {
+            const phone = describePhone(p);
+            if (phone && !gone) tracer.event('3d', `Phone at start: ${phone}`);
+          });
         }
         sc.onQuality = (q, fps) => {
           const l = describeLevel(q);
@@ -66,9 +71,22 @@ export function ChaseView({
         };
         // The badge twice a second; the trace gets the frame rate every 30 s, to tune the governor from a ride.
         let ticks = 0;
+        let lastHeat: number | undefined;
         stats = window.setInterval(() => {
           setQuality({ name: describeLevel(sc.qualityLevel).name, dpr: sc.qualityLevel.maxDpr, auto: sc.qualityAuto, fps: sc.fps });
-          if (++ticks % 60 === 0) tracer.event('3d', `${sc.fps} fps at ${describeLevel(sc.qualityLevel).name}`);
+          if (++ticks % 60 === 0) {
+            const at = `${sc.fps} fps at ${describeLevel(sc.qualityLevel).name}`;
+            void readPhone().then((p) => {
+              if (gone) return;
+              const phone = describePhone(p);
+              tracer.event('3d', phone ? `${at} · ${phone}` : at);
+              // A change in heat goes to the ride log too, so it shows without a trace.
+              if (p.heat != null && p.heat !== lastHeat) {
+                if (lastHeat != null || p.heat > 0) log(`Phone heat: ${heatName(p.heat)} (${at})`);
+                lastHeat = p.heat;
+              }
+            });
+          }
         }, 500);
         setState('ready');
         let shownD = source.peek()?.distanceM ?? 0;

@@ -1,12 +1,26 @@
 import { useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
-import { fmtDuration, fmtKm, guessFtp, normalizedPower, powerCurve, type FitDetail } from '@neutron/core';
+import { fmtDuration, fmtKm, guessFtp, hrDrift, normalizedPower, powerCurve, type FitDetail } from '@neutron/core';
 import { api, type CurveBest, type RideIndexEntry } from '../api.ts';
 import { profile } from '../store.ts';
 import { HrZones } from '../views/HrZones.tsx';
 import { PowerCurveChart, powerZone, TimeSeries, ZONE_COLOURS, type Panel } from '../views/Charts.tsx';
 
 const ZONE_NAMES = ['Recovery', 'Endurance', 'Tempo', 'Threshold', 'VO₂ max', 'Anaerobic', 'Neuromuscular'];
+
+/** Heart-rate drift (aerobic decoupling): power per beat, first half against second. */
+function Drift({ power, hr }: { power: (number | null)[]; hr: (number | null)[] }) {
+  const d = hrDrift(power.map((p, i) => ({ powerW: p, heartRateBpm: hr[i] ?? null })));
+  if (!d) return null;
+  const verdict = d.pct < 5 ? 'held steady' : d.pct < 10 ? 'drifted a little' : 'drifted a lot';
+  return (
+    <p class="drift">
+      <strong>Heart-rate drift {d.pct > 0 ? '+' : ''}{d.pct.toFixed(1)}%</strong> ({verdict}): first half {d.first.powerW} W at{' '}
+      {d.first.hrBpm} bpm, second half {d.second.powerW} W at {d.second.hrBpm} bpm.{' '}
+      <span class="hint">Means most on a steady ride; under 5% says your aerobic base held up.</span>
+    </p>
+  );
+}
 
 function Zones({ power, ftp }: { power: (number | null)[]; ftp: number }) {
   const secs = Array(7).fill(0) as number[];
@@ -168,6 +182,7 @@ export function RideDetailPage({ id }: { id: string }) {
           ) : (
             <p class="hint">Set your max heart rate in Settings → Rider to see heart-rate zones.</p>
           )}
+          <Drift power={detail.power} hr={detail.heartRate} />
         </section>
       )}
       {detail.laps.length > 1 && (
