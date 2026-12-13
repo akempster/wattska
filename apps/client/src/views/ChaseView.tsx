@@ -4,7 +4,11 @@ import { DEFAULT_LANE, LANES, type Route, type RideSnapshot } from '@neutron/cor
 import { log, reloadApp, ride, snap, standUpPrompt } from '../store.ts';
 import { drawStrip, ProfileView } from './ProfileView.tsx';
 import type { ChaseScene } from './chase/scene.ts';
+import { describeLevel } from './chase/quality.ts';
+import { tracer } from '@neutron/devices';
 import { GhostSmoother } from './ghostSmoothing.ts';
+
+const BADGE_KEY = 'neutron.quality-badge';
 
 /**
  * View B: low-poly 3D chase cam. Three.js is only downloaded when this view
@@ -24,6 +28,9 @@ export function ChaseView({
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   /** Why the 3D view couldn't start, shown over the profile view. */
   const [why, setWhy] = useState<{ msg: string; stale: boolean } | null>(null);
+  /** The quality badge: what the 3D view draws at, and how fast. Tap to fold it away (remembered). */
+  const [quality, setQuality] = useState<{ name: string; dpr: number; auto: boolean; fps: number } | null>(null);
+  const [badge, setBadge] = useState(() => localStorage.getItem(BADGE_KEY) !== 'off');
   // In a connected world the ride road changes at junctions; the world itself doesn't, so the scene is kept.
   const routeRef = useRef(route);
   routeRef.current = route;
@@ -32,6 +39,7 @@ export function ChaseView({
   useEffect(() => {
     let raf = 0;
     let scene: ChaseScene | null = null;
+    let stats = 0;
     let gone = false;
     setState('loading');
     let loaded = false;
@@ -42,6 +50,26 @@ export function ChaseView({
         const t0 = performance.now();
         scene = new m.ChaseScene(glRef.current!, route);
         log(`3D view: built ${route.name} in ${Math.round(performance.now() - t0)} ms`);
+        const sc = scene;
+        {
+          const l = describeLevel(sc.qualityLevel);
+          const h = sc.hints;
+          const msg = `3D quality ${sc.qualityAuto ? 'auto' : 'fixed'}, starting ${l.name} (${l.detail}) · ${h.coarse ? 'touch' : 'desktop'}, ${h.cores} cores${h.memoryGb ? `, ${h.memoryGb} GB` : ''}${h.gpu ? `, ${h.gpu}` : ''}`;
+          log(msg);
+          tracer.event('3d', msg);
+        }
+        sc.onQuality = (q, fps) => {
+          const l = describeLevel(q);
+          const msg = `3D quality → ${l.name} (${l.detail}) at ${fps} fps`;
+          log(msg);
+          tracer.event('3d', msg);
+        };
+        // The badge twice a second; the trace gets the frame rate every 30 s, to tune the governor from a ride.
+        let ticks = 0;
+        stats = window.setInterval(() => {
+          setQuality({ name: describeLevel(sc.qualityLevel).name, dpr: sc.qualityLevel.maxDpr, auto: sc.qualityAuto, fps: sc.fps });
+          if (++ticks % 60 === 0) tracer.event('3d', `${sc.fps} fps at ${describeLevel(sc.qualityLevel).name}`);
+        }, 500);
         setState('ready');
         let shownD = source.peek()?.distanceM ?? 0;
         let shownRoute = route;
@@ -99,6 +127,7 @@ export function ChaseView({
     return () => {
       gone = true;
       cancelAnimationFrame(raf);
+      clearInterval(stats);
       scene?.dispose();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- rebuilt per world, not per ride road
@@ -133,6 +162,18 @@ export function ChaseView({
       <canvas ref={glRef} class="chase-gl" />
       <canvas ref={stripRef} class="chase-strip" />
       {state === 'loading' && <div class="chase-loading">Building the 3D world…</div>}
+      {state === 'ready' && quality && (
+        <button
+          class={`chase-q${badge ? '' : ' folded'}`}
+          title={badge ? '3D quality and frame rate (tap to hide)' : 'Show 3D quality'}
+          onClick={() => {
+            localStorage.setItem(BADGE_KEY, badge ? 'off' : 'on');
+            setBadge(!badge);
+          }}
+        >
+          {badge ? `${quality.name} ${quality.dpr}×${quality.auto ? '' : ' (fixed)'} · ${quality.fps} fps` : '·'}
+        </button>
+      )}
     </div>
   );
 }

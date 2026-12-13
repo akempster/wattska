@@ -1237,6 +1237,13 @@ export class ChaseScene {
   private dprCap = 2;
   private lastFrameAt = 0;
   private clock = 0;
+  /** Frames counted since `fpsFrom`, for the frame rate shown and logged. */
+  private fpsFrames = 0;
+  private fpsFrom = 0;
+  /** Frames a second over the last second or so. */
+  fps = 0;
+  /** Called when the quality governor picks another level, with the frame rate that made it. */
+  onQuality?: (level: QualityLevel, fps: number) => void;
 
   constructor(canvas: HTMLCanvasElement, route: Route) {
     this.canvas = canvas;
@@ -1244,7 +1251,8 @@ export class ChaseScene {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.quality = new QualityGovernor(qualityPref(), deviceHints(this.renderer));
+    this.hints = deviceHints(this.renderer);
+    this.quality = new QualityGovernor(qualityPref(), this.hints);
     this.path = routePath(route);
     // A course in a connected world shows the whole world; any other route is a world of its own.
     const world = route.world === builtInWorld().id ? builtInWorld() : null;
@@ -1342,6 +1350,14 @@ export class ChaseScene {
     return this.quality.level;
   }
 
+  /** Whether the level follows the frame rate (Auto) or was fixed in Settings. */
+  get qualityAuto(): boolean {
+    return this.quality.auto;
+  }
+
+  /** What the device said about itself, for the log. */
+  readonly hints: DeviceHints;
+
   /** A new ride road in the same world (after a junction): move the roadside furniture, keep the rest. */
   setRoute(route: Route): void {
     this.route = route;
@@ -1387,7 +1403,17 @@ export class ChaseScene {
     const now = performance.now();
     if (this.lastFrameAt) {
       const changed = this.quality.frame(now - this.lastFrameAt);
-      if (changed) this.applyQuality(changed);
+      if (changed) {
+        this.applyQuality(changed);
+        this.onQuality?.(changed, this.fps);
+      }
+    }
+    this.fpsFrames++;
+    if (!this.fpsFrom) this.fpsFrom = now;
+    else if (now - this.fpsFrom >= 1000) {
+      this.fps = Math.round((this.fpsFrames * 1000) / (now - this.fpsFrom));
+      this.fpsFrames = 0;
+      this.fpsFrom = now;
     }
     this.lastFrameAt = now;
     this.clock += f.dt;

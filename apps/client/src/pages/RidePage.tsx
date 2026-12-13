@@ -49,6 +49,7 @@ import {
 import { WorkoutChart } from '../views/Charts.tsx';
 import { Hud, shifting } from '../views/Hud.tsx';
 import { MaxHrOffer } from '../views/MaxHrOffer.tsx';
+import { HrZones } from '../views/HrZones.tsx';
 import { ChaseView } from '../views/ChaseView.tsx';
 import { gradeColour, ProfileView } from '../views/ProfileView.tsx';
 
@@ -407,6 +408,12 @@ function Finished() {
         </div>
       )}
       <MaxHrOffer bpm={f.hrPeak} where="This ride" />
+      {profile.value.maxHrBpm && f.record.samples.some((x) => x.heartRateBpm != null) && (
+        <div class="pbs">
+          <b>Time in heart-rate zones</b>
+          <HrZones hr={f.record.samples.map((x) => x.heartRateBpm)} maxHrBpm={profile.value.maxHrBpm} />
+        </div>
+      )}
       <p class="hint">
         Server:{' '}
         {f.upload === 'ok' ? 'saved ✓' : f.upload === 'pending' ? 'uploading…' : `not saved yet (${f.error}); will retry on next start`}

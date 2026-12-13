@@ -174,3 +174,10 @@ export function setQualityPref(p: QualityPref): void {
     /* private mode */
   }
 }
+
+/** A level in words: "Medium", with the details for a log line. */
+export function describeLevel(l: QualityLevel): { name: string; detail: string } {
+  const name = l.tier[0]!.toUpperCase() + l.tier.slice(1);
+  const detail = `${l.maxDpr}× resolution, ${l.shadowMap ? `${l.shadowMap} shadows` : 'no shadows'}, detail ${l.detail}, ${l.fogFar} m view`;
+  return { name, detail };
+}

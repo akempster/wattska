@@ -3,6 +3,7 @@
  * for a few seconds (so a strap glitch doesn't count), and a new peak above the
  * rider's max is only ever offered, never applied: the rider approves it.
  */
+import { hrZone } from './profile.ts';
 
 /** Readings outside this are strap noise. */
 const MIN_BPM = 40;
@@ -52,4 +53,15 @@ export function bestRideHr(rides: readonly { id: string; date?: string; facts?: 
     if (b != null && (!best || b > best.bpm)) best = { bpm: b, id: r.id, ...(r.date ? { date: r.date } : {}) };
   }
   return best;
+}
+
+/** Seconds in each heart-rate zone 1–5 (see `hrZone`), from 1 Hz samples. Below zone 1 counts as zone 1. */
+export function hrZoneSeconds(hr: readonly (number | null | undefined)[], maxHrBpm: number): number[] {
+  const out = [0, 0, 0, 0, 0];
+  for (const v of hr) {
+    if (v == null || !(v >= MIN_BPM && v <= MAX_BPM)) continue;
+    const z = hrZone(v, maxHrBpm);
+    if (z != null) out[Math.floor(z) - 1]!++;
+  }
+  return out;
 }

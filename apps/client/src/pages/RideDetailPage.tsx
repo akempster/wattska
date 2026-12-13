@@ -3,6 +3,7 @@ import { useEffect } from 'preact/hooks';
 import { fmtDuration, fmtKm, guessFtp, normalizedPower, powerCurve, type FitDetail } from '@neutron/core';
 import { api, type CurveBest, type RideIndexEntry } from '../api.ts';
 import { profile } from '../store.ts';
+import { HrZones } from '../views/HrZones.tsx';
 import { PowerCurveChart, powerZone, TimeSeries, ZONE_COLOURS, type Panel } from '../views/Charts.tsx';
 
 const ZONE_NAMES = ['Recovery', 'Endurance', 'Tempo', 'Threshold', 'VO₂ max', 'Anaerobic', 'Neuromuscular'];
@@ -157,6 +158,16 @@ export function RideDetailPage({ id }: { id: string }) {
         <section class="card">
           <h3>Time in power zones</h3>
           <Zones power={detail.power} ftp={ftp} />
+        </section>
+      )}
+      {detail.heartRate.some((v) => v != null) && (
+        <section class="card">
+          <h3>Time in heart-rate zones</h3>
+          {profile.value.maxHrBpm ? (
+            <HrZones hr={detail.heartRate} maxHrBpm={profile.value.maxHrBpm} />
+          ) : (
+            <p class="hint">Set your max heart rate in Settings → Rider to see heart-rate zones.</p>
+          )}
         </section>
       )}
       {detail.laps.length > 1 && (

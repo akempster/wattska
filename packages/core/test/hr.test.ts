@@ -29,3 +29,11 @@ describe('max heart rate from rides', () => {
     expect(bestRideHr([{ id: 'c' }])).toBeNull();
   });
 });
+
+describe('time in heart-rate zones', () => {
+  it('counts seconds per zone, ignoring gaps and noise', async () => {
+    const { hrZoneSeconds } = await import('../src/index.ts');
+    // Max 200: 90 → below Z1 (counts as Z1), 110 Z1, 130 Z2, 150 Z3, 170 Z4, 190 Z5.
+    expect(hrZoneSeconds([90, 110, 130, 150, 150, 170, 190, null, 250], 200)).toEqual([2, 1, 2, 1, 1]);
+  });
+});

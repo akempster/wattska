@@ -353,6 +353,25 @@ table.rides td {
   font-size: 14px;
   max-width: 90vw;
 }
+/* 3D quality and frame rate, bottom left above the route strip; tap folds it to a dot. */
+.chase-q {
+  position: absolute;
+  left: 8px;
+  bottom: calc(clamp(36px, 12vh, 70px) + 8px);
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(13, 17, 23, 0.55);
+  color: #e6edf3;
+  font: 600 11px/1.6 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  z-index: 2;
+}
+.chase-q.folded {
+  padding: 0 6px;
+  opacity: 0.5;
+}
 .chase-loading {
   position: absolute;
   inset: 0;
