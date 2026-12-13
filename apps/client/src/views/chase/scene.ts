@@ -22,6 +22,7 @@ import {
   worldScenery,
 } from '@neutron/core';
 import { bank, carveForWater, sceneryMeshes, wet, type SceneryMeshes } from './landmarks.ts';
+import { distantHills } from './hills.ts';
 import { QualityGovernor, qualityPref, type DeviceHints, type QualityLevel } from './quality.ts';
 
 /** What the device says about itself, for the starting quality. */
@@ -50,6 +51,18 @@ export const GHOST_COLOURS: Record<GhostState['kind'], string> = { pr: '#bc8cff'
 
 const SKY_TOP = '#5b93c9';
 const HORIZON = '#cfe0ea';
+
+/**
+ * Fog as haze, not a wall: up to the quality level's fog distance it thickens to HAZE_MAX,
+ * so far hills still show as pale shapes, then closes completely by FOG_END, where the
+ * world is cut off and the backdrop (sky and distant hills) takes over.
+ */
+const FOG_END = 6000;
+const HAZE_MAX = 0.8;
+THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace(
+  'float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );',
+  `float fogFactor = ${HAZE_MAX.toFixed(2)} * smoothstep( fogNear, fogFar, vFogDepth ) + ${(1 - HAZE_MAX).toFixed(2)} * smoothstep( fogFar, ${FOG_END.toFixed(1)}, vFogDepth );`,
+);
 const SAND = new THREE.Color('#d9c89a');
 const MUD = new THREE.Color('#7d7454');
 
@@ -1215,7 +1228,11 @@ export interface ChaseFrame {
 export class ChaseScene {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(62, 1, 0.3, 6000);
+  private camera = new THREE.PerspectiveCamera(62, 1, 0.3, FOG_END);
+  /** The ring of distant hills; follows the camera. */
+  private hills: THREE.Mesh;
+  /** Sky and hills, drawn before the world. */
+  private backdrop = new THREE.Scene();
   private sun: THREE.DirectionalLight;
   private path: RoutePath;
   private ground: Ground;
@@ -1249,6 +1266,7 @@ export class ChaseScene {
     this.canvas = canvas;
     this.route = route;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.autoClear = false; // frame() clears, then draws the backdrop and the world
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.hints = deviceHints(this.renderer);
@@ -1272,7 +1290,8 @@ export class ChaseScene {
       };
     }
 
-    this.scene.background = this.skyTexture();
+    // Sky and distant hills are a backdrop drawn first; the world is drawn over it, cut off where the fog has hidden it.
+    this.backdrop.background = this.skyTexture();
     this.scene.fog = new THREE.Fog(HORIZON, 350, 2600);
     this.scene.add(new THREE.HemisphereLight('#dcecff', '#4d6b3a', 1.6));
     this.sun = new THREE.DirectionalLight('#fff1d6', 2.2);
@@ -1294,6 +1313,18 @@ export class ChaseScene {
     far.rotation.x = -Math.PI / 2;
     far.position.set((this.ground.minX + this.ground.maxX) / 2, low - 40, (this.ground.minZ + this.ground.maxZ) / 2);
     this.scene.add(far);
+    // Hills round the horizon; over the sea (looking from the middle of the land) they fall away.
+    const cx = (this.ground.minX + this.ground.maxX) / 2;
+    const cz = (this.ground.minZ + this.ground.maxZ) / 2;
+    const reach = Math.max(this.ground.maxX - this.ground.minX, this.ground.maxZ - this.ground.minZ) / 2 + 800;
+    this.hills = distantHills({
+      baseY: low,
+      seed,
+      horizon: HORIZON,
+      sun: { x: -60, z: -35 },
+      ...(scenery ? { seaward: (dx: number, dz: number) => seaDepth(scenery.water, cx + dx * reach, cz + dz * reach) > 0 } : {}),
+    });
+    this.backdrop.add(this.hills);
 
     const roadLen = lines.reduce((a, l) => a + l.x.length * 10, 0);
     this.furniture = furniture(route, this.path);
@@ -1481,12 +1512,24 @@ export class ChaseScene {
     }
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
+    this.hills.position.set(this.camPos.x, 0, this.camPos.z);
 
     // The sun's shadow box follows the rider.
     this.sun.position.set(pos.x - 60, pos.y + 110, pos.z - 35);
     this.sun.target.position.copy(pos);
 
-    this.renderer.render(this.scene, this.camera);
+    // Backdrop with a far reach, then the world on top, clipped just past the fog (beyond it is all haze).
+    const cam = this.camera;
+    cam.near = 10;
+    cam.far = 9000;
+    cam.updateProjectionMatrix();
+    this.renderer.clear();
+    this.renderer.render(this.backdrop, cam);
+    cam.near = 0.3;
+    cam.far = FOG_END;
+    cam.updateProjectionMatrix();
+    this.renderer.clearDepth();
+    this.renderer.render(this.scene, cam);
   }
 
   dispose(): void {
