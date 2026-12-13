@@ -259,3 +259,12 @@ describe('heart-rate zone', () => {
     expect(hrZone(null, 190)).toBeNull();
   });
 });
+
+describe('jersey colour', () => {
+  it('keeps a #rrggbb colour and drops anything else', async () => {
+    const { normaliseProfile } = await import('../src/index.ts');
+    expect(normaliseProfile({ jerseyColour: '#3366CC' }).jerseyColour).toBe('#3366cc');
+    expect(normaliseProfile({ jerseyColour: 'red' }).jerseyColour).toBeUndefined();
+    expect(normaliseProfile({ jerseyColour: '#abc' }).jerseyColour).toBeUndefined();
+  });
+});

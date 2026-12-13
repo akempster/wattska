@@ -23,6 +23,7 @@ import {
 } from '@neutron/core';
 import { bank, carveForWater, sceneryMeshes, wet, type SceneryMeshes } from './landmarks.ts';
 import { distantHills } from './hills.ts';
+import { makeCyclist, type Cyclist } from './rider.ts';
 import { QualityGovernor, qualityPref, type DeviceHints, type QualityLevel } from './quality.ts';
 
 /** What the device says about itself, for the starting quality. */
@@ -1094,7 +1095,7 @@ function furniture(route: Route, path: RoutePath): THREE.Object3D {
 function disposeTree(root: THREE.Object3D): void {
   root.traverse((o) => {
     const m = o as THREE.Mesh;
-    if (m.geometry && m.geometry !== BAR) m.geometry.dispose();
+    if (m.geometry && !m.geometry.userData.shared) m.geometry.dispose();
     const mat = m.material as THREE.Material | THREE.Material[] | undefined;
     for (const x of Array.isArray(mat) ? mat : mat ? [mat] : []) {
       (x as THREE.MeshBasicMaterial).map?.dispose();
@@ -1104,113 +1105,6 @@ function disposeTree(root: THREE.Object3D): void {
 }
 
 // ------------------------------------------------------------------ cyclist
-
-/** A unit-length box along +x, stretched between two points each frame. */
-const BAR = new THREE.BoxGeometry(1, 1, 1).translate(0.5, 0, 0);
-
-interface Cyclist {
-  group: THREE.Group;
-  pose(crank: number, standing: boolean): void;
-  dispose(): void;
-}
-
-function makeCyclist(colour: string, ghost: boolean): Cyclist {
-  const group = new THREE.Group();
-  group.rotation.order = 'YZX';
-  const mats: THREE.Material[] = [];
-  const mat = (c: string) => {
-    const m = new THREE.MeshLambertMaterial({ color: c, flatShading: true, transparent: ghost, opacity: ghost ? 0.5 : 1, depthWrite: !ghost });
-    mats.push(m);
-    return m;
-  };
-  const frameM = mat(colour);
-  const tyreM = mat(ghost ? colour : '#1b1f24');
-  const bodyM = mat(colour);
-  const skinM = mat(ghost ? colour : '#e8c4a0');
-  const helmetM = mat(ghost ? colour : '#f5f5f5');
-  const legM = mat(ghost ? colour : '#22272e');
-
-  const bar = (m: THREE.Material, t: number) => {
-    const b = new THREE.Mesh(BAR, m);
-    b.scale.set(1, t, t);
-    b.castShadow = !ghost;
-    group.add(b);
-    return (a: THREE.Vector3Like, c: THREE.Vector3Like) => {
-      const dx = c.x - a.x;
-      const dy = c.y - a.y;
-      const dz = c.z - a.z;
-      const len = Math.hypot(dx, dy, dz);
-      b.position.set(a.x, a.y, a.z);
-      b.scale.x = len;
-      b.rotation.set(0, Math.atan2(-dz, dx), Math.atan2(dy, Math.hypot(dx, dz)), 'YZX');
-    };
-  };
-  const R = 0.34;
-  const wheelGeo = new THREE.TorusGeometry(R, 0.035, 5, 14);
-  for (const x of [-0.5, 0.5]) {
-    const w = new THREE.Mesh(wheelGeo, tyreM);
-    w.position.set(x, R, 0);
-    w.castShadow = !ghost;
-    group.add(w);
-  }
-  const V = (x: number, y: number, z = 0) => new THREE.Vector3(x, y, z);
-  const rear = V(-0.5, R);
-  const front = V(0.5, R);
-  const bb = V(-0.03, 0.3);
-  const seat = V(-0.2, 0.88);
-  const head = V(0.42, 0.86);
-  bar(frameM, 0.035)(rear, bb);
-  bar(frameM, 0.035)(bb, seat);
-  bar(frameM, 0.035)(rear, seat);
-  bar(frameM, 0.035)(bb, head);
-  bar(frameM, 0.035)(seat, head);
-  bar(frameM, 0.03)(head, front);
-  const torso = bar(bodyM, 0.2);
-  const armL = bar(skinM, 0.06);
-  const armR = bar(skinM, 0.06);
-  const thighs = [bar(legM, 0.11), bar(legM, 0.11)];
-  const shins = [bar(legM, 0.08), bar(legM, 0.08)];
-  // Cranks in tyre black: in frame colour they flashed as a bright line under the foot every turn.
-  const crankBars = [bar(tyreM, 0.025), bar(tyreM, 0.025)];
-  const helmet = new THREE.Mesh(new THREE.IcosahedronGeometry(0.13, 0), helmetM);
-  helmet.castShadow = !ghost;
-  group.add(helmet);
-
-  const pose = (crank: number, standing: boolean) => {
-    const hip = standing ? V(0.02, 1.08) : V(-0.2, 0.97);
-    const shoulder = standing ? V(0.42, 1.38) : V(0.28, 1.3);
-    torso(hip, shoulder);
-    helmet.position.set(shoulder.x + 0.12, shoulder.y + 0.18, 0);
-    armL(V(shoulder.x, shoulder.y, -0.17), V(head.x + 0.02, head.y + 0.05, -0.2));
-    armR(V(shoulder.x, shoulder.y, 0.17), V(head.x + 0.02, head.y + 0.05, 0.2));
-    for (let s = 0; s < 2; s++) {
-      const a = crank + s * Math.PI;
-      const z = s ? 0.12 : -0.12;
-      const pedal = V(bb.x + Math.cos(a) * 0.17, bb.y + Math.sin(a) * 0.17, z);
-      crankBars[s]!(V(bb.x, bb.y, z), pedal);
-      // Two-bone IK in the bike's side plane, knee forward.
-      const h = V(hip.x, hip.y, z);
-      const dx = pedal.x - h.x;
-      const dy = pedal.y - h.y;
-      const L = 0.47;
-      const dist = Math.min(L * 2 - 0.01, Math.hypot(dx, dy));
-      const ang = Math.atan2(dy, dx);
-      const k = Math.acos(dist / (2 * L));
-      const knee = V(h.x + Math.cos(ang + k) * L, h.y + Math.sin(ang + k) * L, z);
-      thighs[s]!(h, knee);
-      shins[s]!(knee, pedal);
-    }
-  };
-  pose(0, false);
-  return {
-    group,
-    pose,
-    dispose: () => {
-      wheelGeo.dispose();
-      for (const m of mats) m.dispose();
-    },
-  };
-}
 
 // ------------------------------------------------------------------ the scene
 
@@ -1262,7 +1156,7 @@ export class ChaseScene {
   /** Called when the quality governor picks another level, with the frame rate that made it. */
   onQuality?: (level: QualityLevel, fps: number) => void;
 
-  constructor(canvas: HTMLCanvasElement, route: Route) {
+  constructor(canvas: HTMLCanvasElement, route: Route, opts: { jersey?: string } = {}) {
     this.canvas = canvas;
     this.route = route;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -1352,7 +1246,7 @@ export class ChaseScene {
       this.scenery = sceneryMeshes(scenery, (x, z) => g.surface?.(x, z) ?? g.height(x, z).h, { minX: g.minX, maxX: g.maxX }, ROAD_W);
       this.scene.add(this.scenery.group);
     }
-    this.rider = makeCyclist(RIDER_COLOUR, false);
+    this.rider = makeCyclist({ jersey: opts.jersey ?? RIDER_COLOUR });
     this.scene.add(this.rider.group);
     this.applyQuality(this.quality.level);
   }
@@ -1459,7 +1353,7 @@ export class ChaseScene {
 
     // The rider keeps left of the centre line; ghosts pass on the right.
     this.crank += (f.riding ? f.cadenceRpm / 60 : 0) * Math.PI * 2 * f.dt;
-    this.rider.pose(this.crank, f.standing);
+    this.rider.pose(this.crank, f.standing, f.d);
     this.lateral = this.lateral == null ? f.lateralM : this.lateral + (f.lateralM - this.lateral) * (1 - Math.exp(-f.dt * 6));
     const p = this.place(this.rider, f.d, this.lateral);
     const pos = this.rider.group.position;
@@ -1469,7 +1363,7 @@ export class ChaseScene {
       seen.add(g.id);
       let e = this.ghosts.get(g.id);
       if (!e) {
-        const c = makeCyclist(GHOST_COLOURS[g.kind], true);
+        const c = makeCyclist({ jersey: GHOST_COLOURS[g.kind], ghost: true });
         const label = textSprite(g.label, GHOST_COLOURS[g.kind]);
         this.scene.add(c.group, label);
         e = { c, label, crank: 0, lastD: g.distanceM, movedAt: performance.now() };
@@ -1481,7 +1375,7 @@ export class ChaseScene {
         e.movedAt = now;
       }
       if (f.riding && now - e.movedAt < 1000) e.crank += (85 / 60) * Math.PI * 2 * f.dt;
-      e.c.pose(e.crank, false);
+      e.c.pose(e.crank, false, g.distanceM);
       this.place(e.c, g.distanceM, 0.4 + (i % 2) * 1.0);
       e.label.position.copy(e.c.group.position).y += 2.1 + (i % 2) * 0.5;
     });

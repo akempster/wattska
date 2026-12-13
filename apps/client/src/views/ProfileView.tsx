@@ -11,7 +11,7 @@
 import type { ReadonlySignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import { climbAhead, elevationAt, findClimbs, type Climb, type GhostState, type Route, type RideSnapshot } from '@neutron/core';
-import { snap, standUpPrompt } from '../store.ts';
+import { profile, snap, standUpPrompt } from '../store.ts';
 import { GhostSmoother } from './ghostSmoothing.ts';
 
 const BEHIND_M = 250;
@@ -235,7 +235,7 @@ function render(
   drawGhosts(ctx, w, s?.ghosts ?? [], d, st, xOfM, roadY, { from, to });
 
   // Rider: a cyclist tilted with the road, legs turning at your cadence.
-  drawCyclist(ctx, rx, ry, roadAngle(d, xOfM, roadY), st.crank, RIDER_COLOUR, 1, standing);
+  drawCyclist(ctx, rx, ry, roadAngle(d, xOfM, roadY), st.crank, profile.value.jerseyColour ?? RIDER_COLOUR, 1, standing);
 
   // Grade on the road under the rider.
   if (s) {
@@ -686,6 +686,6 @@ export function drawStrip(ctx: CanvasRenderingContext2D, w: number, mainH: numbe
     ctx.lineTo(gx + 5, gy - 10);
     ctx.fill();
   }
-  ctx.fillStyle = RIDER_COLOUR;
+  ctx.fillStyle = profile.value.jerseyColour ?? RIDER_COLOUR;
   ctx.fillRect(w * prog - 1.5, mainH + 2, 3, stripH - 4);
 }

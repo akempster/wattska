@@ -17,6 +17,8 @@ export interface RiderProfile {
   maxHrBpm?: number;
   /** A ride peak the rider turned down: higher peaks are still offered, this one and lower aren't. */
   maxHrDeclinedBpm?: number;
+  /** Jersey colour of the rider in the 3D view (#rrggbb). */
+  jerseyColour?: string;
   /** Override the estimated drag area (m²). */
   cdaM2?: number;
   /** Rolling resistance coefficient. */
@@ -61,6 +63,7 @@ export function normaliseProfile(p: Partial<RiderProfile> | null | undefined): R
   out.ftpW = num(p.ftpW, 50, 700);
   out.maxHrBpm = num(p.maxHrBpm, 120, 230);
   out.maxHrDeclinedBpm = num(p.maxHrDeclinedBpm, 40, 230);
+  out.jerseyColour = typeof p.jerseyColour === 'string' && /^#[0-9a-f]{6}$/i.test(p.jerseyColour) ? p.jerseyColour.toLowerCase() : undefined;
   out.cdaM2 = num(p.cdaM2, 0.15, 0.8);
   out.crr = num(p.crr, 0.001, 0.02) ?? out.crr;
   out.wheelCircumferenceM = num(p.wheelCircumferenceM, 1.5, 2.5) ?? out.wheelCircumferenceM;

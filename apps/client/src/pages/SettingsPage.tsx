@@ -137,6 +137,17 @@ export function SettingsPage({ section }: { section?: string | null }) {
           <Num label="FTP (W), if known" value={p.ftpW} onChange={(v) => set({ ftpW: v })} placeholder="unknown" />
           <Num label="Max heart rate (bpm), for HR zones" value={p.maxHrBpm} onChange={(v) => set({ maxHrBpm: v })} placeholder="unknown" />
           <RideMaxHr />
+          <label>
+            Jersey colour (3D view)
+            <span class="jersey-pick">
+              <input type="color" value={p.jerseyColour ?? '#f0b429'} onChange={(e) => set({ jerseyColour: (e.target as HTMLInputElement).value })} />
+              {p.jerseyColour && (
+                <button type="button" onClick={() => set({ jerseyColour: undefined })}>
+                  Default
+                </button>
+              )}
+            </span>
+          </label>
           <Num
             label="Drag area CdA (m²)"
             value={p.cdaM2}
