@@ -23,6 +23,7 @@ import {
 } from '@neutron/core';
 import { bank, carveForWater, sceneryMeshes, wet, type SceneryMeshes } from './landmarks.ts';
 import { distantHills } from './hills.ts';
+import { fieldBoundaries, type Boundaries } from './hedges.ts';
 import { makeCyclist, type Cyclist } from './rider.ts';
 import { QualityGovernor, qualityPref, type DeviceHints, type QualityLevel } from './quality.ts';
 
@@ -1125,6 +1126,9 @@ export class ChaseScene {
   private camera = new THREE.PerspectiveCamera(62, 1, 0.3, FOG_END);
   /** The ring of distant hills; follows the camera. */
   private hills: THREE.Mesh;
+  /** Hedges and stone walls, and how far away they're still drawn (by quality level). */
+  private boundaries!: Boundaries;
+  private boundaryView = 900;
   /** Sky and hills, drawn before the world. */
   private backdrop = new THREE.Scene();
   private sun: THREE.DirectionalLight;
@@ -1241,6 +1245,24 @@ export class ChaseScene {
       this.furniture,
     );
     if (world) this.scene.add(junctions(world, this.ground));
+    {
+      // Hedges and walls along the roads, after the ground mesh so they sit on its surface.
+      const g = this.ground;
+      const built = (scenery?.landmarks ?? []).filter((l) => ['house', 'church', 'mill', 'quay', 'lighthouse', 'barn'].includes(l.kind));
+      this.boundaries = fieldBoundaries({
+        lines: lines.filter((l) => !!l.marks),
+        roadWidth: ROAD_W,
+        seed,
+        height: (x, z) => g.surface?.(x, z) ?? g.height(x, z).h,
+        roadDist: (x, z) => g.nearest(x, z, 40)?.dist ?? Infinity,
+        skip: (x, z) =>
+          !!g.wet?.(x, z) ||
+          (g.sand?.(x, z) ?? 0) > 0 ||
+          bridges.some((b) => (x - b.x) ** 2 + (z - b.z) ** 2 < (b.r + 30) ** 2) ||
+          built.some((l) => (x - l.x) ** 2 + (z - l.z) ** 2 < 16 * 16),
+      });
+      this.scene.add(this.boundaries.group);
+    }
     if (scenery) {
       const g = this.ground;
       this.scenery = sceneryMeshes(scenery, (x, z) => g.surface?.(x, z) ?? g.height(x, z).h, { minX: g.minX, maxX: g.maxX }, ROAD_W);
@@ -1267,6 +1289,7 @@ export class ChaseScene {
     const share = q.detail === 2 ? 1 : q.detail === 1 ? 0.7 : 0.45;
     for (const c of this.trees.children) if (c instanceof THREE.InstancedMesh) c.count = Math.round(total * share);
     (this.scene.fog as THREE.Fog).far = q.fogFar;
+    this.boundaryView = [350, 600, 900][q.detail] ?? 600;
     this.dprCap = q.maxDpr;
   }
 
@@ -1407,6 +1430,7 @@ export class ChaseScene {
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
     this.hills.position.set(this.camPos.x, 0, this.camPos.z);
+    this.boundaries.update(this.camPos.x, this.camPos.z, this.boundaryView);
 
     // The sun's shadow box follows the rider.
     this.sun.position.set(pos.x - 60, pos.y + 110, pos.z - 35);
