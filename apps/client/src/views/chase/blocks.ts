@@ -15,7 +15,7 @@ export interface Kind {
 
 export class InstanceBlocks {
   private blocks = new Map<string, { items: { m: THREE.Matrix4; c: THREE.Color }[][]; x: number; z: number }>();
-  private shown: { obj: THREE.Object3D; x: number; z: number }[] = [];
+  private shown: { obj: THREE.Object3D; x: number; z: number; scale?: number }[] = [];
   readonly group = new THREE.Group();
 
   private kinds: Kind[];
@@ -60,9 +60,17 @@ export class InstanceBlocks {
     return this;
   }
 
+  /** A whole object (one per block, say) shown like the blocks, out to `scale` × the view distance. */
+  addObject(obj: THREE.Object3D, x: number, z: number, scale = 1): void {
+    this.group.add(obj);
+    this.shown.push({ obj, x, z, scale });
+  }
+
   /** Show only blocks within `viewM` of the camera. */
   update(camX: number, camZ: number, viewM: number): void {
-    const r = viewM + REACH;
-    for (const s of this.shown) s.obj.visible = (s.x - camX) ** 2 + (s.z - camZ) ** 2 < r * r;
+    for (const s of this.shown) {
+      const r = viewM * (s.scale ?? 1) + REACH;
+      s.obj.visible = (s.x - camX) ** 2 + (s.z - camZ) ** 2 < r * r;
+    }
   }
 }
