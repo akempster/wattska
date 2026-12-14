@@ -558,6 +558,30 @@ export function startTrace(): void {
   tracer.start();
   tracing.value = true;
 }
+
+/**
+ * Record the Bluetooth trace from start-up and send it with each ride (this
+ * device; on by default). Cheap: a few small entries a second, capped.
+ */
+export const autoTrace = signal(localStorage.getItem('neutron.auto-trace') !== 'off');
+export function setAutoTrace(on: boolean): void {
+  autoTrace.value = on;
+  localStorage.setItem('neutron.auto-trace', on ? 'on' : 'off');
+  if (on && !tracing.value) startTrace();
+}
+
+/** Send what the trace holds with the ride just ended, then start a fresh one. */
+async function sendRideTrace(rideId: string): Promise<void> {
+  if (!autoTrace.value || !tracing.value || tracer.size === 0) return;
+  const t = { ...tracer.export(), rideId };
+  startTrace();
+  try {
+    const r = await api.uploadTrace(t);
+    log(`trace for ${rideId} sent (${r.entries} entries)`);
+  } catch (e) {
+    log(`trace for ${rideId} not sent: ${(e as Error).message}`);
+  }
+}
 export function stopTrace(): Trace {
   tracer.stop();
   tracing.value = false;
@@ -900,6 +924,7 @@ export async function finishRide(): Promise<void> {
   ride.value = null;
   snap.value = null;
   await kv.del('active-ride');
+  void sendRideTrace(record.id);
   if (record.samples.length < 10 && !record.markers?.length) {
     log('ride too short to save (under 10 s)');
     return;
@@ -1129,6 +1154,7 @@ export async function init(): Promise<void> {
   const active = await kv.get<RideRecord>('active-ride');
   if (active && active.samples.length > 0) recovery.value = active;
   console.info(`Neutron app ${BUILD.version}`);
+  if (autoTrace.value) startTrace();
   await checkServer();
   void connectKnown();
   setInterval(() => void connectKnown(), KNOWN_TRY_EVERY_MS);

@@ -135,7 +135,11 @@ export class WorldNav {
   route(): Route {
     if (!this.cached) {
       const name = `${this.world.name}: ${this.course.name}`;
-      this.cached = legsRoute(this.world, this.legs, this.course.id, name, false);
+      const first = this.course.legs[0]!;
+      this.cached = {
+        ...legsRoute(this.world, this.legs, this.course.id, name, false),
+        lapLinesM: this.legs.filter((l) => l.road === first.road && !!l.reverse === !!first.reverse).map((l) => l.startD),
+      };
     }
     return this.cached;
   }

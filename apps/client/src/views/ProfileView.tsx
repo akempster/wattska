@@ -394,7 +394,17 @@ function drawLapAndFinish(
 ) {
   ctx.font = 'bold 12px system-ui, sans-serif';
   ctx.textAlign = 'center';
-  if (route.loop) {
+  if (route.lapLinesM) {
+    // A world course: its start/finish line where the course comes round again (a ride road there has no end).
+    route.lapLinesM.forEach((m, i) => {
+      if (m <= 0 || m < from || m > to) return;
+      const x = xOfM(m);
+      const y = roadY(m);
+      chequer(ctx, x - 4, y - 44, 8, 44, 4);
+      ctx.fillStyle = '#f0f6fc';
+      ctx.fillText(`Lap ${i + 1}`, x, y - 50);
+    });
+  } else if (route.loop) {
     for (let m = Math.ceil(from / route.lengthM) * route.lengthM; m <= to; m += route.lengthM) {
       if (m <= 0) continue;
       const x = xOfM(m);

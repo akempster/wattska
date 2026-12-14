@@ -28,6 +28,8 @@ export interface Trace {
   app?: string;
   /** Bluetooth path: the Android shell app's native plugin, or the browser's Web Bluetooth. */
   shell?: 'native' | 'browser';
+  /** The ride it was sent with, when recorded automatically. */
+  rideId?: string;
   entries: TraceEntry[];
 }
 

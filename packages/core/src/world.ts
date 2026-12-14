@@ -358,7 +358,7 @@ export function junctionCurves(world: World): JunctionCurve[] {
  * A leg's path on the ground, with the corners at its ends rounded: half of the
  * curve into it, its own road between the corners, half of the curve out.
  */
-function legPath(l: LegLine, before: Corner | null, after: Corner | null): { x: number[]; z: number[]; s: number[]; o: number[] } {
+function legPath(l: LegLine, before: Corner | null, after: Corner | null): { x: number[]; z: number[]; o: number[] } {
   const x: number[] = [];
   const z: number[] = [];
   /** Distance along the leg's own road that each point stands for (for its height). */
@@ -375,9 +375,7 @@ function legPath(l: LegLine, before: Corner | null, after: Corner | null): { x: 
   for (let i = 0; i < l.s.length; i++) if (l.s[i]! > from && l.s[i]! < to) add(l.pts[i]!, l.s[i]!);
   add(pointAt(l, to), to);
   if (after) for (let q = 1; q <= CORNER_STEPS / 2; q++) add(onCorner(after, q / CORNER_STEPS), l.lengthM - after.cut + 2 * (q / CORNER_STEPS) * after.cut);
-  const s = [0];
-  for (let i = 1; i < x.length; i++) s.push(s[i - 1]! + Math.hypot(x[i]! - x[i - 1]!, z[i]! - z[i - 1]!));
-  return { x, z, s, o };
+  return { x, z, o };
 }
 
 /**
@@ -385,9 +383,11 @@ function legPath(l: LegLine, before: Corner | null, after: Corner | null): { x: 
  * positions on each point so 3D views draw it where the roads are.
  *
  * Where one leg turns into the next the corner is rounded (radius CORNER_R).
- * Each leg keeps its own length: the rounded path, a little shorter, is
- * stretched evenly along the leg. So distances along the route (junctions,
- * course sections) are the same as without the curves. Heights are the
+ * Each leg keeps its own length: a point on the route sits where that far
+ * along the road would be, and through a curve the distance is spread along
+ * it. So distances along the route (junctions, course sections) are the same
+ * as without the curves, and a curve added later (the next leg chosen or
+ * planned) changes only the road near it, not where the rider already is. Heights are the
  * road's where each point stands, so the road drawn and ridden agree.
  * A loop's start/finish isn't rounded, so it starts under the arch.
  */
@@ -413,9 +413,10 @@ export function legsRoute(world: World, legs: Leg[], id: string, name: string, l
     const l = lines[i]!;
     const s = Math.min(l.lengthM, d - starts[i]!);
     const p = paths[i]!;
-    const g = (s / l.lengthM) * p.s[p.s.length - 1]!;
-    while (j < p.s.length - 2 && p.s[j + 1]! < g) j++;
-    const f = Math.max(0, Math.min(1, (g - p.s[j]!) / Math.max(1e-9, p.s[j + 1]! - p.s[j]!)));
+    // Placed by distance along the road (o), not stretched over the whole leg: a corner
+    // only bends the road near it, so adding the next leg doesn't move the rider.
+    while (j < p.o.length - 2 && p.o[j + 1]! < s) j++;
+    const f = Math.max(0, Math.min(1, (s - p.o[j]!) / Math.max(1e-9, p.o[j + 1]! - p.o[j]!)));
     const along = p.o[j]! + (p.o[j + 1]! - p.o[j]!) * f;
     return { d, ele: +pointAt(l, along).ele.toFixed(2), x: p.x[j]! + (p.x[j + 1]! - p.x[j]!) * f, z: p.z[j]! + (p.z[j + 1]! - p.z[j]!) * f };
   };

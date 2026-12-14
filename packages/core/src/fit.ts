@@ -115,7 +115,7 @@ export function encodeFit(ride: RideRecord, opts: FitEncodeOptions = {}): Uint8A
     ? ride.laps
     : [{ startT: ride.startedAt, endT: ride.endedAt, startIdx: 0, endIdx: ride.samples.length, trigger: 'session_end' }];
   laps.forEach((lap, i) => {
-    const triggers = { manual: 'manual', distance: 'distance', step: 'time', session_end: 'sessionEnd' } as const;
+    const triggers = { manual: 'manual', distance: 'distance', step: 'time', session_end: 'sessionEnd', position: 'positionLap' } as const;
     enc.onMesg(Profile.MesgNum.LAP, {
       messageIndex: i,
       timestamp: new Date(lap.endT),

@@ -451,8 +451,16 @@ function ControlsCard() {
       <p class="hint">
         What each button or key does. Part of the active setup. "Up/down" change ERG watts or workout intensity; on a
         route they shift gear when virtual shifting is on (Rider settings), otherwise they change trainer difficulty.
-        Left and right are kept for turning at junctions, which comes later.
+        Left and right turn at junctions and change lanes.
       </p>
+      <label class="check">
+        <input
+          type="checkbox"
+          checked={activeSetup.value.ride.screenGears}
+          onChange={(e) => updateActiveSetup({ ride: { ...activeSetup.value.ride, screenGears: (e.target as HTMLInputElement).checked } })}
+        />
+        Gear buttons on the ride screen even with a remote connected
+      </label>
       <div class="seg wrap">
         {SOURCES.map((src) => (
           <button key={src.id} class={source.value === src.id ? 'on' : ''} onClick={() => (source.value = src.id)}>

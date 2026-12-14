@@ -1087,9 +1087,10 @@ function furniture(route: Route, path: RoutePath): THREE.Object3D {
     a.rotation.y = -p.heading;
     group.add(a);
   };
-  arch(0);
+  // In a world, an arch wherever the course comes round to its start/finish again.
+  for (const d of route.lapLinesM ?? [0]) if (d < route.lengthM) arch(d);
   // A ride road in a world has no finish: its end is just as far as it's planned.
-  if (!route.loop && !route.world) arch(route.lengthM);
+  if (!route.loop && !route.world && !route.lapLinesM) arch(route.lengthM);
   // Summit flags.
   const flagMat = new THREE.MeshLambertMaterial({ color: '#e5534b', side: THREE.DoubleSide });
   for (const c of findClimbs(route)) {

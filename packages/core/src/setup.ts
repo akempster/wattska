@@ -45,6 +45,8 @@ export interface SetupRideDefaults {
   ghosts: RideGhostChoice;
   /** Follow the road's racing line on its own (Left/Right still pick a lane). */
   racingLine: boolean;
+  /** Gear buttons on the ride screen even with a remote connected (a fallback if it plays up). */
+  screenGears: boolean;
 }
 
 export interface RideGhostChoice {
@@ -80,6 +82,7 @@ export const DEFAULT_SETUP: Setup = {
     intensityPct: 100,
     ghosts: { best: true, last: false, botW: 0 },
     racingLine: false,
+    screenGears: false,
   },
   feel: { ...DEFAULT_FEEL },
   standUp: { ...DEFAULT_STANDUP },
@@ -153,6 +156,7 @@ export function normaliseSetup(raw: unknown, fallbackId = DEFAULT_SETUP.id): Set
         botW: botW >= 50 ? botW : 0,
       },
       racingLine: bool(ride.racingLine, D.ride.racingLine),
+      screenGears: bool(ride.screenGears, D.ride.screenGears),
     },
     feel: {
       difficultyPct: Math.round(num(feel.difficultyPct, 0, 100, D.feel.difficultyPct)),

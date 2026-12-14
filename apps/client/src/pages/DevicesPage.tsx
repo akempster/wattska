@@ -24,6 +24,8 @@ import {
   sendManual,
   simulator,
   startTrace,
+  autoTrace,
+  setAutoTrace,
   stopTrace,
   traceSize,
   tracing,
@@ -203,6 +205,10 @@ function TracePanel() {
         Records every Bluetooth packet in and out. Start it <i>before</i> pairing, run the hardware checklist, then send it
         to the server.
       </p>
+      <label class="check">
+        <input type="checkbox" checked={autoTrace.value} onChange={(e) => setAutoTrace((e.target as HTMLInputElement).checked)} />
+        Record from start-up and send with each ride (this device)
+      </label>
       <div class="btns">
         {!tracing.value ? (
           <button class="primary" onClick={startTrace}>

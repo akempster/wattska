@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { builtInWorld, DEFAULT_PROFILE, navRoute, RideEngine, syntheticRoutes, WorldNav, type Route } from '../src/index.ts';
+import { builtInWorld, DEFAULT_PROFILE, navRoute, RideEngine, routePath, syntheticRoutes, WorldNav, type Route } from '../src/index.ts';
 
 const world = builtInWorld();
 const course = (id: string) => world.courses.find((c) => c.id === id)!;
@@ -155,5 +155,78 @@ describe('riding a course in the world', () => {
     const eng = new RideEngine({ route: route('rolling'), profile: DEFAULT_PROFILE });
     expect(eng.nav).toBeNull();
     expect(eng.route.id).toBe('rolling');
+  });
+});
+
+describe('the road ahead growing', () => {
+  /** Ground position at distance d along a world route. */
+  const xz = (route: Route, d: number): [number, number] => {
+    const p = routePath(route);
+    const i = Math.min(route.points.length - 2, Math.floor(d / route.spacingM!));
+    const f = d / route.spacingM! - i;
+    return [p.x[i]! + (p.x[i + 1]! - p.x[i]!) * f, p.z[i]! + (p.z[i + 1]! - p.z[i]!) * f];
+  };
+
+  // Each new leg rounds the corner at the end of the last one. That used to re-stretch the
+  // whole leg, so the rider jumped up to ~30 m along the road without moving.
+  it("doesn't move the rider when the next leg is planned", () => {
+    for (const id of ['valley-river', 'valley-orchard', 'valley-grand']) {
+      const nav = WorldNav.forRoute(syntheticRoutes().find((r) => r.id === id)!)!;
+      let route = nav.route();
+      let extensions = 0;
+      for (let d = 0; d < 45_000; d += 5) {
+        if (!nav.update(d)) continue;
+        const next = nav.route();
+        const [a, b] = xz(route, d);
+        const [c, e] = xz(next, d);
+        expect(Math.hypot(a - c, b - e), `${id} at ${d} m`).toBeLessThan(0.3);
+        route = next;
+        extensions++;
+      }
+      expect(extensions).toBeGreaterThan(3);
+    }
+  });
+});
+
+describe('start/finish line', () => {
+  const ride = (routeId: string, toM: number, loop = true) => {
+    const r = syntheticRoutes().find((x) => x.id === routeId)!;
+    const eng = new RideEngine({ route: loop ? r : { ...r, loop: false }, profile: DEFAULT_PROFILE });
+    eng.start(0);
+    let t = 0;
+    while (eng.distanceM < toM) {
+      t += 100;
+      eng.pushTelemetry({ powerW: 400, cadenceRpm: 90 }, t);
+      eng.tick(t);
+    }
+    return { eng, t };
+  };
+
+  it('laps at the line on a plain loop and counts down to it', () => {
+    const { eng, t } = ride('flat', 10_000 + 500);
+    const lenM = eng.route.lengthM;
+    expect(eng.distanceM).toBeGreaterThan(lenM);
+    const s = eng.snapshot(t);
+    expect(s.finish?.lap).toBe(2);
+    expect(s.finish?.toM).toBeCloseTo(2 * lenM - eng.distanceM, 0);
+    expect(s.finish?.lastLapS).toBeGreaterThan(60);
+    const rec = eng.finish(t);
+    expect(rec.laps.filter((l) => l.trigger === 'position')).toHaveLength(1);
+  });
+
+  it('on a world course, marks the line where the course comes round again and laps there', () => {
+    const { eng, t } = ride('valley-orchard', 13_500);
+    const lines = eng.route.lapLinesM!;
+    expect(lines[0]).toBe(0);
+    expect(lines[1]).toBeGreaterThan(12_000);
+    expect(lines[1]).toBeLessThan(13_500);
+    const s = eng.snapshot(t);
+    expect(s.finish?.lap).toBe(2);
+    expect(eng.finish(t).laps.filter((l) => l.trigger === 'position')).toHaveLength(1);
+  });
+
+  it('has no line on a point-to-point route', () => {
+    const { eng, t } = ride('climb', 500, false);
+    expect(eng.snapshot(t).finish).toBeNull();
   });
 });

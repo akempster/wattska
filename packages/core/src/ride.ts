@@ -46,7 +46,7 @@ export interface Lap {
   endT: number;
   startIdx: number;
   endIdx: number;
-  trigger: 'manual' | 'distance' | 'step' | 'session_end';
+  trigger: 'manual' | 'distance' | 'step' | 'session_end' | 'position';
 }
 
 export interface TimerEvent {
@@ -188,6 +188,8 @@ export class RideEngine {
   private testSource: TestSource | null;
   /** Markers dropped so far (test rides only). */
   readonly markers: RideMarker[] = [];
+  /** Laps of the course: when each crossing of the start/finish line happened (moving ms). */
+  private lineCrossings: number[] = [];
   private ghostAnchor: { sectionFromM: number; courseFromM: number; movingS: number } | null = null;
 
   constructor(opts: RideOptions) {
@@ -510,12 +512,18 @@ export class RideEngine {
 
     const grade = gradeAt(this.route, this.distanceM);
     this.speedMs = advance(this.speedMs, p, grade, dt, this.phys);
+    const fromD = this.distanceM;
     this.distanceM += this.speedMs * dt;
     if (this.nav?.update(this.distanceM)) this.rerouted();
     if (!this.route.loop && this.distanceM >= this.route.lengthM) {
       this.distanceM = this.route.lengthM;
     }
     this.movingMs += dt * 1000;
+    if (this.crossedLine(fromD, this.distanceM)) {
+      this.lineCrossings.push(this.movingMs);
+      // A lap at the line, unless distance auto-laps are on (they'd clash).
+      if (this.autoLapM <= 0) this.lap(now, 'position');
+    }
     this.lateralM = steerToward(this.lateralM, this.lateralTarget(), this.speedMs, dt);
 
     // Auto-pause: no power and nearly stopped for a few seconds.
@@ -567,6 +575,44 @@ export class RideEngine {
       grade: gradeAt(this.route, this.distanceM),
       ...(pos ?? {}),
     });
+  }
+
+  /** Start/finish lines on this ride's road: a world course's, or a plain loop's at 0 (as distances on the first lap). */
+  private lapLines(): number[] {
+    if (this.route.lapLinesM) return this.route.lapLinesM;
+    return this.route.loop ? [0] : [];
+  }
+
+  /** Riding from a to b went over a start/finish line (not the start itself). */
+  private crossedLine(a: number, b: number): boolean {
+    if (b <= a) return false;
+    if (this.route.lapLinesM) return this.route.lapLinesM.some((l) => l > 0 && a < l && l <= b);
+    if (!this.route.loop) return false;
+    const len = this.route.lengthM;
+    return Math.floor(b / len) > Math.floor(a / len);
+  }
+
+  /** The next start/finish line ahead, the lap of the course under way, and the last lap's time. */
+  private finishStatus(): RideSnapshot['finish'] {
+    const lines = this.lapLines();
+    if (!lines.length) return null;
+    const d = this.distanceM;
+    let toM: number | null;
+    if (this.route.lapLinesM) {
+      const ahead = lines.filter((l) => l > d);
+      toM = ahead.length ? Math.min(...ahead) - d : null;
+    } else {
+      const len = this.route.lengthM;
+      toM = (Math.floor(d / len) + 1) * len - d;
+    }
+    const n = this.lineCrossings.length;
+    const last = n ? this.lineCrossings[n - 1]! : null;
+    return {
+      toM,
+      lap: n + 1,
+      lastLapS: last == null ? null : Math.round((last - (n > 1 ? this.lineCrossings[n - 2]! : 0)) / 1000),
+      sinceLineS: last == null ? null : Math.round((this.movingMs - last) / 1000),
+    };
   }
 
   /** What the trainer should be doing right now. */
@@ -678,6 +724,7 @@ export class RideEngine {
       nav: this.nav ? this.nav.snapshot(this.distanceM) : null,
       workout: this.workoutStatus(),
       ...(this.testSource ? { test: this.testSource, markers: this.markers.length } : {}),
+      finish: this.finishStatus(),
     };
   }
 

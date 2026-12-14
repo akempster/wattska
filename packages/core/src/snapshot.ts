@@ -81,6 +81,12 @@ export interface RideSnapshot {
   /** A test ride (simulator or replay), with how many markers so far (added in 0.2; optional). */
   test?: 'sim' | 'replay';
   markers?: number;
+  /**
+   * On a loop or a world course (added in 0.2; optional): metres to the next
+   * start/finish line (null when none is planned ahead), the lap of the course
+   * under way (1 = first), the last full lap's moving time and how long ago it ended.
+   */
+  finish?: { toM: number | null; lap: number; lastLapS: number | null; sinceLineS: number | null } | null;
   /** How much faster than real time the ride clock runs (simulator fast-forward; 1 or absent = real time). */
   warp?: number;
 }

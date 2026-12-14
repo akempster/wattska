@@ -287,6 +287,7 @@ function Setup({ go }: { go: (page: string) => void }) {
                 // The setup remembers these choices for next time.
                 updateActiveSetup({
                   ride: {
+                    ...activeSetup.value.ride,
                     mode: mode.value === 'resistance' ? 'sim' : mode.value,
                     routeId: routeId.value,
                     ergWatts: erg.value,
@@ -636,6 +637,33 @@ function ClimbCallout({ route, d }: { route: Route; d: number }) {
   );
 }
 
+/** Show the start/finish line coming up from this far out. */
+const FINISH_NOTICE_M = 1000;
+/** And the lap just done for this long after it. */
+const LAP_DONE_S = 12;
+
+/** On a loop or a world course: the start/finish line coming up, then the lap just finished. */
+function FinishCallout({ f }: { f: NonNullable<RideSnapshot['finish']> }) {
+  if (f.sinceLineS != null && f.sinceLineS < LAP_DONE_S && f.lastLapS != null)
+    return (
+      <div class="climb-callout finish-callout">
+        <span class="chequer-dot" />
+        <span>
+          <b>Lap {f.lap - 1} done</b> in {fmtDuration(f.lastLapS * 1000)} · lap {f.lap} under way
+        </span>
+      </div>
+    );
+  if (f.toM == null || f.toM > FINISH_NOTICE_M) return null;
+  return (
+    <div class="climb-callout finish-callout">
+      <span class="chequer-dot" />
+      <span>
+        Start/finish in <b>{Math.max(10, Math.round(f.toM / 10) * 10)} m</b> · end of lap {f.lap}
+      </span>
+    </div>
+  );
+}
+
 /** The coming junction: the ways on, left to right, with your choice lit up. */
 function JunctionCallout({ j, d, controls }: { j: Junction; d: number; controls: boolean }) {
   const arrow = (turn: number) => (turn < -2.2 ? '↰' : turn < -0.35 ? '←' : turn > 2.2 ? '↱' : turn > 0.35 ? '→' : '↑');
@@ -727,6 +755,7 @@ export function RideScene({
       <div class="ride-mid">
         <WorkoutPanel s={s} workout={workout} controls={controls} chart={view !== 'chase'} />
         {s?.nav?.junction && <JunctionCallout j={s.nav.junction} d={s.distanceM} controls={controls} />}
+        {s?.finish && <FinishCallout f={s.finish} />}
         {s && route && <ClimbCallout route={route} d={s.distanceM} />}
         {s && s.ghosts.length > 0 && <GhostBar ghosts={s.ghosts} />}
       </div>
@@ -809,7 +838,7 @@ function Riding() {
                 <button onClick={() => controlAction('up')}>+10 W</button>
               </>
             )}
-            {shifting(s) && !remoteOn && (
+            {shifting(s) && (!remoteOn || activeSetup.value.ride.screenGears) && (
               <>
                 <button onClick={() => controlAction('down')} aria-label="Shift to an easier gear">
                   − Gear

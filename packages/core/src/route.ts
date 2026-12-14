@@ -30,6 +30,11 @@ export interface Route {
   source: 'synthetic' | 'gpx' | 'fit';
   /** Set on courses in a connected world (docs/world.md): the world's id. */
   world?: string;
+  /**
+   * A ride road in a world: where the course's start/finish line falls on it
+   * (each time the course's first leg begins). A plain loop's line is at 0.
+   */
+  lapLinesM?: number[];
 }
 
 export interface RouteSummary {

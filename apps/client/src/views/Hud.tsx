@@ -1,12 +1,32 @@
 import { fmtDuration, fmtGrade, fmtKm, fmtKmh, type HudTileId, type RideSnapshot } from '@neutron/core';
 
-function Tile({ label, value, unit, big, tone }: { label: string; value: string; unit?: string; big?: boolean; tone?: string }) {
+function Tile({
+  label,
+  value,
+  unit,
+  big,
+  tone,
+  chip,
+}: {
+  label: string;
+  value: string;
+  unit?: string;
+  big?: boolean;
+  tone?: string;
+  /** A short coloured badge after the value (the heart-rate zone). */
+  chip?: { text: string; colour: string; title: string };
+}) {
   return (
     <div class={`tile${big ? ' big' : ''}`} style={tone ? { color: tone } : undefined}>
       <div class="tile-label">{label}</div>
       <div class="tile-value">
         {value}
         {unit && <span class="tile-unit">{unit}</span>}
+        {chip && (
+          <span class="tile-chip" style={{ background: chip.colour }} title={chip.title}>
+            {chip.text}
+          </span>
+        )}
       </div>
     </div>
   );
@@ -63,10 +83,16 @@ export function Hud({ s, ftp, tiles, gear = true }: { s: RideSnapshot; ftp?: num
       {gear && shifting(s) && <GearTile n={s.gear!.n} of={s.gear!.of} />}
       {show('hr') && (
         <Tile
-          label={s.hrZone != null ? `HR · zone ${s.hrZone.toFixed(1)}` : 'Heart rate'}
+          label="Heart rate"
           value={dash(s.heartRateBpm)}
           unit="bpm"
           tone={s.hrZone == null ? undefined : HR_TONES[Math.floor(s.hrZone) - 1]}
+          // The zone as a badge: in the label it was cut off on a phone.
+          chip={
+            s.hrZone == null
+              ? undefined
+              : { text: `Z${s.hrZone.toFixed(1)}`, colour: HR_TONES[Math.floor(s.hrZone) - 1]!, title: `Heart-rate zone ${s.hrZone.toFixed(1)}` }
+          }
         />
       )}
       {show('cadence') && <Tile label="Cadence" value={dash(s.cadenceRpm)} unit="rpm" />}

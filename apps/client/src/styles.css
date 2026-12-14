@@ -398,6 +398,17 @@ table.rides td {
   padding: 6px 10px;
   min-width: 0;
 }
+.tile-chip {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 6px;
+  color: #0d1117;
+  font-size: 0.55em;
+  font-weight: 700;
+  vertical-align: middle;
+  line-height: 1.5;
+}
 .tile-label {
   font-size: 11px;
   color: var(--muted);
@@ -1187,4 +1198,13 @@ fieldset.ghosts input.watts {
 }
 .test-markers input[type='text'] {
   width: 100%;
+}
+
+/* Start/finish callout: a small chequered flag. */
+.chequer-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  flex: none;
+  background: repeating-conic-gradient(#f0f6fc 0 25%, #0d1117 0 50%) 0 0 / 6px 6px;
 }
