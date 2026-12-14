@@ -8,6 +8,7 @@ import {
   builtInWorld,
   DEFAULT_JERSEY_COLOUR,
   elevationAt,
+  gradeAt,
   exits,
   findClimbs,
   junctionCurves,
@@ -1125,6 +1126,10 @@ function disposeTree(root: THREE.Object3D): void {
 
 // ------------------------------------------------------------------ the scene
 
+/** Tuck when freewheeling faster than this (m/s, about 38 km/h) down a grade steeper than this. */
+const TUCK_SPEED_MS = 10.5;
+const TUCK_GRADE = -0.02;
+
 export interface ChaseFrame {
   d: number;
   dt: number;
@@ -1156,6 +1161,11 @@ export class ChaseScene {
   private rider: Cyclist;
   private ghosts = new Map<string, { c: Cyclist; label: THREE.Sprite; crank: number; lastD: number; movedAt: number }>();
   private crank = 0;
+  /** How far into an aero tuck (eases in on fast descents while freewheeling). */
+  private tuck = 0;
+  /** Speed worked out from the distance shown (m/s, smoothed), and where it was last frame. */
+  private speed = 0;
+  private lastD: number | null = null;
   /** Shown position across the road, eased towards the snapshot's (which may only arrive 4× a second). */
   private lateral: number | null = null;
   private camPos: THREE.Vector3 | null = null;
@@ -1410,7 +1420,15 @@ export class ChaseScene {
 
     // The rider keeps left of the centre line; ghosts pass on the right.
     this.crank += (f.riding ? f.cadenceRpm / 60 : 0) * Math.PI * 2 * f.dt;
-    this.rider.pose(this.crank, f.standing, f.d);
+    if (this.lastD != null && f.dt > 0) {
+      const v = Math.abs(f.d - this.lastD) < 50 ? (f.d - this.lastD) / f.dt : this.speed; // a jump isn't speed
+      this.speed += (v - this.speed) * (1 - Math.exp(-f.dt * 2));
+    }
+    this.lastD = f.d;
+    // Freewheeling down a fast descent: tuck low into the drops.
+    const tuckWanted = f.riding && !f.standing && f.cadenceRpm < 10 && this.speed > TUCK_SPEED_MS && gradeAt(this.route, f.d) < TUCK_GRADE ? 1 : 0;
+    this.tuck += (tuckWanted - this.tuck) * (1 - Math.exp(-f.dt * 2.5));
+    this.rider.pose(this.crank, f.standing, f.d, this.tuck);
     this.lateral = this.lateral == null ? f.lateralM : this.lateral + (f.lateralM - this.lateral) * (1 - Math.exp(-f.dt * 6));
     const p = this.place(this.rider, f.d, this.lateral);
     const pos = this.rider.group.position;

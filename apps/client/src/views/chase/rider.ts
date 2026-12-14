@@ -3,6 +3,9 @@
  * (cylinders between ball joints) that are re-aimed every frame, on a bike with
  * deep-rim wheels whose spokes turn with the distance ridden. Standing, the bike
  * rocks side to side with the pedal stroke while the body stays more upright.
+ * Feet tilt through the stroke (heel down over the top, toes down at the back),
+ * the shoulders and head move a little with each pedal stroke, and on a fast
+ * descent, freewheeling, the rider tucks low with hands in the drops.
  *
  * Coordinates: the bike points along +x, y is up, z is across; the wheels touch
  * the ground at y = 0. Ghosts use the same model, see-through in one colour.
@@ -11,8 +14,11 @@ import * as THREE from 'three';
 
 export interface Cyclist {
   group: THREE.Group;
-  /** Crank angle (rad), whether standing, and distance ridden (m, turns the wheels). */
-  pose(crank: number, standing: boolean, distanceM?: number): void;
+  /**
+   * Crank angle (rad), whether standing, distance ridden (m, turns the wheels),
+   * and how far into an aero tuck (0 = on the hoods, 1 = low in the drops).
+   */
+  pose(crank: number, standing: boolean, distanceM?: number, tuck?: number): void;
   dispose(): void;
 }
 
@@ -45,6 +51,9 @@ const TYRE = shared(new THREE.TorusGeometry(R - 0.014, 0.024, 6, 28));
 /** The rim's deep section, seen side-on. */
 const RIM = shared(new THREE.RingGeometry(R - 0.075, R - 0.03, 28, 1));
 const SPOKES = shared(spokes());
+const RING = shared(new THREE.TorusGeometry(0.1, 0.008, 4, 24));
+const COG = shared(new THREE.CylinderGeometry(0.04, 0.04, 0.012, 12).rotateX(Math.PI / 2));
+const BOTTLE = shared(new THREE.CylinderGeometry(0.034, 0.034, 1, 10).translate(0, 0.5, 0));
 
 function spokes(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
@@ -122,6 +131,8 @@ export function makeCyclist(look: CyclistLook): Cyclist {
   const rimM = mat('#4a525c');
   const tyreM = mat('#1b1f24');
   const steelM = mat('#9aa3ad');
+  const sockM = mat('#f2f3f5');
+  const bottleM = mat('#e8eaed');
 
   const add = (geo: THREE.BufferGeometry, m: THREE.Material, shadow = true, parent: THREE.Object3D = rig) => {
     const mesh = new THREE.Mesh(geo, m);
@@ -191,6 +202,27 @@ export function makeCyclist(look: CyclistLook): Cyclist {
   }
   // Cranks stay thin dark bars (a bright crank flashed under the foot every turn).
   const cranks = [limb(tyreM, 0.012, 0.012, LIMB), limb(tyreM, 0.012, 0.012, LIMB)];
+  const pedals = ghost ? [] : [add(BOX, darkM, false), add(BOX, darkM, false)];
+  for (const p of pedals) p.scale.set(0.09, 0.018, 0.07);
+  if (!ghost) {
+    // Drivetrain on the right: chainring, a cog at the back, and the chain's two runs between them.
+    const dz = 0.075;
+    const ring = add(RING, steelM, false);
+    ring.position.set(bb.x, bb.y, dz);
+    const cog = add(COG, steelM, false);
+    cog.position.set(rear.x, rear.y, dz);
+    limb(darkM, 0.006, 0.006, LIMB, false)(V(bb.x, bb.y + 0.1, dz), V(rear.x, rear.y + 0.04, dz));
+    limb(darkM, 0.006, 0.006, LIMB, false)(V(bb.x, bb.y - 0.1, dz), V(rear.x, rear.y - 0.04, dz));
+    // Seatpost, and a bottle in its cage on the down tube.
+    limb(steelM, 0.014)(seatTop, V(seatTop.x - 0.015, seatTop.y + 0.03, 0));
+    const bottle = add(BOTTLE, bottleM);
+    const along = (t: number) => bb.clone().lerp(headLow, t);
+    const base = along(0.3);
+    const tip = along(0.62);
+    bottle.position.set(base.x - 0.03, base.y + 0.045, 0);
+    bottle.scale.set(1, Math.hypot(tip.x - base.x, tip.y - base.y), 1);
+    bottle.rotation.z = Math.atan2(tip.x - base.x, tip.y - base.y) * -1;
+  }
 
   // ---- rider
   const pelvis = ball(shortsM, 0.13, 0.11, 0.19);
@@ -211,21 +243,27 @@ export function makeCyclist(look: CyclistLook): Cyclist {
   const thighs = [limb(shortsM, 0.078), limb(shortsM, 0.078)];
   const knees = [ball(skinM, 0.058), ball(skinM, 0.058)];
   const shins = [limb(skinM, 0.052), limb(skinM, 0.052)];
+  const socks = ghost ? [] : [limb(sockM, 0.055, 0.055, LIMB, false), limb(sockM, 0.055, 0.055, LIMB, false)];
   const shoes = ghost ? [] : [add(BOX, darkM, false), add(BOX, darkM, false)];
   for (const s of shoes) s.scale.set(0.22, 0.07, 0.085);
 
-  const pose = (crank: number, standing: boolean, distanceM = 0) => {
+  const pose = (crank: number, standing: boolean, distanceM = 0, tuck = 0) => {
     for (const w of wheels) w.rotation.z = -distanceM / R;
     // Standing: the bike rocks away from the pushing leg; the body leans less.
     const rock = standing ? Math.sin(crank) * 0.1 : 0;
     rig.rotation.x = rock;
     const sway = -rock * 0.75;
+    const t = standing ? 0 : Math.max(0, Math.min(1, tuck));
 
-    const hip = standing ? V(0.04, 1.08, sway * 1.05) : V(-0.19, 0.97);
-    const shoulderMid = standing ? V(0.42, 1.38, sway * 1.35) : V(0.27, 1.3);
+    // Seated, the shoulders rock a touch with each stroke; tucked, the back goes flat and low.
+    const hip = standing ? V(0.04, 1.08, sway * 1.05) : V(-0.19 - t * 0.03, 0.97 - t * 0.01);
+    const shoulderMid = standing
+      ? V(0.42, 1.38, sway * 1.35)
+      : V(0.27 + t * 0.1, 1.3 - t * 0.14, Math.sin(crank) * 0.012 * (1 - t));
     pelvis.position.copy(hip);
     torso(hip, shoulderMid);
-    const headC = V(shoulderMid.x + 0.12, shoulderMid.y + 0.15, shoulderMid.z);
+    const nod = standing ? 0 : Math.sin(crank * 2) * 0.006 * (1 - t);
+    const headC = V(shoulderMid.x + 0.12 + t * 0.03, shoulderMid.y + 0.15 - t * 0.05 + nod, shoulderMid.z);
     neck(V(shoulderMid.x, shoulderMid.y + 0.02, shoulderMid.z), headC);
     head.position.copy(headC);
     helmet.position.set(headC.x - 0.01, headC.y + 0.02, headC.z);
@@ -235,7 +273,8 @@ export function makeCyclist(look: CyclistLook): Cyclist {
     for (let s = 0; s < 2; s++) {
       const side = s ? 1 : -1;
       const sh = V(shoulderMid.x, shoulderMid.y - 0.03, shoulderMid.z + side * 0.17);
-      const hand = V(barX + 0.06, barY - 0.03, side * 0.21);
+      // On the hoods, or down in the drops when tucked.
+      const hand = V(barX + 0.06 - t * 0.05, barY - 0.03 - t * 0.1, side * 0.21);
       const el = joint(sh, hand, UPPER_ARM, FOREARM, -1);
       el.z = (sh.z + hand.z) / 2 + side * 0.04;
       shoulders[s]!.position.copy(sh);
@@ -248,15 +287,28 @@ export function makeCyclist(look: CyclistLook): Cyclist {
       const z = side * 0.11;
       const pedal = V(bb.x + Math.cos(a) * 0.17, bb.y + Math.sin(a) * 0.17, z);
       cranks[s]!(V(bb.x, bb.y, z), pedal);
+      const pd = pedals[s];
+      if (pd) pd.position.set(pedal.x, pedal.y, z + side * 0.02);
+      // Ankling: heel a little down pushing over the top, toes down pulling through the bottom and back.
+      const toeDown = 0.15 - 0.2 * Math.cos(a) - 0.08 * Math.sin(a);
+      const c = Math.cos(toeDown);
+      const sn = Math.sin(toeDown);
+      /** A point on the foot, (fx forward, fy up) from the cleat, tilted with it. */
+      const onFoot = (fx: number, fy: number) => V(pedal.x + fx * c + fy * sn, pedal.y - fx * sn + fy * c, z);
+      const ankle = onFoot(-0.06, 0.075);
       const h = V(hip.x, hip.y - 0.03, hip.z + z);
-      const knee = joint(h, pedal, LEG, LEG, 1);
+      const knee = joint(h, ankle, LEG, LEG - 0.02, 1);
       knee.z = z + hip.z * 0.5;
       hips[s]!.position.copy(h);
       thighs[s]!(h, knee);
       knees[s]!.position.copy(knee);
-      shins[s]!(knee, V(pedal.x, pedal.y + 0.04, z));
+      shins[s]!(knee, ankle);
+      socks[s]?.(ankle, ankle.clone().lerp(knee, 0.22));
       const shoe = shoes[s];
-      if (shoe) shoe.position.set(pedal.x + 0.04, pedal.y + 0.04, z);
+      if (shoe) {
+        shoe.position.copy(onFoot(0.02, 0.035));
+        shoe.rotation.z = -toeDown;
+      }
     }
   };
   pose(0, false);

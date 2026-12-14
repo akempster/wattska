@@ -5,6 +5,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ## [Unreleased]
 
 ### Added
+- **3D rider, more alive (NEU-12):** the feet tilt through the pedal stroke (heel down over the top, toes down at the back) in white socks, the shoulders and head move a little with each stroke, and on a fast descent, freewheeling, the rider tucks low with hands in the drops. The bike has a chainring, chain and cog, pedals, a seatpost, and a bottle in its cage.
 - **Laps at the start/finish line** on loops and world courses: a lap each time you cross the line (in the FIT as position laps). From 1 km out a callout counts down ("Start/finish in 400 m · end of lap 1"), then shows the lap just done with its time. On a world course the chequered arch now stands at the line on every lap, not just the first, and the 2D view marks it too (it used to show a FINISH banner at the end of the planned road).
 - **On-screen gear buttons with a remote connected**, as an option per setup (Settings → Controls & remotes). A fallback for when the Zwift Click plays up.
 - **Bluetooth trace recorded by default:** from start-up, sent to the server with each ride (Devices → Trace recorder to turn it off on this device). Small: a few entries a second. So the next time a device drops out, the trace shows what happened.
