@@ -92,6 +92,45 @@ export function powerCurve(powers: number[], durations = CURVE_DURATIONS): Recor
   return out;
 }
 
+/** Cadence above which a short burst out of coasting is the legs catching the flywheel. */
+export const CATCH_CADENCE_RPM = 140;
+/** Longest such burst (s), and the coasting (zero power) needed either side of it. */
+const CATCH_MAX_S = 10;
+const CATCH_QUIET_S = 3;
+
+/**
+ * 1 Hz power with flywheel catches taken out, for power curves and bests.
+ *
+ * Coasting down a virtual descent, a smart trainer keeps its flywheel spinning
+ * at road speed. Pedalling again, the legs spin up to 150+ rpm to catch it and
+ * the trainer reads a big number for a few seconds (786 W, seen on a Neo 2T),
+ * then it's back to coasting. A real sprint doesn't start and end at zero, so
+ * a burst of at most 10 s, with 3 s of nothing either side and cadence over
+ * 140 rpm, counts as zero here. The ride file keeps what the trainer said.
+ */
+export function powerForBests(power: readonly (number | null)[], cadence: readonly (number | null)[]): number[] {
+  const p = power.map((v) => v ?? 0);
+  const quiet = (from: number, to: number) => {
+    for (let i = from; i < to; i++) if (i >= 0 && i < p.length && p[i]! > 0) return false;
+    return true;
+  };
+  for (let a = 0; a < p.length; ) {
+    if (p[a]! <= 0) {
+      a++;
+      continue;
+    }
+    let b = a;
+    while (b < p.length && p[b]! > 0) b++;
+    let maxCad = 0;
+    for (let i = a; i < b; i++) maxCad = Math.max(maxCad, cadence[i] ?? 0);
+    const bounded = a >= CATCH_QUIET_S && b + CATCH_QUIET_S <= p.length;
+    if (b - a <= CATCH_MAX_S && maxCad >= CATCH_CADENCE_RPM && bounded && quiet(a - CATCH_QUIET_S, a) && quiet(b, b + CATCH_QUIET_S))
+      for (let i = a; i < b; i++) p[i] = 0;
+    a = b;
+  }
+  return p;
+}
+
 /** Ramp-test FTP estimate: 75 % of best 1-minute power. */
 export function rampTestFtp(powers: number[]): number | null {
   const c = powerCurve(powers, [60]);

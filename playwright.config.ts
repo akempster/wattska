@@ -21,6 +21,7 @@ export default defineConfig({
     url: `http://localhost:${WEB}`,
     reuseExistingServer: false,
     timeout: 60_000,
-    env: { PORT: String(WEB), API_PORT: String(API), NEUTRON_DATA_DIR: '.e2e-data' },
+    // Test rides last seconds, so they count as rides rather than false starts.
+    env: { PORT: String(WEB), API_PORT: String(API), NEUTRON_DATA_DIR: '.e2e-data', NEUTRON_MIN_RIDE_S: '5' },
   },
 });

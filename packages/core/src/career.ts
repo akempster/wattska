@@ -19,6 +19,12 @@ export const POWER_RECORD_DURATIONS = [5, 60, 300, 1200, 3600] as const;
 /** Current version of RideFacts; stored facts with a lower version are worked out again. */
 export const FACTS_VERSION = 3;
 
+/**
+ * Shorter than this (timer seconds) and a stored ride is a false start: it stays
+ * in the ride list, but not in bests, career, totals or ride counts.
+ */
+export const MIN_COUNTED_S = 120;
+
 /** Seconds spent in the hard power zones (share of FTP). */
 export interface HardSeconds {
   /** 76–90 % of FTP. */

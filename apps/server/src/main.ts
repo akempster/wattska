@@ -10,6 +10,8 @@ const app = await buildApp({
   clientDist: process.env.NEUTRON_CLIENT_DIST ?? `${here}../../client/dist`,
   logger: process.env.NEUTRON_LOG !== '0',
   build,
+  // Shortest ride that counts (s); only the end-to-end tests change it.
+  ...(process.env.NEUTRON_MIN_RIDE_S ? { minCountedS: Number(process.env.NEUTRON_MIN_RIDE_S) } : {}),
 });
 
 const port = Number(process.env.PORT ?? 8787);

@@ -17,7 +17,7 @@ afterAll(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-function fakeRideFit(watts = 200, seconds = 60, startHour = 9, routeIndex = 1): Uint8Array {
+function fakeRideFit(watts = 200, seconds = 150, startHour = 9, routeIndex = 1): Uint8Array {
   const eng = new RideEngine({ route: syntheticRoutes()[routeIndex]!, profile: DEFAULT_PROFILE });
   let now = Date.UTC(2026, 11, 5, startHour);
   eng.start(now);
@@ -147,16 +147,16 @@ describe('server API', () => {
 describe('power curve, bests and detail', () => {
   const headers = { 'content-type': 'application/octet-stream' };
   it('reports new personal bests and serves ride detail', async () => {
-    let r = await app.inject({ method: 'POST', url: '/api/rides?name=Easy', headers, payload: Buffer.from(fakeRideFit(150, 90, 10)) });
+    let r = await app.inject({ method: 'POST', url: '/api/rides?name=Easy', headers, payload: Buffer.from(fakeRideFit(150, 150, 10)) });
     expect(r.statusCode).toBe(201);
     const first = r.json();
     expect(first.ride.curve['60']).toBe(150);
     expect(first.pbs.some((p: { kind: string; durationS?: number }) => p.kind === 'power' && p.durationS === 60)).toBe(true);
-    r = await app.inject({ method: 'POST', url: '/api/rides', headers, payload: Buffer.from(fakeRideFit(250, 30, 11)) });
+    r = await app.inject({ method: 'POST', url: '/api/rides', headers, payload: Buffer.from(fakeRideFit(250, 130, 11)) });
     const second = r.json();
     const p30 = second.pbs.find((p: { durationS?: number }) => p.durationS === 30);
     expect(p30).toMatchObject({ value: 250, previous: 150 });
-    expect(second.pbs.some((p: { durationS?: number }) => p.durationS === 60)).toBe(false);
+    expect(second.pbs.find((p: { durationS?: number }) => p.durationS === 60)).toMatchObject({ value: 250, previous: 150 });
     r = await app.inject({ method: 'GET', url: '/api/stats/curve' });
     expect(r.json().curve['30'].watts).toBe(250);
     r = await app.inject({ method: 'GET', url: `/api/rides/${second.ride.id}/detail` });
@@ -325,6 +325,51 @@ describe('test rides', () => {
       expect(r.statusCode).toBe(200);
       r = await a.inject({ method: 'GET', url: '/api/test-rides' });
       expect(r.json().rides).toEqual([]);
+    } finally {
+      await a.close();
+      await rm(d, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('records you can trust', () => {
+  const headers = { 'content-type': 'application/octet-stream' };
+  /** A ride from per-second power and cadence. */
+  const rideFit = (secs: { w: number; rpm: number }[], startHour: number) => {
+    const eng = new RideEngine({ route: syntheticRoutes()[0]!, profile: DEFAULT_PROFILE });
+    let now = Date.UTC(2026, 11, 6, startHour);
+    eng.start(now);
+    for (const s of secs)
+      for (let i = 0; i < 10; i++) {
+        now += 100;
+        eng.pushTelemetry({ powerW: s.w, cadenceRpm: s.rpm, heartRateBpm: 120 }, now);
+        eng.tick(now);
+      }
+    return Buffer.from(encodeFit(eng.finish(now)));
+  };
+  const steady = (n: number, w = 180) => Array.from({ length: n }, () => ({ w, rpm: 90 }));
+
+  it("doesn't count a flywheel catch or a false start", async () => {
+    const d = await mkdtemp(join(tmpdir(), 'neutron-records-'));
+    const a = await buildApp({ dataDir: d });
+    try {
+      // Coasting, then the legs catching the flywheel at 150+ rpm, then coasting.
+      const coast = Array.from({ length: 10 }, () => ({ w: 0, rpm: 0 }));
+      const catchBurst = [786, 748, 687, 438].map((w) => ({ w, rpm: 158 }));
+      let r = await a.inject({ method: 'POST', url: '/api/rides', headers, payload: rideFit([...steady(100), ...coast, ...catchBurst, ...coast, ...steady(100)], 9) });
+      expect(r.statusCode).toBe(201);
+      expect(r.json().ride.curve['1']).toBeLessThan(250);
+
+      // A 60 s false start: listed, but not in the career, bests or ride count.
+      r = await a.inject({ method: 'POST', url: '/api/rides', headers, payload: rideFit(steady(60, 400), 12) });
+      expect(r.statusCode).toBe(201);
+      expect(r.json().pbs).toEqual([]);
+      r = await a.inject({ method: 'GET', url: '/api/rides' });
+      expect(r.json().rides).toHaveLength(2);
+      r = await a.inject({ method: 'GET', url: '/api/career' });
+      expect(r.json().totals.rides).toBe(1);
+      r = await a.inject({ method: 'GET', url: '/api/stats/bests' });
+      expect(r.json().curve['5'].watts).toBeLessThan(250);
     } finally {
       await a.close();
       await rm(d, { recursive: true, force: true });

@@ -22,6 +22,8 @@ import {
   BUILTIN_WORKOUTS,
   buildRoute,
   CURVE_DURATIONS,
+  powerForBests,
+  MIN_COUNTED_S,
   decodeFit,
   decodeFitDetail,
   parseZwo,
@@ -53,8 +55,10 @@ export interface RideIndexEntry {
   /** In a connected world: the stretches that followed each course (docs/world.md). */
   sections?: CourseSection[];
   summary: FitSummary;
-  /** Mean-maximal power by duration (s → W). */
+  /** Mean-maximal power by duration (s → W), flywheel catches left out (see core powerForBests). */
   curve?: Record<string, number>;
+  /** Which way the curve was worked out (CURVE_VERSION); older ones are worked out again. */
+  curveV?: number;
   /** Max speed and fastest efforts, worked out once from the samples (see core career.ts). */
   facts?: RideFacts;
   /** App version that recorded the ride, and server version that stored it. */
@@ -76,6 +80,10 @@ export function bestCurve(rides: RideIndexEntry[]): Record<string, { watts: numb
   }
   return best;
 }
+
+/** Curves from before flywheel catches were left out are worked out again. */
+const CURVE_VERSION = 2;
+
 
 const totals = (r: RideIndexEntry) => ({
   distance: r.summary.totalDistanceM ?? 0,
@@ -101,9 +109,9 @@ export function newBests(prev: RideIndexEntry[], ride: RideIndexEntry): Personal
 }
 
 /** Power curve and career facts from a ride's samples (one decode). */
-function analyse(bytes: Uint8Array, ftpW: number | null): { curve: Record<string, number>; facts: RideFacts } {
+function analyse(bytes: Uint8Array, ftpW: number | null): { curve: Record<string, number>; curveV: number; facts: RideFacts } {
   const d = decodeFitDetail(bytes);
-  return { curve: powerCurve(d.power.map((p) => p ?? 0), CURVE_DURATIONS), facts: rideFacts(d, ftpW) };
+  return { curve: powerCurve(powerForBests(d.power, d.cadence), CURVE_DURATIONS), curveV: CURVE_VERSION, facts: rideFacts(d, ftpW) };
 }
 
 /**
@@ -137,6 +145,8 @@ export interface AppOptions {
   logger?: boolean;
   /** Version and build metadata; tests use a fixed placeholder. */
   build?: BuildInfo;
+  /** Rides shorter than this (s) are false starts (default MIN_COUNTED_S; the end-to-end tests ride shorter). */
+  minCountedS?: number;
 }
 
 const CLIENT_HEADER = 'x-neutron-client';
@@ -240,11 +250,14 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
       }
     }
     for (const r of rides) {
-      if (r.facts && r.facts.v >= FACTS_VERSION && (r.facts.ftpW || !ftp)) continue;
+      const factsOk = r.facts && r.facts.v >= FACTS_VERSION && (r.facts.ftpW || !ftp);
+      const curveOk = r.curve && (r.curveV ?? 1) >= CURVE_VERSION;
+      if (factsOk && curveOk) continue;
       try {
         const a = analyse(new Uint8Array(await store.read(r.file)), ftp);
         r.facts = a.facts;
-        r.curve ??= a.curve;
+        r.curve = a.curve;
+        r.curveV = a.curveV;
         changed = true;
       } catch (e) {
         app.log.warn({ ride: r.id, err: (e as Error).message }, 'could not work out ride facts');
@@ -254,6 +267,11 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     backfilled = true;
     return rides;
   };
+
+  const minCountedS = opts.minCountedS ?? MIN_COUNTED_S;
+  const counts = (r: RideIndexEntry) => (r.summary.totalTimerS ?? 0) >= minCountedS;
+  /** Rides that count towards bests, career and totals (false starts left out). */
+  const countedRides = async () => (await loadRides()).filter(counts);
 
   app.post('/api/rides', async (req, reply) => {
     const body = req.body as Buffer;
@@ -285,12 +303,13 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
       clientVersion: clientVersionOf(req.headers),
       serverVersion: build.version,
     };
-    const pbs = newBests(rides, entry);
-    const before = computeCareer(rides.map(careerRide));
+    const counted = rides.filter(counts);
+    const pbs = counts(entry) ? newBests(counted, entry) : [];
+    const before = computeCareer(counted.map(careerRide));
     rides.unshift(entry);
     rides.sort((a, b) => (b.summary.startTime ?? '').localeCompare(a.summary.startTime ?? ''));
     await store.writeJson('rides.json', rides);
-    const career = careerDelta(before, computeCareer(rides.map(careerRide)), entry.id);
+    const career = careerDelta(before, computeCareer(rides.filter(counts).map(careerRide)), entry.id);
     return reply.code(201).send({ ride: entry, duplicate: false, pbs, career });
   });
 
@@ -298,11 +317,11 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
 
   /** The highest heart rate held for a few seconds in any stored ride (to offer as max HR). */
   app.get('/api/stats/max-hr', async () => ({
-    best: bestRideHr((await loadRides()).map((r) => ({ id: r.id, date: r.summary.startTime, facts: r.facts }))),
+    best: bestRideHr((await countedRides()).map((r) => ({ id: r.id, date: r.summary.startTime, facts: r.facts }))),
   }));
 
   /** Level, totals, records (all time and past year) and achievements, worked out from every ride. */
-  app.get('/api/career', async () => computeCareer((await loadRides()).map(careerRide)));
+  app.get('/api/career', async () => computeCareer((await countedRides()).map(careerRide)));
 
   app.get('/api/rides/:id/fit', async (req, reply) => {
     const { id } = req.params as { id: string };
@@ -320,7 +339,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     const ride = rides.find((r) => r.id === id);
     if (!ride) return reply.code(404).send({ error: 'not found' });
     const detail = decodeFitDetail(new Uint8Array(await store.read(ride.file)));
-    const others = rides.filter((r) => r.id !== id);
+    const others = rides.filter((r) => r.id !== id && counts(r));
     return { ride, detail, allTime: bestCurve(others) };
   });
 
@@ -397,7 +416,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
 
   app.get('/api/stats/curve', async (req) => {
     const days = Number((req.query as { days?: string }).days);
-    let rides = await loadRides();
+    let rides = await countedRides();
     if (Number.isFinite(days) && days > 0) {
       const since = Date.now() - days * 86400_000;
       rides = rides.filter((r) => r.summary.startTime && Date.parse(r.summary.startTime) >= since);
@@ -406,7 +425,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   });
 
   app.get('/api/stats/bests', async () => {
-    const rides = await loadRides();
+    const rides = await countedRides();
     const best = (k: keyof ReturnType<typeof totals>) => {
       let top: { value: number; rideId: string; date?: string } | null = null;
       for (const r of rides) {

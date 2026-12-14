@@ -1,6 +1,6 @@
 import { useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
-import { fmtDuration, fmtKm, type TestRideSummary } from '@neutron/core';
+import { fmtDuration, fmtKm, MIN_COUNTED_S, type TestRideSummary } from '@neutron/core';
 import { api, type Bests, type CurveBest, type RideIndexEntry } from '../api.ts';
 import { refreshRoutes, refreshWorkouts, routes, workouts } from '../store.ts';
 import { PowerCurveChart } from '../views/Charts.tsx';
@@ -168,6 +168,7 @@ export function RidesPage() {
                     ? new Date(r.summary.startTime).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
                     : r.id}
                   {r.name && <div class="hint">{r.name}</div>}
+                  {(r.summary.totalTimerS ?? 0) < MIN_COUNTED_S && <div class="hint">False start: not counted in bests or career</div>}
                 </td>
                 <td>{fmtDuration((r.summary.totalTimerS ?? 0) * 1000)}</td>
                 <td>{fmtKm(r.summary.totalDistanceM ?? 0, 1)} km</td>
