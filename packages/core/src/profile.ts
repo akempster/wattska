@@ -38,6 +38,9 @@ export interface RiderProfile {
   cogTeeth: number;
 }
 
+/** The rider's jersey colour when none is chosen (the app's gold). */
+export const DEFAULT_JERSEY_COLOUR = '#f0b429';
+
 export const DEFAULT_PROFILE: RiderProfile = {
   riderMassKg: 75,
   bikeMassKg: 9,

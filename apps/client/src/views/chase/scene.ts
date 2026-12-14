@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import {
   builtInWorld,
+  DEFAULT_JERSEY_COLOUR,
   elevationAt,
   exits,
   findClimbs,
@@ -49,7 +50,6 @@ export const LIFT = 0.25;
 const CLEAR = 0.1;
 const CELL = 100;
 
-export const RIDER_COLOUR = '#f0b429';
 export const GHOST_COLOURS: Record<GhostState['kind'], string> = { pr: '#bc8cff', self: '#58a6ff', bot: '#9aa4ae' };
 
 const SKY_TOP = '#5b93c9';
@@ -454,6 +454,21 @@ export class Ground {
   /** Hills: 0 at the road, up to ±70 m well away from it. */
   hills(x: number, z: number): number {
     return this.noise(x, z) * 70 + 12;
+  }
+
+  /** Woods here (trees grow thickly), open fields elsewhere: the same noise as the hills. */
+  wooded(x: number, z: number): boolean {
+    return this.hills(x, z) - 12 >= -10;
+  }
+
+  /** Height to stand things on: the built mesh where there is one, else the modelled ground. */
+  surfaceAt(x: number, z: number): number {
+    return this.surface?.(x, z) ?? this.height(x, z).h;
+  }
+
+  /** Distance to the nearest road centre line, looking up to `maxR` metres away (Infinity beyond). */
+  roadDistance(x: number, z: number, maxR = 40): number {
+    return this.nearest(x, z, maxR)?.dist ?? Infinity;
   }
 
   /** Reshapes the ground after the roads are in (the sea and rivers): height in, height out. */
@@ -966,8 +981,7 @@ function trees(g: Ground, lengthM: number, seed: number): THREE.Object3D {
       z = g.minZ + rnd() * (g.maxZ - g.minZ);
     }
     // Woods and copses where the noise says so, open fields elsewhere; never on the road.
-    const forest = g.hills(x, z) - 12;
-    if (forest < -10 && rnd() > 0.25) continue;
+    if (!g.wooded(x, z) && rnd() > 0.25) continue;
     const { h, dist } = g.height(x, z);
     if (dist < ROAD_W / 2 + 5 || g.wet?.(x, z)) continue;
     spots.push({ x, y: g.surface?.(x, z) ?? h, z, s: 0.7 + rnd() * 0.9, c: rnd() });
@@ -1127,11 +1141,12 @@ export class ChaseScene {
   private camera = new THREE.PerspectiveCamera(62, 1, 0.3, FOG_END);
   /** The ring of distant hills; follows the camera. */
   private hills: THREE.Mesh;
-  /** Hedges and stone walls, and how far away they're still drawn (by quality level). */
+  /** Hedges and stone walls. */
   private boundaries!: Boundaries;
-  /** Sheep, cows and hay bales; drawn as far as the hedges. */
+  /** Sheep, cows and hay bales. */
   private fields!: Fields;
-  private boundaryView = 900;
+  /** How far away hedges, walls and field life are still drawn (by quality level). */
+  private detailView = 900;
   /** Sky and hills, drawn before the world. */
   private backdrop = new THREE.Scene();
   private sun: THREE.DirectionalLight;
@@ -1252,17 +1267,21 @@ export class ChaseScene {
       // Hedges and walls along the roads, after the ground mesh so they sit on its surface.
       const g = this.ground;
       const built = (scenery?.landmarks ?? []).filter((l) => ['house', 'church', 'mill', 'quay', 'lighthouse', 'barn'].includes(l.kind));
+      /** Water, beaches, the bridge, and buildings within `buildingR` metres: nothing goes there. */
+      const keepClear = (x: number, z: number, buildingR: number) =>
+        !!g.wet?.(x, z) ||
+        (g.sand?.(x, z) ?? 0) > 0 ||
+        bridges.some((b) => (x - b.x) ** 2 + (z - b.z) ** 2 < (b.r + 30) ** 2) ||
+        built.some((l) => (x - l.x) ** 2 + (z - l.z) ** 2 < buildingR * buildingR);
+      const height = (x: number, z: number) => g.surfaceAt(x, z);
+      const roadDist = (x: number, z: number) => g.roadDistance(x, z);
       this.boundaries = fieldBoundaries({
         lines: lines.filter((l) => !!l.marks),
         roadWidth: ROAD_W,
         seed,
-        height: (x, z) => g.surface?.(x, z) ?? g.height(x, z).h,
-        roadDist: (x, z) => g.nearest(x, z, 40)?.dist ?? Infinity,
-        skip: (x, z) =>
-          !!g.wet?.(x, z) ||
-          (g.sand?.(x, z) ?? 0) > 0 ||
-          bridges.some((b) => (x - b.x) ** 2 + (z - b.z) ** 2 < (b.r + 30) ** 2) ||
-          built.some((l) => (x - l.x) ** 2 + (z - l.z) ** 2 < 16 * 16),
+        height,
+        roadDist,
+        skip: (x, z) => keepClear(x, z, 16),
       });
       this.scene.add(this.boundaries.group);
       // Sheep, cows and hay bales in the open fields beyond.
@@ -1270,24 +1289,19 @@ export class ChaseScene {
         seed,
         roadLengthM: roadLen,
         roadPoint: (r) => g.roadPoint(r),
-        height: (x, z) => g.surface?.(x, z) ?? g.height(x, z).h,
-        roadDist: (x, z) => g.nearest(x, z, 40)?.dist ?? Infinity,
-        // Where the tree scatter puts woods (see trees()).
-        wooded: (x, z) => g.hills(x, z) - 12 >= -10,
-        skip: (x, z) =>
-          !!g.wet?.(x, z) ||
-          (g.sand?.(x, z) ?? 0) > 0 ||
-          bridges.some((b) => (x - b.x) ** 2 + (z - b.z) ** 2 < (b.r + 30) ** 2) ||
-          built.some((l) => (x - l.x) ** 2 + (z - l.z) ** 2 < 25 * 25),
+        height,
+        roadDist,
+        wooded: (x, z) => g.wooded(x, z),
+        skip: (x, z) => keepClear(x, z, 25),
       });
       this.scene.add(this.fields.group);
     }
     if (scenery) {
       const g = this.ground;
-      this.scenery = sceneryMeshes(scenery, (x, z) => g.surface?.(x, z) ?? g.height(x, z).h, { minX: g.minX, maxX: g.maxX }, ROAD_W);
+      this.scenery = sceneryMeshes(scenery, (x, z) => g.surfaceAt(x, z), { minX: g.minX, maxX: g.maxX }, ROAD_W);
       this.scene.add(this.scenery.group);
     }
-    this.rider = makeCyclist({ jersey: opts.jersey ?? RIDER_COLOUR });
+    this.rider = makeCyclist({ jersey: opts.jersey ?? DEFAULT_JERSEY_COLOUR });
     this.scene.add(this.rider.group);
     this.applyQuality(this.quality.level);
   }
@@ -1308,7 +1322,7 @@ export class ChaseScene {
     const share = q.detail === 2 ? 1 : q.detail === 1 ? 0.7 : 0.45;
     for (const c of this.trees.children) if (c instanceof THREE.InstancedMesh) c.count = Math.round(total * share);
     (this.scene.fog as THREE.Fog).far = q.fogFar;
-    this.boundaryView = [350, 600, 900][q.detail] ?? 600;
+    this.detailView = [350, 600, 900][q.detail] ?? 600;
     this.dprCap = q.maxDpr;
   }
 
@@ -1449,8 +1463,8 @@ export class ChaseScene {
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
     this.hills.position.set(this.camPos.x, 0, this.camPos.z);
-    this.boundaries.update(this.camPos.x, this.camPos.z, this.boundaryView);
-    this.fields.update(this.camPos.x, this.camPos.z, this.boundaryView);
+    this.boundaries.update(this.camPos.x, this.camPos.z, this.detailView);
+    this.fields.update(this.camPos.x, this.camPos.z, this.detailView);
 
     // The sun's shadow box follows the rider.
     this.sun.position.set(pos.x - 60, pos.y + 110, pos.z - 35);

@@ -5,6 +5,7 @@
  * with the same near-the-camera blocks as the hedges.
  */
 import * as THREE from 'three';
+import { xorshift } from './random.ts';
 import { InstanceBlocks } from './blocks.ts';
 
 export interface FieldOptions {
@@ -32,16 +33,6 @@ const UPLAND = 110;
 const CLEAR = 10;
 /** Field centres at least this far apart (m), so a herd never wanders into the bales. */
 const FIELD_GAP = 50;
-
-function rng(seed: number): () => number {
-  let s = seed >>> 0 || 1;
-  return () => {
-    s ^= s << 13;
-    s ^= s >>> 17;
-    s ^= s << 5;
-    return (s >>> 0) / 4294967296;
-  };
-}
 
 /** Parts in one colour each, merged into one geometry with vertex colours. */
 function model(parts: { geo: THREE.BufferGeometry; colour: string }[]): THREE.BufferGeometry {
@@ -103,7 +94,7 @@ const STRAW = ['#d8b45a', '#cba64e', '#ddbd6a'].map((c) => new THREE.Color(c));
 const WRAP = ['#e4e8e3', '#2f3330'].map((c) => new THREE.Color(c));
 
 export function fieldLife(o: FieldOptions): Fields {
-  const rand = rng(o.seed ^ 0xf1e1d);
+  const rand = xorshift(o.seed ^ 0xf1e1d);
   const mat = () => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const blocks = new InstanceBlocks([
     { geo: sheep(), mat: mat() },

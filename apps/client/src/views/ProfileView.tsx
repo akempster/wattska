@@ -10,7 +10,7 @@
  */
 import type { ReadonlySignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
-import { climbAhead, elevationAt, findClimbs, type Climb, type GhostState, type Route, type RideSnapshot } from '@neutron/core';
+import { climbAhead, DEFAULT_JERSEY_COLOUR, elevationAt, findClimbs, type Climb, type GhostState, type Route, type RideSnapshot } from '@neutron/core';
 import { profile, snap, standUpPrompt } from '../store.ts';
 import { GhostSmoother } from './ghostSmoothing.ts';
 
@@ -34,7 +34,6 @@ export function gradeColour(raw: number): string {
 
 /** Ghost colours: best = purple, last ride = blue, bot = grey (the rider is gold). */
 const GHOST_COLOURS = { pr: '#bc8cff', self: '#58a6ff', bot: '#9aa4ae' } as const;
-const RIDER_COLOUR = '#f0b429';
 
 /** Everything that carries over from one frame to the next. */
 interface FrameState {
@@ -235,7 +234,7 @@ function render(
   drawGhosts(ctx, w, s?.ghosts ?? [], d, st, xOfM, roadY, { from, to });
 
   // Rider: a cyclist tilted with the road, legs turning at your cadence.
-  drawCyclist(ctx, rx, ry, roadAngle(d, xOfM, roadY), st.crank, profile.value.jerseyColour ?? RIDER_COLOUR, 1, standing);
+  drawCyclist(ctx, rx, ry, roadAngle(d, xOfM, roadY), st.crank, profile.value.jerseyColour ?? DEFAULT_JERSEY_COLOUR, 1, standing);
 
   // Grade on the road under the rider.
   if (s) {
@@ -686,6 +685,6 @@ export function drawStrip(ctx: CanvasRenderingContext2D, w: number, mainH: numbe
     ctx.lineTo(gx + 5, gy - 10);
     ctx.fill();
   }
-  ctx.fillStyle = profile.value.jerseyColour ?? RIDER_COLOUR;
+  ctx.fillStyle = profile.value.jerseyColour ?? DEFAULT_JERSEY_COLOUR;
   ctx.fillRect(w * prog - 1.5, mainH + 2, 3, stripH - 4);
 }

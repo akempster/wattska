@@ -6,6 +6,7 @@ import { MaxHrOffer } from '../views/MaxHrOffer.tsx';
 import { QUALITY_PREFS, qualityPref, setQualityPref, type QualityPref } from '../views/chase/quality.ts';
 import { shell } from '@neutron/devices';
 import {
+  DEFAULT_JERSEY_COLOUR,
   effectiveCdA,
   estimateCdA,
   steadySpeed,
@@ -140,7 +141,7 @@ export function SettingsPage({ section }: { section?: string | null }) {
           <label>
             Jersey colour (3D view)
             <span class="jersey-pick">
-              <input type="color" value={p.jerseyColour ?? '#f0b429'} onChange={(e) => set({ jerseyColour: (e.target as HTMLInputElement).value })} />
+              <input type="color" value={p.jerseyColour ?? DEFAULT_JERSEY_COLOUR} onChange={(e) => set({ jerseyColour: (e.target as HTMLInputElement).value })} />
               {p.jerseyColour && (
                 <button type="button" onClick={() => set({ jerseyColour: undefined })}>
                   Default

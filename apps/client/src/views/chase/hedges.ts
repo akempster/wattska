@@ -6,6 +6,7 @@
  * quality level).
  */
 import * as THREE from 'three';
+import { xorshift } from './random.ts';
 import { InstanceBlocks } from './blocks.ts';
 import type { RoadLine } from './scene.ts';
 
@@ -37,16 +38,6 @@ const MIN_RUN = 3;
 const HEDGE = ['#3c6a30', '#47773a', '#35602b', '#4f7d34', '#3f6f3a'].map((c) => new THREE.Color(c));
 const STONE = ['#8f8b80', '#9c988b', '#827f75', '#a29d90'].map((c) => new THREE.Color(c));
 
-function rng(seed: number): () => number {
-  let s = seed >>> 0 || 1;
-  return () => {
-    s ^= s << 13;
-    s ^= s >>> 17;
-    s ^= s << 5;
-    return (s >>> 0) / 4294967296;
-  };
-}
-
 /**
  * A unit run along +x (0..1), 1 wide across z, 1 high, with a lumpy top (`lump`)
  * and a top `top` as wide as the foot. Stretched per piece.
@@ -75,8 +66,11 @@ function run(lump: number, top: number, n: number): THREE.BufferGeometry {
   return g;
 }
 
+/** One piece of hedge or wall: where it goes, its colour, and its middle (for culling). */
+type Piece = { m: THREE.Matrix4; c: THREE.Color; wall: boolean; x: number; z: number };
+
 export function fieldBoundaries(o: BoundaryOptions): Boundaries {
-  const rand = rng(o.seed ^ 0x4ed6e);
+  const rand = xorshift(o.seed ^ 0x4ed6e);
   const hedgeGeo = run(0.22, 0.75, 7);
   const wallGeo = run(0.05, 0.6, 5);
   const counts = { hedge: 0, wall: 0 };
@@ -90,7 +84,7 @@ export function fieldBoundaries(o: BoundaryOptions): Boundaries {
     { geo: hedgeGeo, mat: new THREE.MeshLambertMaterial({ flatShading: true, side: THREE.DoubleSide }) },
     { geo: wallGeo, mat: new THREE.MeshLambertMaterial({ flatShading: true, side: THREE.DoubleSide }) },
   ]);
-  const place = (p: { m: THREE.Matrix4; c: THREE.Color; wall: boolean; x: number; z: number }) => {
+  const place = (p: Piece) => {
     blocks.add(p.wall ? 1 : 0, p.m, p.c, p.x, p.z);
     counts[p.wall ? 'wall' : 'hedge']++;
   };
@@ -114,20 +108,19 @@ export function fieldBoundaries(o: BoundaryOptions): Boundaries {
       nx[i] = -dz / len;
       nz[i] = dx / len;
     }
-    let along = 0;
     let total = 0;
     for (let i = 0; i < segs; i++) total += Math.hypot(l.x[(i + 1) % n]! - l.x[i]!, l.z[(i + 1) % n]! - l.z[i]!);
 
     for (const side of [-1, 1]) {
-      along = 0;
+      let along = 0;
       // Pieces in a row; a run shorter than MIN_RUN pieces (a stub between houses or gates) is dropped.
-      let runPieces: { m: THREE.Matrix4; c: THREE.Color; wall: boolean; x: number; z: number }[] = [];
+      let runPieces: Piece[] = [];
       const flush = () => {
         if (runPieces.length >= MIN_RUN) for (const p of runPieces) place(p);
         runPieces = [];
       };
-      // Stretches: a kind and how far it runs.
-      let kind: 'hedge' | 'open' = 'open';
+      // Stretches: open, or a hedge or wall (by height), and how far each runs.
+      let open = true;
       let left = 0;
       const extra = rand() * 1.2;
       for (let i = 0; i < segs; i++) {
@@ -141,10 +134,10 @@ export function fieldBoundaries(o: BoundaryOptions): Boundaries {
         }
         if (left <= 0) {
           left = 80 + rand() * 260;
-          kind = rand() < 0.22 ? 'open' : 'hedge';
+          open = rand() < 0.22;
         }
         left -= segLen;
-        if (kind === 'open' || rand() < 0.05) {
+        if (open || rand() < 0.05) {
           flush(); // an open stretch, or a gateway now and then
           continue;
         }

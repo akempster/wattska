@@ -8,6 +8,11 @@ import { hrZone } from './profile.ts';
 /** Readings outside this are strap noise. */
 const MIN_BPM = 40;
 const MAX_BPM = 230;
+/** A heart rate that isn't strap noise. */
+function sane(v: number | null | undefined): v is number {
+  return v != null && v >= MIN_BPM && v <= MAX_BPM;
+}
+
 /** Lowest peak worth offering as a max (as the profile allows). */
 export const MIN_MAX_HR = 120;
 /** A peak must last this long (samples, about 1 a second). */
@@ -19,7 +24,7 @@ export function peakHr(hr: readonly (number | null | undefined)[], hold = PEAK_H
   // Sliding minimum over the last `hold` samples; a gap or a bad reading starts it again.
   const win: number[] = [];
   for (const v of hr) {
-    if (v == null || !(v >= MIN_BPM && v <= MAX_BPM)) {
+    if (!sane(v)) {
       win.length = 0;
       continue;
     }
@@ -59,7 +64,7 @@ export function bestRideHr(rides: readonly { id: string; date?: string; facts?: 
 export function hrZoneSeconds(hr: readonly (number | null | undefined)[], maxHrBpm: number): number[] {
   const out = [0, 0, 0, 0, 0];
   for (const v of hr) {
-    if (v == null || !(v >= MIN_BPM && v <= MAX_BPM)) continue;
+    if (!sane(v)) continue;
     const z = hrZone(v, maxHrBpm);
     if (z != null) out[Math.floor(z) - 1]!++;
   }
@@ -87,7 +92,7 @@ export interface HrDrift {
 export function hrDrift(samples: readonly { powerW: number | null; heartRateBpm: number | null }[]): HrDrift | null {
   const use = samples
     .slice(DRIFT_WARMUP_S)
-    .filter((s) => s.powerW != null && s.powerW > 0 && s.heartRateBpm != null && s.heartRateBpm >= MIN_BPM && s.heartRateBpm <= MAX_BPM);
+    .filter((s) => s.powerW != null && s.powerW > 0 && sane(s.heartRateBpm));
   if (use.length < DRIFT_MIN_S) return null;
   const half = Math.floor(use.length / 2);
   const avg = (xs: typeof use) => ({

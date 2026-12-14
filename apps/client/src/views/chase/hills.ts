@@ -7,6 +7,7 @@
  * over the sea.
  */
 import * as THREE from 'three';
+import { xorshift } from './random.ts';
 
 export interface HillsOptions {
   /** World height of the hills' foot (the valley floor or the sea). */
@@ -42,16 +43,6 @@ const SEGMENTS = 384;
 const ROWS = 4;
 const SNOW = new THREE.Color('#f1f5f8');
 
-function rng(seed: number): () => number {
-  let s = seed >>> 0 || 1;
-  return () => {
-    s ^= s << 13;
-    s ^= s >>> 17;
-    s ^= s << 5;
-    return (s >>> 0) / 4294967296;
-  };
-}
-
 /** A periodic skyline round the circle: big shapes, then ridges, then crags. */
 function skyline(rand: () => number): (a: number) => number {
   const p = Array.from({ length: 6 }, () => rand() * Math.PI * 2);
@@ -71,7 +62,7 @@ function skyline(rand: () => number): (a: number) => number {
 
 /** The ring, centred on the origin: move it to the camera's x and z every frame. */
 export function distantHills(o: HillsOptions): THREE.Mesh {
-  const rand = rng(o.seed * 2654435761);
+  const rand = xorshift(o.seed * 2654435761);
   const horizon = new THREE.Color(o.horizon);
   const sunLen = Math.hypot(o.sun.x, o.sun.z) || 1;
   const sx = o.sun.x / sunLen;
