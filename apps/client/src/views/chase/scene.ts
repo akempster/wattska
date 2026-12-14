@@ -1469,7 +1469,8 @@ export class ChaseScene {
     }
 
     // The rider keeps left of the centre line; ghosts pass on the right.
-    this.crank += (f.riding ? f.cadenceRpm / 60 : 0) * Math.PI * 2 * f.dt;
+    // The bike faces +x with y up: pedalling forwards turns the crank clockwise seen from the right, so the angle falls.
+    this.crank -= (f.riding ? f.cadenceRpm / 60 : 0) * Math.PI * 2 * f.dt;
     if (this.lastD != null && f.dt > 0) {
       const v = Math.abs(f.d - this.lastD) < 50 ? (f.d - this.lastD) / f.dt : this.speed; // a jump isn't speed
       this.speed += (v - this.speed) * (1 - Math.exp(-f.dt * 2));
@@ -1499,7 +1500,7 @@ export class ChaseScene {
         e.lastD = g.distanceM;
         e.movedAt = now;
       }
-      if (f.riding && now - e.movedAt < 1000) e.crank += (85 / 60) * Math.PI * 2 * f.dt;
+      if (f.riding && now - e.movedAt < 1000) e.crank -= (85 / 60) * Math.PI * 2 * f.dt;
       e.c.pose(e.crank, false, g.distanceM);
       this.place(e.c, g.distanceM, 0.4 + (i % 2) * 1.0);
       e.label.position.copy(e.c.group.position).y += 2.1 + (i % 2) * 0.5;

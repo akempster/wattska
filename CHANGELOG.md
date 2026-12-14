@@ -71,6 +71,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - Virtual shifting goes higher: the top gear is now about 7.5 (was 5.5), so descents no longer run out of gears at 40–55 km/h, and the pedals keep some resistance there. Gears are about 10 % apart instead of 9 %; your old top gear is now about gear 21, and rides start in gear 12, which feels like the old gear 14.
 
 ### Fixed
+- **The 3D rider pedalled backwards** (it always had). The cranks now turn forwards, for ghosts too, and the standing rock is timed to the push, with the bike leaning away from the leg whose pedal is forward.
 - **The bike's shadow stopped short of the wheels:** the shadow bias pushed every shadow about 0.3 m away from what cast it. The depth range is now tighter, with a small normal bias, so shadows meet the tyres and feet without speckling the ground.
 - **False power bests from catching the flywheel:** coasting down a virtual descent, the trainer keeps its flywheel at road speed. Pedalling again, the legs spin up to 150+ rpm to catch it and the trainer reads a big number for a few seconds (786 W). A burst of 10 s or less, out of and back into coasting, above 140 rpm, no longer counts towards power curves and bests. The ride file keeps the raw readings. Stored curves are worked out again once.
 - **False starts in the totals:** rides under 2 minutes stay in the ride list (marked "False start") but no longer count in bests, career, totals or the ride count.

@@ -249,8 +249,9 @@ export function makeCyclist(look: CyclistLook): Cyclist {
 
   const pose = (crank: number, standing: boolean, distanceM = 0, tuck = 0) => {
     for (const w of wheels) w.rotation.z = -distanceM / R;
-    // Standing: the bike rocks away from the pushing leg; the body leans less.
-    const rock = standing ? Math.sin(crank) * 0.1 : 0;
+    // Standing: the bike rocks away from the pushing leg, most when that pedal is forward (the left
+    // pedal is forward at crank 0, +z is the rider's right); the body leans less.
+    const rock = standing ? Math.cos(crank) * 0.1 : 0;
     rig.rotation.x = rock;
     const sway = -rock * 0.75;
     const t = standing ? 0 : Math.max(0, Math.min(1, tuck));
@@ -259,7 +260,7 @@ export function makeCyclist(look: CyclistLook): Cyclist {
     const hip = standing ? V(0.04, 1.08, sway * 1.05) : V(-0.19 - t * 0.03, 0.97 - t * 0.01);
     const shoulderMid = standing
       ? V(0.42, 1.38, sway * 1.35)
-      : V(0.27 + t * 0.1, 1.3 - t * 0.14, Math.sin(crank) * 0.012 * (1 - t));
+      : V(0.27 + t * 0.1, 1.3 - t * 0.14, -Math.cos(crank) * 0.012 * (1 - t));
     pelvis.position.copy(hip);
     torso(hip, shoulderMid);
     const nod = standing ? 0 : Math.sin(crank * 2) * 0.006 * (1 - t);
