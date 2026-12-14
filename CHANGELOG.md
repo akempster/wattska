@@ -5,6 +5,10 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ## [Unreleased]
 
 ### Added
+- **3D movement on the skyline (NEU-11):**
+  - Wind turbines: a farm or two on the highest open ground, well away from the roads, with their rotors turning into the wind (faster under cloud and in rain).
+  - Birds: loose flocks crossing the sky ahead, flapping in bursts and gliding, and buzzards circling high up. They stay down in the rain.
+  - A red flag at the top of any route that climbs 60 m or more (by the cairn on Over the pass), streaming and rippling downwind.
 - **3D time of day and weather (NEU-13):** Settings → setup → **3D sky** picks Morning, Midday, Afternoon, Sunset, Overcast or Light rain, or Auto, which varies so riding at the same time each day doesn't always look the same: the time of day shown drifts from day to day (a 7 pm ride might be early afternoon one day and sunset the next; dusk at the latest, never dark), and the weather comes and goes, about two rides in three clear, the rest cloudy or in light rain, with clouds rolling in or clearing over several minutes during a ride. The same moment looks the same on every device. Each look sets the sun's height, bearing and colour, shadow strength, sky and haze colours, view distance, and the far hills' shading; under cloud the sun disc goes and shadows soften, and light rain adds falling streaks with a shorter view. Kept per device, like 3D quality; a change applies within seconds during a ride.
 - **3D lighting (NEU-10):**
   - Neutral tone mapping, so bright greens and sunlit walls roll off gently instead of looking flat.

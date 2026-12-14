@@ -26,6 +26,9 @@ import {
 import { bank, carveForWater, sceneryMeshes, wet, type SceneryMeshes } from './landmarks.ts';
 import { distantHills, type HillsOptions } from './hills.ts';
 import { Rain } from './rain.ts';
+import { turbineSites, turbines, type Turbines } from './turbines.ts';
+import { summitFlag, summitSpot, type SummitFlag } from './flag.ts';
+import { Birds } from './birds.ts';
 import { skyLook, skyPref, type SkyLook, type SkyPref } from './sky.ts';
 import { fieldBoundaries, type Boundaries } from './hedges.ts';
 import { fieldLife, type Fields } from './fields.ts';
@@ -1169,6 +1172,10 @@ export class ChaseScene {
   private boundaries!: Boundaries;
   /** Sheep, cows and hay bales. */
   private fields!: Fields;
+  private turbines!: Turbines;
+  private flag: SummitFlag | null = null;
+  private birds!: Birds;
+  private ahead = new THREE.Vector3();
   /** How far away hedges, walls and field life are still drawn (by quality level). */
   private detailView = 900;
   /** Sky and hills, drawn before the world. */
@@ -1348,6 +1355,23 @@ export class ChaseScene {
         skip: (x, z) => keepClear(x, z, 25),
       });
       this.scene.add(this.fields.group);
+      // A wind farm or two on the high ground, a flag at the top of the climb, birds overhead.
+      const sites = turbineSites({
+        seed,
+        bounds: { minX: g.minX, maxX: g.maxX, minZ: g.minZ, maxZ: g.maxZ },
+        height,
+        roadDist: (x, z, r) => g.roadDistance(x, z, r),
+        skip: (x, z) => keepClear(x, z, 120),
+      });
+      this.turbines = turbines(sites, height);
+      this.scene.add(this.turbines.group);
+      const top = summitSpot(lines, ROAD_W / 2 + 3, roadDist);
+      if (top) {
+        this.flag = summitFlag(top.x, height(top.x, top.z) - 0.2, top.z);
+        this.scene.add(this.flag.group);
+      }
+      this.birds = new Birds(seed);
+      this.scene.add(this.birds.group);
     }
     if (scenery) {
       const g = this.ground;
@@ -1524,6 +1548,10 @@ export class ChaseScene {
     this.lastFrameAt = now;
     this.clock += f.dt;
     this.scenery?.update(this.clock);
+    // Wind: a breeze, stronger under cloud and in rain.
+    const wind = 1 + 0.6 * (1 - (this.look?.disc ?? 1)) + 0.5 * (this.look?.rain ?? 0);
+    this.turbines.update(f.dt, wind);
+    this.flag?.update(this.clock, wind);
     const dpr = Math.min(this.dprCap, window.devicePixelRatio || 1);
     if (this.canvas.width !== Math.round(w * dpr) || this.canvas.height !== Math.round(h * dpr)) {
       this.renderer.setPixelRatio(dpr);
@@ -1600,6 +1628,7 @@ export class ChaseScene {
     this.boundaries.update(this.camPos.x, this.camPos.z, this.detailView);
     this.fields.update(this.camPos.x, this.camPos.z, this.detailView);
     this.fields.animate(f.dt);
+    this.birds.update(f.dt, this.camPos, this.ahead.subVectors(this.camLook, this.camPos), (x, z) => this.ground.surfaceAt(x, z), this.look.rain);
 
     // The sun's shadow box follows the rider, centred a little ahead (where the view is), moved in
     // whole shadow-map texels across the light so shadow edges don't shimmer as it goes.
@@ -1652,6 +1681,9 @@ export class ChaseScene {
     this.scenery?.dispose();
     this.skyTex?.dispose();
     this.rain?.dispose();
+    this.turbines.dispose();
+    this.flag?.dispose();
+    this.birds.dispose();
     this.hills.geometry.dispose();
     disposeTree(this.scene);
     for (const d of this.disposables) d.dispose();
