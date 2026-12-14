@@ -54,6 +54,14 @@ const CELL = 100;
 export const GHOST_COLOURS: Record<GhostState['kind'], string> = { pr: '#bc8cff', self: '#58a6ff', bot: '#9aa4ae' };
 
 const SKY_TOP = '#5b93c9';
+/**
+ * Towards the sun: an afternoon sun about 35° up, low enough that its disc is in
+ * view whenever the road heads that way, and shadows fall long across the road.
+ */
+const SUN_DIR = new THREE.Vector3(-60, 0, -35).normalize().setY(Math.tan((35 * Math.PI) / 180)).normalize();
+/** Half the shadow box's width (m), and how far ahead of the rider its centre sits (most of what's seen is ahead). */
+const SHADOW_HALF = 32;
+const SHADOW_AHEAD = 16;
 const HORIZON = '#cfe0ea';
 
 /**
@@ -1156,11 +1164,15 @@ export class ChaseScene {
   /** Sky and hills, drawn before the world. */
   private backdrop = new THREE.Scene();
   private sun: THREE.DirectionalLight;
+  private sunSprite!: THREE.Sprite;
   private path: RoutePath;
   private ground: Ground;
   private rider: Cyclist;
   private ghosts = new Map<string, { c: Cyclist; label: THREE.Sprite; crank: number; lastD: number; movedAt: number }>();
   private crank = 0;
+  private shadowAt = new THREE.Vector3();
+  private shadowRight = new THREE.Vector3();
+  private shadowUp = new THREE.Vector3();
   /** How far into an aero tuck (eases in on fast descents while freewheeling). */
   private tuck = 0;
   /** Speed worked out from the distance shown (m/s, smoothed), and where it was last frame. */
@@ -1196,6 +1208,9 @@ export class ChaseScene {
     this.renderer.autoClear = false; // frame() clears, then draws the backdrop and the world
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // Neutral tone mapping rolls bright, saturated colours off gently instead of clipping them flat.
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
     this.hints = deviceHints(this.renderer);
     this.quality = new QualityGovernor(qualityPref(), this.hints);
     this.path = routePath(route);
@@ -1225,10 +1240,11 @@ export class ChaseScene {
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(1024, 1024);
     const sc = this.sun.shadow.camera;
-    sc.left = sc.bottom = -45;
-    sc.right = sc.top = 45;
+    sc.left = sc.bottom = -SHADOW_HALF;
+    sc.right = sc.top = SHADOW_HALF;
     sc.near = 1;
     sc.far = 400;
+    this.backdrop.add(this.sunDisc());
     this.sun.shadow.bias = -0.0008;
     this.scene.add(this.sun, this.sun.target);
 
@@ -1360,6 +1376,36 @@ export class ChaseScene {
     this.scene.add(this.furniture);
   }
 
+  /** The sun in the sky: a bright core in a soft glow, in the backdrop past the far hills (frame() keeps it in the sun's direction from the camera). */
+  private sunDisc(): THREE.Sprite {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 128;
+    const ctx = cv.getContext('2d')!;
+    const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    g.addColorStop(0, 'rgba(255,253,240,1)');
+    g.addColorStop(0.11, 'rgba(255,248,222,1)');
+    g.addColorStop(0.14, 'rgba(255,240,200,0.55)');
+    g.addColorStop(0.35, 'rgba(255,232,190,0.16)');
+    g.addColorStop(1, 'rgba(255,232,190,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+    const t = new THREE.CanvasTexture(cv);
+    t.colorSpace = THREE.SRGBColorSpace;
+    const m = new THREE.SpriteMaterial({
+      map: t,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false,
+      toneMapped: false,
+    });
+    this.disposables.push(t, m);
+    this.sunSprite = new THREE.Sprite(m);
+    this.sunSprite.scale.setScalar(1500);
+    this.sunSprite.renderOrder = -2;
+    return this.sunSprite;
+  }
+
   private skyTexture(): THREE.Texture {
     const cv = document.createElement('canvas');
     cv.width = 2;
@@ -1486,9 +1532,26 @@ export class ChaseScene {
     this.fields.update(this.camPos.x, this.camPos.z, this.detailView);
     this.fields.animate(f.dt);
 
-    // The sun's shadow box follows the rider.
-    this.sun.position.set(pos.x - 60, pos.y + 110, pos.z - 35);
-    this.sun.target.position.copy(pos);
+    // The sun's shadow box follows the rider, centred a little ahead (where the view is), moved in
+    // whole shadow-map texels across the light so shadow edges don't shimmer as it goes.
+    {
+      const fx = this.camLook.x - this.camPos.x;
+      const fz = this.camLook.z - this.camPos.z;
+      const fl = Math.hypot(fx, fz) || 1;
+      const c = this.shadowAt.set(pos.x + (fx / fl) * SHADOW_AHEAD, pos.y, pos.z + (fz / fl) * SHADOW_AHEAD);
+      const right = this.shadowRight.set(0, 1, 0).cross(SUN_DIR).normalize();
+      const up = this.shadowUp.copy(SUN_DIR).cross(right).normalize();
+      const texel = (2 * SHADOW_HALF) / Math.max(1, this.sun.shadow.mapSize.x);
+      const snap = (axis: THREE.Vector3) => {
+        const d = c.dot(axis);
+        c.addScaledVector(axis, Math.round(d / texel) * texel - d);
+      };
+      snap(right);
+      snap(up);
+      this.sun.target.position.copy(c);
+      this.sun.position.copy(c).addScaledVector(SUN_DIR, 150);
+    }
+    this.sunSprite.position.copy(this.camPos).addScaledVector(SUN_DIR, 8500);
 
     // Backdrop with a far reach, then the world on top, clipped just past the fog (beyond it is all haze).
     const cam = this.camera;

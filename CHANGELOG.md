@@ -5,6 +5,10 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ## [Unreleased]
 
 ### Added
+- **3D lighting (NEU-10):**
+  - Neutral tone mapping, so bright greens and sunlit walls roll off gently instead of looking flat.
+  - A lower afternoon sun about 35° up, with its disc and glow in the sky, and longer shadows.
+  - Shadows are crisper near the road: the shadow box is smaller and sits ahead of the rider, moving in whole texels so the edges don't shimmer, with a 4096 map at the top quality level.
 - **3D grazing animals (NEU-9):** sheep and cows lower their heads to the grass and chew, each on its own rhythm, and about one in five near the camera now and then lifts its head and ambles somewhere else in its field.
 - **3D crop fields (NEU-9):** striped fields of ripe wheat, young barley, flowering rapeseed and fresh ploughing in the lowlands, with the hay bales now lying on stubble. They are drawn near the camera only, out to twice the animals' distance, and herds and flocks stay out of them.
 - **3D rider, more alive (NEU-12):** the feet tilt through the pedal stroke (heel down over the top, toes down at the back) in white socks, the shoulders and head move a little with each stroke, and on a fast descent, freewheeling, the rider tucks low with hands in the drops. The bike has a chainring, chain and cog, pedals, a seatpost, and a bottle in its cage.

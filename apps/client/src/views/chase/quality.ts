@@ -29,7 +29,7 @@ export interface QualityLevel {
 
 /** Best first. Each step costs less than the one above it. */
 export const LEVELS: QualityLevel[] = [
-  { tier: 'high', maxDpr: 2, shadowMap: 2048, detail: 2, fogFar: 2600 },
+  { tier: 'high', maxDpr: 2, shadowMap: 4096, detail: 2, fogFar: 2600 },
   { tier: 'high', maxDpr: 1.5, shadowMap: 2048, detail: 2, fogFar: 2600 },
   { tier: 'medium', maxDpr: 1.5, shadowMap: 1024, detail: 1, fogFar: 2300 },
   { tier: 'medium', maxDpr: 1.15, shadowMap: 1024, detail: 1, fogFar: 2300 },
