@@ -7,7 +7,7 @@
  * Coordinates as in world.ts: metres, x east, z south.
  */
 import { seededRandom } from './path.ts';
-import { roadById, type World } from './world.ts';
+import { junctionCurves, roadById, type World } from './world.ts';
 
 export interface Water {
   /** Sea surface height (m). */
@@ -176,8 +176,9 @@ function segIntersect(a: P, b: P, c: P, d: P): { t: number; u: number } | null {
 }
 
 /** Distance from (x, z) to the nearest road point. */
+/** Distance to the nearest road: its centre line, or a curve through a junction (whose rounded corners are road too). */
 function makeRoadDistance(world: World): (x: number, z: number) => number {
-  const pts = allRoadPoints(world);
+  const pts: P[] = [...allRoadPoints(world), ...junctionCurves(world).flatMap((c) => c.pts)];
   const C = 100;
   const cells = new Map<string, P[]>();
   for (const p of pts) {

@@ -1022,7 +1022,7 @@ function junctions(world: World, g: Ground): THREE.Object3D {
   return group;
 }
 
-function trees(g: Ground, lengthM: number, seed: number): THREE.Object3D {
+function trees(g: Ground, lengthM: number, seed: number, skip?: (x: number, z: number) => boolean): THREE.Object3D {
   // Most trees go where you can see them: within a few hundred metres of the road.
   const want = Math.min(12000, Math.round(lengthM * 0.35) + 1500);
   const rnd = seededRandom(seed ^ 0x5eed);
@@ -1043,7 +1043,7 @@ function trees(g: Ground, lengthM: number, seed: number): THREE.Object3D {
     // Woods and copses where the noise says so, open fields elsewhere; never on the road.
     if (!g.wooded(x, z) && rnd() > 0.25) continue;
     const { h, dist } = g.height(x, z);
-    if (dist < ROAD_W / 2 + 5 || g.wet?.(x, z)) continue;
+    if (dist < ROAD_W / 2 + 5 || g.wet?.(x, z) || skip?.(x, z)) continue;
     // Fewer trees up on the moor, none above the treeline.
     if (h > MOOR_FROM && rnd() < (h - MOOR_FROM) / (TREELINE - MOOR_FROM)) continue;
     spots.push({ x, y: g.surface?.(x, z) ?? h, z, s: 0.7 + rnd() * 0.9, c: rnd() });
@@ -1355,7 +1355,16 @@ export class ChaseScene {
 
     const roadLen = lines.reduce((a, l) => a + l.x.length * 10, 0);
     this.furniture = furniture(route, this.path);
-    this.trees = trees(this.ground, roadLen, seed);
+    // Wild trees keep out of the orchards' rows (fruit trees, a 25 m grid of where they stand).
+    const fruit = new Set<string>();
+    for (const l of scenery?.landmarks ?? []) if (l.kind === 'fruit-tree') fruit.add(`${Math.floor(l.x / 25)},${Math.floor(l.z / 25)}`);
+    const inOrchard = (x: number, z: number) => {
+      const cx = Math.floor(x / 25);
+      const cz = Math.floor(z / 25);
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (fruit.has(`${cx + dx},${cz + dz}`)) return true;
+      return false;
+    };
+    this.trees = trees(this.ground, roadLen, seed, fruit.size ? inOrchard : undefined);
     // Finer ground round the bridge and the mill, so the river shows under the road.
     const patches: DetailPatch[] = [];
     const bridges: { x: number; z: number; r: number }[] = [];
