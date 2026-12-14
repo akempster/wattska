@@ -67,8 +67,9 @@ function sunDirection(elevDeg: number, azDeg: number, out: THREE.Vector3): THREE
     .set((SUN_BEARING.x * c - SUN_BEARING.y * sn) * Math.cos(e), Math.sin(e), (SUN_BEARING.x * sn + SUN_BEARING.y * c) * Math.cos(e))
     .normalize();
 }
-/** Auto follows the clock: look again this often (ms). */
-const SKY_RECHECK_MS = 60_000;
+/** Auto drifts with the clock and the weather: update the light this often (ms), and the far hills' colouring less often. */
+const SKY_RECHECK_MS = 5_000;
+const HILLS_RECOLOUR_MS = 60_000;
 /** Half the shadow box's width (m), and how far ahead of the rider its centre sits (most of what's seen is ahead). */
 const SHADOW_HALF = 32;
 const SHADOW_AHEAD = 16;
@@ -1180,6 +1181,7 @@ export class ChaseScene {
   private look!: SkyLook;
   private skyChoice: SkyPref = skyPref();
   private skyCheckedAt = 0;
+  private hillsColouredAt = -Infinity;
   private skyTex: THREE.Texture | null = null;
   private rain: Rain | null = null;
   /** What the distant hills are built from (they're rebuilt when the sky changes colour). */
@@ -1448,7 +1450,7 @@ export class ChaseScene {
   }
 
   /** Time of day and weather: sun, light, sky, haze, the far hills' colouring, and rain. */
-  private applySky(l: SkyLook): void {
+  private applySky(l: SkyLook, hills = true): void {
     this.look = l;
     sunDirection(l.sunElevDeg, l.sunAzDeg, this.sunDir);
     this.sun.color.set(l.sunColour);
@@ -1470,17 +1472,23 @@ export class ChaseScene {
     disc.opacity = l.disc;
     this.sunSprite.visible = l.disc > 0.01;
     this.sunSprite.scale.setScalar(1500 * l.discSize);
-    // The hills fade into the haze colour and take light from the sun's side: rebuild them.
-    this.backdrop.remove(this.hills);
-    this.hills.geometry.dispose();
-    (this.hills.material as THREE.Material | undefined)?.dispose?.();
-    this.hills = distantHills({ ...this.hillOpts, horizon: l.horizon, sun: { x: this.sunDir.x, z: this.sunDir.z } });
-    this.backdrop.add(this.hills);
+    // The hills fade into the haze colour and take light from the sun's side: rebuild them
+    // (not every few seconds: the haze they meet changes slowly).
+    if (hills) this.recolourHills(l);
     if (l.rain > 0 && !this.rain) {
       this.rain = new Rain();
       this.scene.add(this.rain.object);
     }
     if (this.rain) this.rain.amount = l.rain;
+  }
+
+  private recolourHills(l: SkyLook): void {
+    this.hillsColouredAt = performance.now();
+    this.backdrop.remove(this.hills);
+    this.hills.geometry.dispose();
+    (this.hills.material as THREE.Material | undefined)?.dispose?.();
+    this.hills = distantHills({ ...this.hillOpts, horizon: l.horizon, sun: { x: this.sunDir.x, z: this.sunDir.z } });
+    this.backdrop.add(this.hills);
   }
 
   /** Put a cyclist on the road at distance `d`, `side` metres right of centre. */
@@ -1620,8 +1628,9 @@ export class ChaseScene {
       this.skyCheckedAt = nowMs;
       const pref = skyPref();
       if (pref === 'auto' || pref !== this.skyChoice) {
+        const changed = pref !== this.skyChoice;
         this.skyChoice = pref;
-        this.applySky(skyLook(pref));
+        this.applySky(skyLook(pref), changed || nowMs - this.hillsColouredAt > HILLS_RECOLOUR_MS);
       }
     }
 

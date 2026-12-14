@@ -1,15 +1,16 @@
 /**
  * Time of day and weather for the 3D view: a "look" is the sun (height, bearing,
  * colour, strength), how dark shadows fall, the sky and haze colours, how far you
- * can see, and rain. Fixed looks to pick from, or Auto, which follows the local
- * time through the day and holds at dusk after dark (indoor rides happen late, and
- * a black screen is no use). No Three.js here, so it can be tested on its own.
+ * can see, and rain. Fixed looks to pick from, or Auto: a time of day that drifts
+ * from day to day (so riding at the same hour isn't always the same light), under
+ * weather that comes and goes; it holds at dusk rather than going dark (a black
+ * screen is no use). No Three.js here, so it can be tested on its own.
  */
 
 export type SkyPref = 'auto' | 'morning' | 'midday' | 'afternoon' | 'sunset' | 'overcast' | 'rain';
 
 export const SKY_PREFS: { id: SkyPref; label: string }[] = [
-  { id: 'auto', label: 'Auto (follows the time of day)' },
+  { id: 'auto', label: 'Auto (time of day and weather vary)' },
   { id: 'morning', label: 'Morning' },
   { id: 'midday', label: 'Midday' },
   { id: 'afternoon', label: 'Afternoon' },
@@ -224,6 +225,7 @@ export function mixLook(a: SkyLook, b: SkyLook, t: number): SkyLook {
 
 /** The Auto look at an hour of the day (0–24, local). */
 export function lookAtHour(hour: number): SkyLook {
+  hour = ((hour % 24) + 24) % 24;
   // Small hours belong to the night before.
   if (hour < DAY[0]!.hour) hour += 24;
   for (let i = 1; i < DAY.length; i++) {
@@ -238,10 +240,98 @@ export function lookAtHour(hour: number): SkyLook {
   return DAY[DAY.length - 1]!.look;
 }
 
-/** The look for a choice, at a time (Auto follows the local clock). */
+/** Repeatable noise in 0–1: smooth between knots at whole numbers, each knot its own hashed value. */
+function hash01(n: number, salt: number): number {
+  let h = Math.imul(n ^ salt, 0x9e3779b1);
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+function noise(x: number, salt: number): number {
+  const i = Math.floor(x);
+  const f = x - i;
+  const a = hash01(i, salt);
+  return a + (hash01(i + 1, salt) - a) * f * f * (3 - 2 * f);
+}
+
+const HOUR_MS = 3_600_000;
+/**
+ * Auto doesn't show the clock as it is: the hour is shifted by between SHIFT_EARLY hours
+ * earlier and SHIFT_LATE later, drifting from one day to the next (a new value each day at
+ * 4 am, blended between), so a ride at the same time each day sees midday one day and
+ * sunset the next. Weighted towards earlier: indoor rides are mostly evenings.
+ */
+const SHIFT_EARLY = 7;
+const SHIFT_LATE = 2;
+/** Weather drifts on this scale (minutes): it can cloud over or clear during a long ride. */
+const WEATHER_MIN = 90;
+/** How cloudy (0–1) from the weather value, and how wet. Over time about 65% clear, 23% cloudy, 12% wet. */
+const CLOUD_FROM = 0.48;
+const CLOUD_FULL = 0.70;
+const RAIN_FROM = 0.68;
+const RAIN_FULL = 0.82;
+
+const ease = (lo: number, hi: number, v: number) => {
+  const t = Math.max(0, Math.min(1, (v - lo) / (hi - lo)));
+  return t * t * (3 - 2 * t);
+};
+
+export interface AutoSky {
+  /** The hour shown (0–24). */
+  hour: number;
+  /** Cloud and rain, 0–1. */
+  cloud: number;
+  rain: number;
+}
+
+/** What Auto shows at a moment: the shifted hour and the weather. */
+export function autoSky(at: Date): AutoSky {
+  // Local time, in hours since the epoch, so days turn at local midnight.
+  const local = (at.getTime() - at.getTimezoneOffset() * 60_000) / HOUR_MS;
+  const shift = -SHIFT_EARLY + (SHIFT_EARLY + SHIFT_LATE) * noise((local - 4) / 24, 0x51f7);
+  const hour = (((local + shift) % 24) + 24) % 24;
+  const minutes = local * 60;
+  const w = 0.75 * noise(minutes / WEATHER_MIN, 0x7e47) + 0.25 * noise(minutes / (WEATHER_MIN / 2.5), 0x2a1d);
+  const rain = ease(RAIN_FROM, RAIN_FULL, w);
+  return { hour, cloud: Math.max(ease(CLOUD_FROM, CLOUD_FULL, w), rain), rain };
+}
+
+/**
+ * A time of day under cloud and rain: the sun keeps its place, but its light, the sky and
+ * the haze go towards the overcast (or rain) look, kept as bright or dim as the hour is.
+ */
+export function weathered(l: SkyLook, cloud: number, rain: number): SkyLook {
+  if (cloud <= 0) return l;
+  const grey = mixLook(LOOKS.overcast, LOOKS.rain, rain);
+  const day = LOOKS.afternoon;
+  const light = (l.sunIntensity + l.hemiIntensity) / (day.sunIntensity + day.hemiIntensity);
+  const target: SkyLook = {
+    ...grey,
+    sunElevDeg: l.sunElevDeg,
+    sunAzDeg: l.sunAzDeg,
+    sunIntensity: grey.sunIntensity * light,
+    hemiIntensity: grey.hemiIntensity * light,
+    // A little of the hour's colour shows through the cloud (a warm grey at sunset).
+    skyMid: mixColour(grey.skyMid, l.skyMid, 0.2),
+    horizon: mixColour(grey.horizon, l.horizon, 0.25),
+    exposure: l.exposure,
+    rain,
+  };
+  return mixLook(l, target, cloud);
+}
+
+/** The Auto look at a moment: the shifted time of day under that moment's weather. */
+export function autoLook(at: Date): SkyLook {
+  const a = autoSky(at);
+  return weathered(lookAtHour(a.hour), a.cloud, a.rain);
+}
+
+/** The look for a choice, at a time. */
 export function skyLook(pref: SkyPref, at: Date = new Date()): SkyLook {
-  if (pref !== 'auto') return LOOKS[pref];
-  return lookAtHour(at.getHours() + at.getMinutes() / 60);
+  return pref === 'auto' ? autoLook(at) : LOOKS[pref];
 }
 
 const KEY = 'neutron.sky';

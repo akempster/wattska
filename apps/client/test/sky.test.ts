@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LOOKS, SKY_PREFS, lookAtHour, mixColour, skyLook } from '../src/views/chase/sky.ts';
+import { LOOKS, SKY_PREFS, autoLook, autoSky, lookAtHour, mixColour, skyLook, weathered } from '../src/views/chase/sky.ts';
 
 describe('sky looks', () => {
   it('has a look for every fixed choice', () => {
@@ -40,7 +40,53 @@ describe('sky looks', () => {
     for (let h = 0; h < 24; h++) expect(lookAtHour(h).rain).toBe(0);
   });
 
-  it('Auto uses the local clock', () => {
-    expect(skyLook('auto', new Date(2026, 11, 14, 12, 30))).toEqual(lookAtHour(12.5));
+  it('Auto is the same for the same moment (on every device)', () => {
+    const at = new Date(2026, 11, 14, 19, 30);
+    expect(skyLook('auto', at)).toEqual(autoLook(new Date(at.getTime())));
+  });
+});
+
+describe('Auto sky varies', () => {
+  const DAY = 86_400_000;
+  const start = new Date(2026, 0, 1, 19, 0).getTime();
+
+  it('riding at the same time each day, the light and weather differ', () => {
+    const days = Array.from({ length: 60 }, (_, d) => autoSky(new Date(start + d * DAY)));
+    const hours = days.map((a) => a.hour);
+    expect(Math.max(...hours) - Math.min(...hours)).toBeGreaterThan(4);
+    expect(days.filter((a) => a.cloud < 0.1).length).toBeGreaterThan(20);
+    expect(days.filter((a) => a.cloud > 0.9).length).toBeGreaterThan(5);
+    expect(days.filter((a) => a.rain > 0.5).length).toBeGreaterThan(2);
+  });
+
+  it('never stays on one look for a whole week', () => {
+    const weather = new Set<string>();
+    for (let h = 0; h < 24 * 7; h++) {
+      const a = autoSky(new Date(start + h * 3_600_000));
+      weather.add(a.rain > 0.5 ? 'rain' : a.cloud > 0.5 ? 'cloud' : 'clear');
+    }
+    expect(weather.size).toBeGreaterThan(1);
+  });
+
+  it('changes gradually, so clouds take minutes to roll in and a ride never jumps', () => {
+    let prev = autoLook(new Date(start));
+    for (let m = 1; m <= 30 * 24 * 60; m++) {
+      const l = autoLook(new Date(start + m * 60_000));
+      expect(Math.abs(l.sunElevDeg - prev.sunElevDeg)).toBeLessThan(0.8);
+      expect(Math.abs(l.sunIntensity - prev.sunIntensity)).toBeLessThan(0.3);
+      expect(Math.abs(l.rain - prev.rain)).toBeLessThan(0.25);
+      expect(Math.abs(l.fogFarScale - prev.fogFarScale)).toBeLessThan(0.2);
+      prev = l;
+    }
+  });
+
+  it('cloud leaves the sun where it is and dims it, keeping dusk dim', () => {
+    const dusk = lookAtHour(21);
+    const wet = weathered(dusk, 1, 1);
+    expect(wet.sunElevDeg).toBe(dusk.sunElevDeg);
+    expect(wet.rain).toBe(1);
+    expect(wet.disc).toBe(0);
+    expect(wet.hemiIntensity).toBeLessThan(LOOKS.rain.hemiIntensity);
+    expect(weathered(dusk, 0, 0)).toBe(dusk);
   });
 });
