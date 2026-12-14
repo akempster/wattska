@@ -11,10 +11,18 @@ export interface Kind {
   geo: THREE.BufferGeometry;
   mat: THREE.Material;
   shadow?: boolean;
+  /** A per-instance float attribute of this name, starting at 1 (for a shader to read). */
+  instanceAttr?: string;
+}
+
+/** Where an added instance ended up, once the meshes are built: to move or change it later. */
+export interface InstanceHandle {
+  mesh: THREE.InstancedMesh | null;
+  i: number;
 }
 
 export class InstanceBlocks {
-  private blocks = new Map<string, { items: { m: THREE.Matrix4; c: THREE.Color }[][]; x: number; z: number }>();
+  private blocks = new Map<string, { items: { m: THREE.Matrix4; c: THREE.Color; h: InstanceHandle }[][]; x: number; z: number }>();
   private shown: { obj: THREE.Object3D; x: number; z: number; scale?: number }[] = [];
   readonly group = new THREE.Group();
 
@@ -25,7 +33,7 @@ export class InstanceBlocks {
   }
 
   /** One instance of kind `k`, at world (x, z) for culling. */
-  add(k: number, m: THREE.Matrix4, c: THREE.Color, x: number, z: number): void {
+  add(k: number, m: THREE.Matrix4, c: THREE.Color, x: number, z: number): InstanceHandle {
     const bx = Math.floor(x / BLOCK);
     const bz = Math.floor(z / BLOCK);
     const key = `${bx},${bz}`;
@@ -34,7 +42,9 @@ export class InstanceBlocks {
       b = { items: this.kinds.map(() => []), x: (bx + 0.5) * BLOCK, z: (bz + 0.5) * BLOCK };
       this.blocks.set(key, b);
     }
-    b.items[k]!.push({ m, c });
+    const h: InstanceHandle = { mesh: null, i: 0 };
+    b.items[k]!.push({ m, c, h });
+    return h;
   }
 
   /** Make the meshes, once everything is added. */
@@ -48,7 +58,14 @@ export class InstanceBlocks {
         items.forEach((p, i) => {
           im.setMatrixAt(i, p.m);
           im.setColorAt(i, p.c);
+          p.h.mesh = im;
+          p.h.i = i;
         });
+        if (kind.instanceAttr)
+          im.geometry = kind.geo.clone().setAttribute(
+            kind.instanceAttr,
+            new THREE.InstancedBufferAttribute(new Float32Array(items.length).fill(1), 1),
+          );
         im.castShadow = kind.shadow ?? true;
         im.receiveShadow = true;
         im.computeBoundingSphere();

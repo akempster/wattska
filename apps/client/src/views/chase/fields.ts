@@ -4,10 +4,14 @@
  * fields (wheat, barley, rapeseed, fresh ploughing) in the lowlands. Placed in
  * open ground past the hedges, away from roads, water and buildings, and drawn
  * with the same near-the-camera blocks as the hedges.
+ *
+ * The animals graze: each dips its head to the grass and chews, on its own
+ * rhythm, in the vertex shader. About one in five near the camera now and then
+ * lifts its head and ambles somewhere else in its field.
  */
 import * as THREE from 'three';
 import { xorshift } from './random.ts';
-import { InstanceBlocks } from './blocks.ts';
+import { InstanceBlocks, type InstanceHandle } from './blocks.ts';
 
 export interface FieldOptions {
   seed: number;
@@ -25,6 +29,8 @@ export interface FieldOptions {
 export interface Fields {
   group: THREE.Group;
   update(camX: number, camZ: number, viewM: number): void;
+  /** Moves the grazing and wandering on by `dt` seconds. */
+  animate(dt: number): void;
   counts: { sheep: number; cows: number; bales: number; crops: number };
 }
 
@@ -50,10 +56,15 @@ const STUBBLE = [new THREE.Color('#dccb8f'), new THREE.Color('#c6b074')] as cons
 /** Blocks crop geometry is grouped in (m), as for the instanced things. */
 const CROP_BLOCK = 400;
 
-/** Parts in one colour each, merged into one geometry with vertex colours. */
-function model(parts: { geo: THREE.BufferGeometry; colour: string }[]): THREE.BufferGeometry {
+/**
+ * Parts in one colour each, merged into one geometry with vertex colours. `head` says how far
+ * each part's points follow the head when it grazes: all of them, or (for a neck) by a function
+ * of x, so the neck's back end stays on the body.
+ */
+function model(parts: { geo: THREE.BufferGeometry; colour: string; head?: boolean | ((x: number) => number) }[]): THREE.BufferGeometry {
   const pos: number[] = [];
   const col: number[] = [];
+  const head: number[] = [];
   const c = new THREE.Color();
   for (const p of parts) {
     const g = p.geo.index ? p.geo.toNonIndexed() : p.geo;
@@ -62,6 +73,7 @@ function model(parts: { geo: THREE.BufferGeometry; colour: string }[]): THREE.Bu
     for (let i = 0; i < a.count; i++) {
       pos.push(a.getX(i), a.getY(i), a.getZ(i));
       col.push(c.r, c.g, c.b);
+      head.push(typeof p.head === 'function' ? Math.max(0, Math.min(1, p.head(a.getX(i)))) : p.head ? 1 : 0);
     }
     g.dispose();
     p.geo.dispose();
@@ -69,6 +81,7 @@ function model(parts: { geo: THREE.BufferGeometry; colour: string }[]): THREE.Bu
   const out = new THREE.BufferGeometry();
   out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  out.setAttribute('aHead', new THREE.Float32BufferAttribute(head, 1));
   out.computeVertexNormals();
   return out;
 }
@@ -85,7 +98,8 @@ function sheep(): THREE.BufferGeometry {
   const dark = '#2c2723';
   return model([
     { geo: new THREE.IcosahedronGeometry(1, 1).scale(0.55, 0.36, 0.34).translate(0, 0.62, 0), colour: '#ffffff' },
-    { geo: box(0.24, 0.2, 0.17, 0.58, 0.64), colour: dark },
+    { geo: box(0.22, 0.17, 0.15, 0.48, 0.66), colour: '#ffffff', head: (x) => (x - 0.38) / 0.2 },
+    { geo: box(0.24, 0.2, 0.17, 0.58, 0.64), colour: dark, head: true },
     ...legs(0.46, 0.3, 0.14, 0.07).map((geo) => ({ geo, colour: dark })),
   ]);
 }
@@ -93,8 +107,9 @@ function sheep(): THREE.BufferGeometry {
 function cow(): THREE.BufferGeometry {
   return model([
     { geo: box(1.5, 0.72, 0.62, 0, 0.98), colour: '#ffffff' },
-    { geo: box(0.42, 0.38, 0.3, 0.88, 1.08), colour: '#ffffff' },
-    { geo: box(0.14, 0.16, 0.24, 1.12, 0.98), colour: '#e7b8a6' },
+    { geo: box(0.34, 0.36, 0.28, 0.72, 1.04), colour: '#ffffff', head: (x) => (x - 0.56) / 0.3 },
+    { geo: box(0.42, 0.38, 0.3, 0.88, 1.08), colour: '#ffffff', head: true },
+    { geo: box(0.14, 0.16, 0.24, 1.12, 0.98), colour: '#e7b8a6', head: true },
     { geo: box(0.1, 0.5, 0.06, -0.76, 0.86), colour: '#ffffff' },
     ...legs(0.64, 0.56, 0.21, 0.14).map((geo) => ({ geo, colour: '#ffffff' })),
   ]);
@@ -109,14 +124,87 @@ const HIDE = ['#6e4327', '#8a5a34', '#2a2522', '#c9b9a0', '#5b3a24'].map((c) => 
 const STRAW = ['#d8b45a', '#cba64e', '#ddbd6a'].map((c) => new THREE.Color(c));
 const WRAP = ['#e4e8e3', '#2f3330'].map((c) => new THREE.Color(c));
 
+/** How a head goes down to graze: about this point (m, in the model), this far down and forward, tipped this much. */
+interface Graze {
+  pivot: [number, number];
+  drop: number;
+  fwd: number;
+  tilt: number;
+}
+const SHEEP_GRAZE: Graze = { pivot: [0.58, 0.64], drop: 0.4, fwd: 0.1, tilt: 0.8 };
+const COW_GRAZE: Graze = { pivot: [0.92, 1.06], drop: 0.68, fwd: 0.16, tilt: 0.9 };
+
+/**
+ * An animal's material: head parts (aHead) swing down to the grass and back up, chewing
+ * while down, each animal on its own rhythm (from where it stands). aGraze (per animal)
+ * fades it out, for one that is walking.
+ */
+function grazingMaterial(g: Graze, time: { value: number }): THREE.MeshLambertMaterial {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = time;
+    sh.vertexShader = sh.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform float uTime;
+attribute float aHead;
+attribute float aGraze;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+#ifdef USE_INSTANCING
+{
+  vec2 at = instanceMatrix[3].xz;
+  float ph = fract(sin(dot(at, vec2(12.9898, 78.233))) * 43758.5453);
+  float s = sin(uTime * (0.3 + ph * 0.35) + ph * 6.2832);
+  float down = smoothstep(-0.5, 0.0, s) * aGraze;
+  float chew = sin(uTime * 7.0 + ph * 40.0) * 0.015 * down;
+  vec2 pv = vec2(${g.pivot[0].toFixed(3)}, ${g.pivot[1].toFixed(3)});
+  float a = -${g.tilt.toFixed(3)} * down;
+  vec2 q = transformed.xy - pv;
+  q = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));
+  vec2 moved = pv + q + vec2(${g.fwd.toFixed(3)}, -${g.drop.toFixed(3)} - chew) * down;
+  transformed.xy = mix(transformed.xy, moved, aHead);
+}
+#endif`,
+      );
+  };
+  return m;
+}
+
+/** How fast animals amble (m/s) and how far from where they were put they wander (m). */
+const WALK = [0.35, 0.45];
+const ROAM = 7;
+
+interface Walker {
+  h: InstanceHandle;
+  kind: 0 | 1;
+  homeX: number;
+  homeZ: number;
+  x: number;
+  z: number;
+  yaw: number;
+  scale: number;
+  /** Where it is heading, or null while grazing for `wait` more seconds. */
+  to: { x: number; z: number } | null;
+  wait: number;
+  /** How much its head grazes (1) or is up (0). */
+  graze: number;
+}
+
 export function fieldLife(o: FieldOptions): Fields {
   const rand = xorshift(o.seed ^ 0xf1e1d);
   const mat = () => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  const time = { value: 0 };
   const blocks = new InstanceBlocks([
-    { geo: sheep(), mat: mat() },
-    { geo: cow(), mat: mat() },
+    { geo: sheep(), mat: grazingMaterial(SHEEP_GRAZE, time), instanceAttr: 'aGraze' },
+    { geo: cow(), mat: grazingMaterial(COW_GRAZE, time), instanceAttr: 'aGraze' },
     { geo: bale(), mat: mat() },
   ]);
+  const walkers: Walker[] = [];
+  const walkRand = xorshift(o.seed ^ 0x3a1c);
   const counts = { sheep: 0, cows: 0, bales: 0, crops: 0 };
   const q = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
@@ -124,7 +212,10 @@ export function fieldLife(o: FieldOptions): Fields {
   const put = (k: 0 | 1 | 2, x: number, z: number, yaw: number, s: number, c: THREE.Color) => {
     const y = o.height(x, z);
     q.setFromAxisAngle(up, yaw);
-    blocks.add(k, new THREE.Matrix4().compose(new THREE.Vector3(x, y - 0.05, z), q, new THREE.Vector3(s, s, s)), c, x, z);
+    const h = blocks.add(k, new THREE.Matrix4().compose(new THREE.Vector3(x, y - 0.05, z), q, new THREE.Vector3(s, s, s)), c, x, z);
+    // A separate random stream, so picking walkers doesn't move where everything else goes.
+    if (k !== 2 && walkRand() < 0.2)
+      walkers.push({ h, kind: k, homeX: x, homeZ: z, x, z, yaw, scale: s, to: null, wait: 2 + walkRand() * 20, graze: 1 });
   };
   /** Somewhere a field can have things on it. */
   const open = (x: number, z: number) => o.roadDist(x, z) > CLEAR && !o.skip(x, z) && !o.wooded(x, z);
@@ -298,5 +389,64 @@ export function fieldLife(o: FieldOptions): Fields {
     // Big and flat: seen from further off than the animals.
     blocks.addObject(mesh, blk.x, blk.z, 2);
   }
-  return { group: blocks.group, counts, update: (x, z, v) => blocks.update(x, z, v) };
+  // ---- wandering
+  const m = new THREE.Matrix4();
+  const at = new THREE.Vector3();
+  const sc = new THREE.Vector3();
+  const touched = new Set<THREE.InstancedMesh>();
+  const animate = (dt: number) => {
+    time.value += dt;
+    if (dt <= 0) return;
+    touched.clear();
+    for (const w of walkers) {
+      const mesh = w.h.mesh;
+      if (!mesh?.parent?.visible) continue;
+      if (!w.to) {
+        w.wait -= dt;
+        if (w.wait <= 0) {
+          // Somewhere else in the same patch, still in the open and out of the crops.
+          for (let i = 0; i < 6 && !w.to; i++) {
+            const a = Math.random() * Math.PI * 2;
+            const r = 2 + Math.random() * ROAM;
+            const tx = w.homeX + Math.cos(a) * r;
+            const tz = w.homeZ + Math.sin(a) * r;
+            if (open(tx, tz) && !inCrop(tx, tz)) w.to = { x: tx, z: tz };
+          }
+          if (!w.to) w.wait = 5;
+        }
+      }
+      const walking = !!w.to;
+      if (w.to) {
+        const dx = w.to.x - w.x;
+        const dz = w.to.z - w.z;
+        const dist = Math.hypot(dx, dz);
+        const want = Math.atan2(-dz, dx);
+        let turn = want - w.yaw;
+        turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+        w.yaw += Math.sign(turn) * Math.min(Math.abs(turn), 1.4 * dt);
+        // Head up first, then off; turning on the spot before going far.
+        if (w.graze < 0.3 && Math.abs(turn) < 0.5) {
+          const step = Math.min(dist, WALK[w.kind]! * dt);
+          w.x += (dx / dist) * step;
+          w.z += (dz / dist) * step;
+        }
+        if (dist < 0.2) {
+          w.to = null;
+          w.wait = 6 + Math.random() * 25;
+        }
+      }
+      w.graze += ((walking ? 0 : 1) - w.graze) * (1 - Math.exp(-dt * 1.5));
+      const bob = walking && w.graze < 0.3 ? Math.abs(Math.sin(time.value * 6)) * 0.025 : 0;
+      at.set(w.x, o.height(w.x, w.z) - 0.05 + bob, w.z);
+      q.setFromAxisAngle(up, w.yaw);
+      mesh.setMatrixAt(w.h.i, m.compose(at, q, sc.setScalar(w.scale)));
+      const g = mesh.geometry.getAttribute('aGraze') as THREE.InstancedBufferAttribute;
+      g.setX(w.h.i, w.graze);
+      g.needsUpdate = true;
+      touched.add(mesh);
+    }
+    for (const mesh of touched) mesh.instanceMatrix.needsUpdate = true;
+  };
+
+  return { group: blocks.group, counts, update: (x, z, v) => blocks.update(x, z, v), animate };
 }

@@ -1484,6 +1484,7 @@ export class ChaseScene {
     this.hills.position.set(this.camPos.x, 0, this.camPos.z);
     this.boundaries.update(this.camPos.x, this.camPos.z, this.detailView);
     this.fields.update(this.camPos.x, this.camPos.z, this.detailView);
+    this.fields.animate(f.dt);
 
     // The sun's shadow box follows the rider.
     this.sun.position.set(pos.x - 60, pos.y + 110, pos.z - 35);

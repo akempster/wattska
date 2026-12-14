@@ -5,6 +5,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ## [Unreleased]
 
 ### Added
+- **3D grazing animals (NEU-9):** sheep and cows lower their heads to the grass and chew, each on its own rhythm, and about one in five near the camera now and then lifts its head and ambles somewhere else in its field.
 - **3D crop fields (NEU-9):** striped fields of ripe wheat, young barley, flowering rapeseed and fresh ploughing in the lowlands, with the hay bales now lying on stubble. They are drawn near the camera only, out to twice the animals' distance, and herds and flocks stay out of them.
 - **3D rider, more alive (NEU-12):** the feet tilt through the pedal stroke (heel down over the top, toes down at the back) in white socks, the shoulders and head move a little with each stroke, and on a fast descent, freewheeling, the rider tucks low with hands in the drops. The bike has a chainring, chain and cog, pedals, a seatpost, and a bottle in its cage.
 - **Laps at the start/finish line** on loops and world courses: a lap each time you cross the line (in the FIT as position laps). From 1 km out a callout counts down ("Start/finish in 400 m · end of lap 1"), then shows the lap just done with its time. On a world course the chequered arch now stands at the line on every lap, not just the first, and the 2D view marks it too (it used to show a FINISH banner at the end of the planned road).
