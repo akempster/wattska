@@ -1242,10 +1242,14 @@ export class ChaseScene {
     const sc = this.sun.shadow.camera;
     sc.left = sc.bottom = -SHADOW_HALF;
     sc.right = sc.top = SHADOW_HALF;
-    sc.near = 1;
-    sc.far = 400;
+    // The sun sits 150 m out; a tight depth range keeps the bias small in metres.
+    sc.near = 50;
+    sc.far = 260;
     this.backdrop.add(this.sunDisc());
-    this.sun.shadow.bias = -0.0008;
+    // Small depth bias (~2 cm) plus a normal offset: enough to stop acne on the ground, small
+    // enough that shadows still meet the tyres and feet (a big bias left a gap at the wheels).
+    this.sun.shadow.bias = -0.0001;
+    this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun, this.sun.target);
 
     // Beyond the modelled ground, a plain far field the fog fades into (under the sea, where there is one).
