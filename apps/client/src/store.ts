@@ -71,6 +71,7 @@ import {
 import { api, type GhostOffer, type PersonalBest } from './api.ts';
 import { BUILD } from './build.ts';
 import { kv } from './idb.ts';
+import { RideClock } from './rideClock.ts';
 
 // ------------------------------------------------------------- persistence
 
@@ -754,7 +755,8 @@ effect(() => {
 /** How many times real time the ride clock runs (simulator test rides only). */
 export const warp = signal(1);
 export const WARPS = [1, 2, 5, 10, 30] as const;
-let clockAnchor = { real: 0, ride: 0 };
+/** Ride time: monotonic, so a device clock correction can't make the recorded distance jump. */
+const clock = new RideClock();
 let lastRideTick = 0;
 /** Longest single engine step while fast-forwarding (the engine caps a step at 1 s). */
 const WARP_STEP_MS = 250;
@@ -762,13 +764,12 @@ const WARP_STEP_MS = 250;
 const MAX_CATCH_UP_MS = 60_000;
 
 function rideNow(): number {
-  const real = Date.now();
-  return clockAnchor.ride + (real - clockAnchor.real) * warp.value;
+  return clock.now();
 }
 
 function resetClock(): void {
   warp.value = 1;
-  clockAnchor = { real: Date.now(), ride: Date.now() };
+  clock.reset();
 }
 resetClock();
 
@@ -778,8 +779,7 @@ export const onSimulator = computed(() => trainer.value?.transport === 'sim');
 /** Fast-forward a test ride on the simulator. Ignored on a real trainer. */
 export function setWarp(x: number): void {
   if (x !== 1 && !onSimulator.value) return;
-  const now = rideNow();
-  clockAnchor = { real: Date.now(), ride: now };
+  clock.setWarp(x);
   warp.value = x;
   ride.value?.flagTest('sim');
   log(`simulator: ${x}× speed`);
