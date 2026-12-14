@@ -5,6 +5,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ## [Unreleased]
 
 ### Added
+- **3D time of day and weather (NEU-13):** Settings → setup → **3D sky** picks Morning, Midday, Afternoon, Sunset, Overcast or Light rain, or Auto, which follows the local time: a low warm sun at dawn, high at midday, a sunset glow in the evening, and dusk through the night (bright enough to ride by), blending minute by minute. Each look sets the sun's height, bearing and colour, shadow strength, sky and haze colours, view distance, and the far hills' shading; under cloud the sun disc goes and shadows soften, and light rain adds falling streaks with a shorter view. Kept per device, like 3D quality; a change applies within a minute during a ride.
 - **3D lighting (NEU-10):**
   - Neutral tone mapping, so bright greens and sunlit walls roll off gently instead of looking flat.
   - A lower afternoon sun about 35° up, with its disc and glow in the sky, and longer shadows.

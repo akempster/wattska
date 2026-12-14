@@ -4,6 +4,7 @@ import { BUILD } from '../build.ts';
 import { api } from '../api.ts';
 import { MaxHrOffer } from '../views/MaxHrOffer.tsx';
 import { QUALITY_PREFS, qualityPref, setQualityPref, type QualityPref } from '../views/chase/quality.ts';
+import { SKY_PREFS, setSkyPref, skyPref, type SkyPref } from '../views/chase/sky.ts';
 import { shell } from '@neutron/devices';
 import {
   DEFAULT_JERSEY_COLOUR,
@@ -73,6 +74,29 @@ function QualityChoice() {
         }}
       >
         {QUALITY_PREFS.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** Time of day and weather in the 3D view: kept on this device, like 3D quality. Applies within a minute during a ride. */
+function SkyChoice() {
+  const s = useSignal<SkyPref>(skyPref());
+  return (
+    <label>
+      3D sky
+      <select
+        value={s.value}
+        onChange={(e) => {
+          s.value = (e.target as HTMLSelectElement).value as SkyPref;
+          setSkyPref(s.value);
+        }}
+      >
+        {SKY_PREFS.map((o) => (
           <option key={o.id} value={o.id}>
             {o.label}
           </option>
@@ -283,7 +307,12 @@ function SetupsCard({ focus }: { focus: boolean }) {
           ))}
         </select>
       </label>
-      {s.view === 'chase' && <QualityChoice />}
+      {s.view === 'chase' && (
+        <>
+          <QualityChoice />
+          <SkyChoice />
+        </>
+      )}
       <label>
         Trainer connection
         <select

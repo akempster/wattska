@@ -24,7 +24,9 @@ import {
   worldScenery,
 } from '@neutron/core';
 import { bank, carveForWater, sceneryMeshes, wet, type SceneryMeshes } from './landmarks.ts';
-import { distantHills } from './hills.ts';
+import { distantHills, type HillsOptions } from './hills.ts';
+import { Rain } from './rain.ts';
+import { skyLook, skyPref, type SkyLook, type SkyPref } from './sky.ts';
 import { fieldBoundaries, type Boundaries } from './hedges.ts';
 import { fieldLife, type Fields } from './fields.ts';
 import { makeCyclist, type Cyclist } from './rider.ts';
@@ -53,16 +55,23 @@ const CELL = 100;
 
 export const GHOST_COLOURS: Record<GhostState['kind'], string> = { pr: '#bc8cff', self: '#58a6ff', bot: '#9aa4ae' };
 
-const SKY_TOP = '#5b93c9';
-/**
- * Towards the sun: an afternoon sun about 35° up, low enough that its disc is in
- * view whenever the road heads that way, and shadows fall long across the road.
- */
-const SUN_DIR = new THREE.Vector3(-60, 0, -35).normalize().setY(Math.tan((35 * Math.PI) / 180)).normalize();
+/** The afternoon sun's bearing (x, z); a look turns the sun from here (sky.ts). */
+const SUN_BEARING = new THREE.Vector2(-60, -35).normalize();
+/** Towards the sun, for a look: its bearing turned by `azDeg`, `elevDeg` up. */
+function sunDirection(elevDeg: number, azDeg: number, out: THREE.Vector3): THREE.Vector3 {
+  const a = (azDeg * Math.PI) / 180;
+  const c = Math.cos(a);
+  const sn = Math.sin(a);
+  const e = (elevDeg * Math.PI) / 180;
+  return out
+    .set((SUN_BEARING.x * c - SUN_BEARING.y * sn) * Math.cos(e), Math.sin(e), (SUN_BEARING.x * sn + SUN_BEARING.y * c) * Math.cos(e))
+    .normalize();
+}
+/** Auto follows the clock: look again this often (ms). */
+const SKY_RECHECK_MS = 60_000;
 /** Half the shadow box's width (m), and how far ahead of the rider its centre sits (most of what's seen is ahead). */
 const SHADOW_HALF = 32;
 const SHADOW_AHEAD = 16;
-const HORIZON = '#cfe0ea';
 
 /**
  * Fog as haze, not a wall: up to the quality level's fog distance it thickens to HAZE_MAX,
@@ -1165,6 +1174,17 @@ export class ChaseScene {
   private backdrop = new THREE.Scene();
   private sun: THREE.DirectionalLight;
   private sunSprite!: THREE.Sprite;
+  private hemi!: THREE.HemisphereLight;
+  /** Towards the sun, and the look it comes from (time of day and weather). */
+  private sunDir = new THREE.Vector3();
+  private look!: SkyLook;
+  private skyChoice: SkyPref = skyPref();
+  private skyCheckedAt = 0;
+  private skyTex: THREE.Texture | null = null;
+  private rain: Rain | null = null;
+  /** What the distant hills are built from (they're rebuilt when the sky changes colour). */
+  private hillOpts!: Omit<HillsOptions, 'horizon' | 'sun'>;
+  private fogFar = 2600;
   private path: RoutePath;
   private ground: Ground;
   private rider: Cyclist;
@@ -1233,9 +1253,9 @@ export class ChaseScene {
     }
 
     // Sky and distant hills are a backdrop drawn first; the world is drawn over it, cut off where the fog has hidden it.
-    this.backdrop.background = this.skyTexture();
-    this.scene.fog = new THREE.Fog(HORIZON, 350, 2600);
-    this.scene.add(new THREE.HemisphereLight('#dcecff', '#4d6b3a', 1.6));
+    this.scene.fog = new THREE.Fog('#cfe0ea', 350, 2600);
+    this.hemi = new THREE.HemisphereLight('#dcecff', '#4d6b3a', 1.6);
+    this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight('#fff1d6', 2.2);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(1024, 1024);
@@ -1264,14 +1284,14 @@ export class ChaseScene {
     const cx = (this.ground.minX + this.ground.maxX) / 2;
     const cz = (this.ground.minZ + this.ground.maxZ) / 2;
     const reach = Math.max(this.ground.maxX - this.ground.minX, this.ground.maxZ - this.ground.minZ) / 2 + 800;
-    this.hills = distantHills({
+    this.hillOpts = {
       baseY: low,
       seed,
-      horizon: HORIZON,
-      sun: { x: -60, z: -35 },
       ...(scenery ? { seaward: (dx: number, dz: number) => seaDepth(scenery.water, cx + dx * reach, cz + dz * reach) > 0 } : {}),
-    });
-    this.backdrop.add(this.hills);
+    };
+    this.hills = new THREE.Mesh(); // built by applySky
+    this.applySky(skyLook(this.skyChoice));
+    this.skyCheckedAt = performance.now();
 
     const roadLen = lines.reduce((a, l) => a + l.x.length * 10, 0);
     this.furniture = furniture(route, this.path);
@@ -1352,7 +1372,8 @@ export class ChaseScene {
     const total = (this.trees.userData.total as number) ?? 0;
     const share = q.detail === 2 ? 1 : q.detail === 1 ? 0.7 : 0.45;
     for (const c of this.trees.children) if (c instanceof THREE.InstancedMesh) c.count = Math.round(total * share);
-    (this.scene.fog as THREE.Fog).far = q.fogFar;
+    this.fogFar = q.fogFar;
+    (this.scene.fog as THREE.Fog).far = q.fogFar * (this.look?.fogFarScale ?? 1);
     this.detailView = [350, 600, 900][q.detail] ?? 600;
     this.dprCap = q.maxDpr;
   }
@@ -1410,21 +1431,56 @@ export class ChaseScene {
     return this.sunSprite;
   }
 
-  private skyTexture(): THREE.Texture {
+  private skyTexture(l: SkyLook): THREE.Texture {
     const cv = document.createElement('canvas');
     cv.width = 2;
     cv.height = 256;
     const ctx = cv.getContext('2d')!;
     const g = ctx.createLinearGradient(0, 0, 0, 256);
-    g.addColorStop(0, SKY_TOP);
-    g.addColorStop(0.55, '#9cc3e4');
-    g.addColorStop(1, HORIZON);
+    g.addColorStop(0, l.skyTop);
+    g.addColorStop(0.55, l.skyMid);
+    g.addColorStop(1, l.horizon);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 2, 256);
     const t = new THREE.CanvasTexture(cv);
     t.colorSpace = THREE.SRGBColorSpace;
-    this.disposables.push(t);
     return t;
+  }
+
+  /** Time of day and weather: sun, light, sky, haze, the far hills' colouring, and rain. */
+  private applySky(l: SkyLook): void {
+    this.look = l;
+    sunDirection(l.sunElevDeg, l.sunAzDeg, this.sunDir);
+    this.sun.color.set(l.sunColour);
+    this.sun.intensity = l.sunIntensity;
+    this.sun.shadow.intensity = l.shadow;
+    this.hemi.color.set(l.hemiSky);
+    this.hemi.groundColor.set(l.hemiGround);
+    this.hemi.intensity = l.hemiIntensity;
+    this.renderer.toneMappingExposure = l.exposure;
+    const fog = this.scene.fog as THREE.Fog;
+    fog.color.set(l.horizon);
+    fog.near = l.fogNear;
+    fog.far = this.fogFar * l.fogFarScale;
+    this.skyTex?.dispose();
+    this.skyTex = this.skyTexture(l);
+    this.backdrop.background = this.skyTex;
+    const disc = this.sunSprite.material;
+    disc.color.set(l.discColour);
+    disc.opacity = l.disc;
+    this.sunSprite.visible = l.disc > 0.01;
+    this.sunSprite.scale.setScalar(1500 * l.discSize);
+    // The hills fade into the haze colour and take light from the sun's side: rebuild them.
+    this.backdrop.remove(this.hills);
+    this.hills.geometry.dispose();
+    (this.hills.material as THREE.Material | undefined)?.dispose?.();
+    this.hills = distantHills({ ...this.hillOpts, horizon: l.horizon, sun: { x: this.sunDir.x, z: this.sunDir.z } });
+    this.backdrop.add(this.hills);
+    if (l.rain > 0 && !this.rain) {
+      this.rain = new Rain();
+      this.scene.add(this.rain.object);
+    }
+    if (this.rain) this.rain.amount = l.rain;
   }
 
   /** Put a cyclist on the road at distance `d`, `side` metres right of centre. */
@@ -1544,8 +1600,8 @@ export class ChaseScene {
       const fz = this.camLook.z - this.camPos.z;
       const fl = Math.hypot(fx, fz) || 1;
       const c = this.shadowAt.set(pos.x + (fx / fl) * SHADOW_AHEAD, pos.y, pos.z + (fz / fl) * SHADOW_AHEAD);
-      const right = this.shadowRight.set(0, 1, 0).cross(SUN_DIR).normalize();
-      const up = this.shadowUp.copy(SUN_DIR).cross(right).normalize();
+      const right = this.shadowRight.set(0, 1, 0).cross(this.sunDir).normalize();
+      const up = this.shadowUp.copy(this.sunDir).cross(right).normalize();
       const texel = (2 * SHADOW_HALF) / Math.max(1, this.sun.shadow.mapSize.x);
       const snap = (axis: THREE.Vector3) => {
         const d = c.dot(axis);
@@ -1554,9 +1610,20 @@ export class ChaseScene {
       snap(right);
       snap(up);
       this.sun.target.position.copy(c);
-      this.sun.position.copy(c).addScaledVector(SUN_DIR, 150);
+      this.sun.position.copy(c).addScaledVector(this.sunDir, 150);
     }
-    this.sunSprite.position.copy(this.camPos).addScaledVector(SUN_DIR, 8500);
+    this.sunSprite.position.copy(this.camPos).addScaledVector(this.sunDir, 8500);
+    this.rain?.update(f.dt, this.camPos.x, this.camPos.y, this.camPos.z);
+    // Auto follows the clock through the day (or the choice was changed in Settings).
+    const nowMs = performance.now();
+    if (nowMs - this.skyCheckedAt > SKY_RECHECK_MS) {
+      this.skyCheckedAt = nowMs;
+      const pref = skyPref();
+      if (pref === 'auto' || pref !== this.skyChoice) {
+        this.skyChoice = pref;
+        this.applySky(skyLook(pref));
+      }
+    }
 
     // Backdrop with a far reach, then the world on top, clipped just past the fog (beyond it is all haze).
     const cam = this.camera;
@@ -1574,6 +1641,9 @@ export class ChaseScene {
 
   dispose(): void {
     this.scenery?.dispose();
+    this.skyTex?.dispose();
+    this.rain?.dispose();
+    this.hills.geometry.dispose();
     disposeTree(this.scene);
     for (const d of this.disposables) d.dispose();
     this.renderer.dispose();
