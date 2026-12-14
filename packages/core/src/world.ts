@@ -33,6 +33,8 @@ export interface Road {
   /** From `from` to `to`, about SPACING apart; first and last sit on the nodes. */
   pts: RoadPoint[];
   lengthM: number;
+  /** Where its hairpin bends turn (the corners the zigzag is rounded from), if it has any. */
+  hairpins?: { x: number; z: number }[];
 }
 
 export interface Leg {
@@ -70,6 +72,60 @@ interface RoadSpec {
   bumps: number;
   /** Extra bends: higher means more, tighter turns. */
   twist?: number;
+  /**
+   * Hairpins: between fractions `from` and `to` of the way, the road zigzags across the
+   * slope in `turns` + 1 traverses `width` metres wide, joined by hairpin bends of radius
+   * HAIRPIN_R (replaces the wiggle there).
+   */
+  zigzag?: { from: number; to: number; turns: number; width: number };
+}
+
+/** Radius of a hairpin bend (m): tight, but the 10 m road points still draw it round. */
+export const HAIRPIN_R = 26;
+
+/**
+ * A line through `pts` with every corner rounded to radius `r` (less where the straights
+ * are too short), finely sampled (about every 2 m).
+ */
+function filleted(pts: { x: number; z: number }[], r: number): { x: number; z: number }[] {
+  const out: { x: number; z: number }[] = [];
+  const line = (a: { x: number; z: number }, b: { x: number; z: number }) => {
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 2));
+    for (let i = out.length ? 1 : 0; i <= n; i++) out.push({ x: a.x + ((b.x - a.x) * i) / n, z: a.z + ((b.z - a.z) * i) / n });
+  };
+  let from = pts[0]!;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const p = pts[i - 1]!;
+    const v = pts[i]!;
+    const q = pts[i + 1]!;
+    const l1 = Math.hypot(v.x - p.x, v.z - p.z);
+    const l2 = Math.hypot(q.x - v.x, q.z - v.z);
+    const u1 = { x: (v.x - p.x) / l1, z: (v.z - p.z) / l1 };
+    const u2 = { x: (q.x - v.x) / l2, z: (q.z - v.z) / l2 };
+    const turn = Math.acos(Math.max(-1, Math.min(1, u1.x * u2.x + u1.z * u2.z)));
+    if (turn < 0.01) continue;
+    const cut = Math.min(r * Math.tan(turn / 2), l1 * 0.45, l2 * 0.45);
+    const rr = cut / Math.tan(turn / 2);
+    const p0 = { x: v.x - u1.x * cut, z: v.z - u1.z * cut };
+    const p3 = { x: v.x + u2.x * cut, z: v.z + u2.z * cut };
+    line(from, p0);
+    // A cubic that follows the circular arc closely.
+    const k = (4 / 3) * Math.tan(turn / 4) * rr;
+    const p1 = { x: p0.x + u1.x * k, z: p0.z + u1.z * k };
+    const p2 = { x: p3.x - u2.x * k, z: p3.z - u2.z * k };
+    const n = Math.max(4, Math.ceil((rr * turn) / 2));
+    for (let j = 1; j <= n; j++) {
+      const t = j / n;
+      const w = 1 - t;
+      out.push({
+        x: w * w * w * p0.x + 3 * w * w * t * p1.x + 3 * w * t * t * p2.x + t * t * t * p3.x,
+        z: w * w * w * p0.z + 3 * w * w * t * p1.z + 3 * w * t * t * p2.z + t * t * t * p3.z,
+      });
+    }
+    from = p3;
+  }
+  line(from, pts[pts.length - 1]!);
+  return out;
 }
 
 /**
@@ -91,18 +147,44 @@ function buildRoad(spec: RoadSpec, a: WorldNode, b: WorldNode, seed: number): Ro
     amp: (spec.wiggle / (1 + i * 1.4)) * (rnd() < 0.5 ? -1 : 1) * (0.6 + rnd() * 0.4),
   }));
   // Trace finely, then resample by distance along the curve.
-  const fine = Math.max(400, Math.ceil(len0 / 2));
   const fx: number[] = [];
   const fz: number[] = [];
   const fs: number[] = [0];
-  for (let i = 0; i <= fine; i++) {
-    const t = i / fine;
-    // sin(kπt) is zero at both ends, so the road still starts and ends on its nodes.
-    const side = waves.reduce((s, w) => s + w.amp * Math.sin(Math.round(w.k) * Math.PI * t), 0);
-    fx.push(a.x + dx * t - uz * side);
-    fz.push(a.z + dz * t + ux * side);
-    if (i) fs.push(fs[i - 1]! + Math.hypot(fx[i]! - fx[i - 1]!, fz[i]! - fz[i - 1]!));
+  const zz = spec.zigzag;
+  let bends: { x: number; z: number }[] | undefined;
+  if (zz) {
+    // Straight in, a zigzag of traverses across the slope, straight out: corners rounded.
+    const along = (f: number, side: number) => ({ x: a.x + dx * f - uz * side, z: a.z + dz * f + ux * side });
+    const way = [along(0, 0), along(zz.from, 0)];
+    for (let k = 1; k <= zz.turns; k++) way.push(along(zz.from + ((zz.to - zz.from) * k) / (zz.turns + 1), (k % 2 ? 1 : -1) * (zz.width / 2)));
+    bends = way.slice(2);
+    way.push(along(zz.to, 0), along(1, 0));
+    // The straights in and out wander like other roads (the wiggle fades out before the zigzag).
+    const fade = (t: number) => {
+      const e = (v: number) => Math.max(0, Math.min(1, v / 0.05));
+      return t < zz.from ? e(zz.from - 0.02 - t) : t > zz.to ? e(t - zz.to - 0.02) : 0;
+    };
+    for (const p of filleted(way, HAIRPIN_R)) {
+      const t = Math.max(0, Math.min(1, ((p.x - a.x) * ux + (p.z - a.z) * uz) / len0));
+      const side = fade(t) * waves.reduce((s, w) => s + w.amp * Math.sin(Math.round(w.k) * Math.PI * t), 0);
+      const x = p.x - uz * side;
+      const z = p.z + ux * side;
+      if (fx.length) fs.push(fs[fs.length - 1]! + Math.hypot(x - fx[fx.length - 1]!, z - fz[fz.length - 1]!));
+      fx.push(x);
+      fz.push(z);
+    }
+  } else {
+    const fineN = Math.max(400, Math.ceil(len0 / 2));
+    for (let i = 0; i <= fineN; i++) {
+      const t = i / fineN;
+      // sin(kπt) is zero at both ends, so the road still starts and ends on its nodes.
+      const side = waves.reduce((s, w) => s + w.amp * Math.sin(Math.round(w.k) * Math.PI * t), 0);
+      fx.push(a.x + dx * t - uz * side);
+      fz.push(a.z + dz * t + ux * side);
+      if (i) fs.push(fs[i - 1]! + Math.hypot(fx[i]! - fx[i - 1]!, fz[i]! - fz[i - 1]!));
+    }
   }
+  const fine = fx.length - 1;
   const L = fs[fine]!;
   const n = Math.max(2, Math.round(L / SPACING) + 1);
   const bumpK = [2, 3, 5].map((k) => ({ k, amp: spec.bumps * (0.4 + rnd() * 0.6) * (rnd() < 0.5 ? -1 : 1) }));
@@ -129,7 +211,7 @@ function buildRoad(spec: RoadSpec, a: WorldNode, b: WorldNode, seed: number): Ro
   }
   pts[0] = { x: a.x, z: a.z, ele: a.ele };
   pts[n - 1] = { x: b.x, z: b.z, ele: b.ele };
-  return { id: spec.id, name: spec.name, from: a.id, to: b.id, pts, lengthM: L };
+  return { id: spec.id, name: spec.name, from: a.id, to: b.id, pts, lengthM: L, ...(bends ? { hairpins: bends } : {}) };
 }
 
 // --------------------------------------------------------- the Neutron Valley
@@ -148,6 +230,7 @@ function neutronValley(): World {
     { id: 'beeches', x: -1800, z: -1600, ele: 150, name: 'Beeches' },
     { id: 'pass', x: 300, z: -3600, ele: 430, name: 'The pass' },
     { id: 'orchard', x: 2500, z: -1800, ele: 175, name: 'Orchard' },
+    { id: 'lookout', x: 2400, z: -4900, ele: 610, name: 'Lookout' },
   ];
   const specs: RoadSpec[] = [
     { id: 'mill-lane', name: 'Mill lane', from: 'village', to: 'mill', wiggle: 160, bumps: 6 },
@@ -160,6 +243,9 @@ function neutronValley(): World {
     { id: 'high-street', name: 'High street', from: 'village', to: 'orchard', wiggle: 110, bumps: 12 },
     { id: 'orchard-road', name: 'Orchard road', from: 'orchard', to: 'mill', wiggle: 170, bumps: 14 },
     { id: 'beech-hill', name: 'Beech hill', from: 'beeches', to: 'willows', wiggle: 150, bumps: 16 },
+    // Added after the first ten: new roads go on the end, so the earlier ones keep their seeds (and shapes).
+    { id: 'hairpins', name: 'The hairpins', from: 'orchard', to: 'lookout', wiggle: 70, bumps: 3, zigzag: { from: 0.42, to: 0.82, turns: 8, width: 400 } },
+    { id: 'ridge-road', name: 'Ridge road', from: 'lookout', to: 'pass', wiggle: 90, bumps: 7 },
   ];
   // The map is drawn small above and scaled up: this sets the valley's size (~10 km across).
   const S = 1.4;
@@ -167,7 +253,10 @@ function neutronValley(): World {
     n.x *= S;
     n.z *= S;
   }
-  for (const r of specs) r.wiggle *= S;
+  for (const r of specs) {
+    r.wiggle *= S;
+    if (r.zigzag) r.zigzag.width *= S;
+  }
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const roads = specs.map((s, i) => buildRoad(s, byId.get(s.from)!, byId.get(s.to)!, 0x9e3779b1 ^ (i * 7919)));
   const leg = (road: string, reverse = false): Leg => ({ road, reverse });
@@ -176,6 +265,11 @@ function neutronValley(): World {
     { id: 'valley-pass', name: 'Over the pass', legs: [leg('old-drove'), leg('west-ramp'), leg('east-ramp'), leg('high-street', true)] },
     { id: 'valley-orchard', name: 'Orchard circuit', legs: [leg('high-street'), leg('orchard-road'), leg('mill-lane', true)] },
     { id: 'valley-beeches', name: 'Beech hill', legs: [leg('old-drove'), leg('beech-hill'), leg('willow-lane')] },
+    {
+      id: 'valley-hairpins',
+      name: 'The hairpins',
+      legs: [leg('high-street'), leg('hairpins'), leg('ridge-road'), leg('east-ramp'), leg('high-street', true)],
+    },
     {
       id: 'valley-grand',
       name: 'Grand tour',

@@ -90,6 +90,10 @@ THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace(
 );
 const SAND = new THREE.Color('#d9c89a');
 const MUD = new THREE.Color('#7d7454');
+/** Above this height (m) the ground turns to moor, and trees thin out up to the treeline. */
+const MOOR_FROM = 360;
+const TREELINE = 520;
+const MOOR = ['#8f7f4e', '#7d6670', '#97935a', '#86724a'].map((c) => new THREE.Color(c));
 
 // ------------------------------------------------------------------ ground shape
 
@@ -502,10 +506,39 @@ export class Ground {
   /** Mud colour here (a river bank), 0–1. */
   mud?: (x: number, z: number) => number;
 
+  /**
+   * The road height to shape the ground from near (x, z): the nearest road's, blended with
+   * other roads close by (weighted by inverse distance), so the slope between the arms of a
+   * hairpin, or two roads at different heights, runs smoothly instead of stepping halfway.
+   */
+  private roadEle(x: number, z: number, nearest: { dist: number; ele: number }): number {
+    if (nearest.dist > 150) return nearest.ele;
+    const reach = nearest.dist + 110;
+    const cx = Math.floor(x / CELL);
+    const cz = Math.floor(z / CELL);
+    const r = Math.ceil(reach / CELL);
+    let sw = 0;
+    let se = 0;
+    for (let dz = -r; dz <= r; dz++)
+      for (let dx = -r; dx <= r; dx++) {
+        const c = this.cells.get(`${cx + dx},${cz + dz}`);
+        if (!c) continue;
+        for (const i of c) {
+          const q = (this.px[i]! - x) ** 2 + (this.pz[i]! - z) ** 2;
+          if (q > reach * reach) continue;
+          const w = 1 / (q + 9) ** 2;
+          sw += w;
+          se += w * this.pe[i]!;
+        }
+      }
+    return sw > 0 ? se / sw : nearest.ele;
+  }
+
   height(x: number, z: number): { h: number; dist: number } {
     const far = this.general(x, z) + this.hills(x, z);
-    const near = this.nearest(x, z);
-    if (!near) return { h: this.shape ? this.shape(x, z, far, Infinity) : far, dist: Infinity };
+    const nearest = this.nearest(x, z);
+    if (!nearest) return { h: this.shape ? this.shape(x, z, far, Infinity) : far, dist: Infinity };
+    const near = { dist: nearest.dist, ele: this.roadEle(x, z, nearest) };
     const t = smoothstep(ROAD_W / 2 + 3, 260, near.dist);
     const h = near.ele - 0.3 + (far - near.ele + 0.3) * t;
     return { h: this.shape ? this.shape(x, z, h, near.dist) : h, dist: near.dist };
@@ -609,6 +642,8 @@ function sinkUnderRoad(pos: Float32Array, idx: number[], lines: RoadLine[], mout
 
 /** An area where the ground is modelled finer (around a bridge, where a narrow river runs under a road). */
 export interface DetailPatch {
+  /** Cell size inside the patch (m); 6 when not given. */
+  cell?: number;
   x0: number;
   z0: number;
   x1: number;
@@ -627,12 +662,12 @@ export function groundMesh(g: Ground, lines: RoadLine[], mouths: JunctionMouth[]
       ix1: Math.min(nx - 2, Math.ceil((p.x1 - g.minX) / step)),
       iz0: Math.max(1, Math.floor((p.z0 - g.minZ) / step)),
       iz1: Math.min(nz - 2, Math.ceil((p.z1 - g.minZ) / step)),
+      sub: Math.max(1, Math.ceil(step / (p.cell ?? 6))),
     }))
     .filter((w) => w.ix1 > w.ix0 && w.iz1 > w.iz0);
   const inWin = (ix: number, iz: number, cell: boolean) =>
     wins.some((w) => ix >= w.ix0 && iz >= w.iz0 && (cell ? ix < w.ix1 && iz < w.iz1 : ix <= w.ix1 && iz <= w.iz1));
-  const sub = Math.max(1, Math.ceil(step / 6));
-  const fineCount = wins.reduce((a, w) => a + ((w.ix1 - w.ix0) * sub + 1) * ((w.iz1 - w.iz0) * sub + 1), 0);
+  const fineCount = wins.reduce((a, w) => a + ((w.ix1 - w.ix0) * w.sub + 1) * ((w.iz1 - w.iz0) * w.sub + 1), 0);
   const total = nx * nz + fineCount;
   const pos = new Float32Array(total * 3);
   const col = new Float32Array(total * 3);
@@ -647,6 +682,8 @@ export function groundMesh(g: Ground, lines: RoadLine[], mouths: JunctionMouth[]
     pos[i * 3 + 2] = z;
     c.copy(grass[Math.floor(rnd() * grass.length)]!);
     if (dist < 14) c.lerp(verge, 0.5);
+    // Moorland on the high tops: bracken, heather and rough grass instead of meadow.
+    if (h > MOOR_FROM) c.lerp(MOOR[Math.floor(rnd() * MOOR.length)]!, Math.min(0.85, (h - MOOR_FROM) / 90));
     const high = g.hills(x, z);
     if (high > 55) c.lerp(rock, Math.min(1, (high - 55) / 20));
     const sand = g.sand?.(x, z) ?? 0;
@@ -685,6 +722,7 @@ export function groundMesh(g: Ground, lines: RoadLine[], mouths: JunctionMouth[]
   const edges: { i: number; a: number; b: number; t: number }[] = [];
   let next = nx * nz;
   for (const w of wins) {
+    const sub = w.sub;
     const cols = (w.ix1 - w.ix0) * sub + 1;
     const rows = (w.iz1 - w.iz0) * sub + 1;
     const base = next;
@@ -1006,6 +1044,8 @@ function trees(g: Ground, lengthM: number, seed: number): THREE.Object3D {
     if (!g.wooded(x, z) && rnd() > 0.25) continue;
     const { h, dist } = g.height(x, z);
     if (dist < ROAD_W / 2 + 5 || g.wet?.(x, z)) continue;
+    // Fewer trees up on the moor, none above the treeline.
+    if (h > MOOR_FROM && rnd() < (h - MOOR_FROM) / (TREELINE - MOOR_FROM)) continue;
     spots.push({ x, y: g.surface?.(x, z) ?? h, z, s: 0.7 + rnd() * 0.9, c: rnd() });
   }
   const crownGeo = new THREE.ConeGeometry(2.2, 6, 6);
@@ -1249,7 +1289,18 @@ export class ChaseScene {
     const lines = roads.lines;
     const seed = (world?.id ?? route.id).split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7);
     this.ground = new Ground(lines, seed);
-    const scenery = world ? worldScenery(world) : null;
+    const given = world ? worldScenery(world) : null;
+    // A tarn lies in a hollow: its water a little below the lowest ground round its shore
+    // (core places it, but only the 3D ground knows how the land lies there).
+    const shoreLow = (t: { x: number; z: number; r: number }) => {
+      let low = Infinity;
+      for (let k = 0; k < 32; k++) {
+        const a = (k / 32) * Math.PI * 2;
+        low = Math.min(low, this.ground.height(t.x + Math.cos(a) * (t.r + 25), t.z + Math.sin(a) * (t.r + 25)).h);
+      }
+      return low;
+    };
+    const scenery = given ? { ...given, water: { ...given.water, tarns: given.water.tarns.map((t) => ({ ...t, level: shoreLow(t) - 1.5 })) } } : null;
     if (scenery) {
       const w = scenery.water;
       this.ground.shape = (x, z, h, roadDist) => carveForWater(w, x, z, h, roadDist);
@@ -1316,6 +1367,14 @@ export class ChaseScene {
       patches.push({ x0: Math.min(...xs) - 90, x1: Math.max(...xs) + 90, z0: Math.min(...zs) - 90, z1: Math.max(...zs) + 90 });
       bridges.push({ x: br.x, z: br.z, r: 17 });
     }
+    // Finer ground where roads wind close together (the hairpins' slope) and round a tarn's shore.
+    for (const r of world?.roads ?? []) {
+      if (!r.hairpins?.length) continue;
+      const xs = r.hairpins.map((p) => p.x);
+      const zs = r.hairpins.map((p) => p.z);
+      patches.push({ cell: 12, x0: Math.min(...xs) - 80, x1: Math.max(...xs) + 80, z0: Math.min(...zs) - 80, z1: Math.max(...zs) + 80 });
+    }
+    for (const t of scenery?.water.tarns ?? []) patches.push({ cell: 12, x0: t.x - t.r - 90, x1: t.x + t.r + 90, z0: t.z - t.r - 90, z1: t.z + t.r + 90 });
     this.scene.add(
       groundMesh(this.ground, lines, roads.mouths, patches),
       roadMeshes(lines, roads.mouths, roads.giveWays, roads.kerbArcs, bridges),

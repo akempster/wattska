@@ -5,6 +5,8 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ## [Unreleased]
 
 ### Added
+- **The hairpins, a new Neutron Valley course (NEU-5):** 23 km from the village. Up High street to the orchard, then 6.9 km climbing to the new Lookout (610 m) by eight hairpin bends across the hillside, along Ridge road to the pass, and down East ramp. The hairpins and Ridge road are also open from the orchard and the pass on any ride. Existing courses and their roads are unchanged, so bests and ghosts carry on.
+- **High ground looks different (NEU-5):** moorland of bracken, heather and rough grass above about 360 m, with trees thinning out to none by 520 m. There's a tarn in a hollow beside the Lookout, with boulders round its shore and a cairn at the top. Where roads wind close together, as on the hairpins, the ground between them now slopes smoothly from one to the other instead of stepping halfway, and it is modelled finer there.
 - **3D movement on the skyline (NEU-11):**
   - Wind turbines: a farm or two on the highest open ground, well away from the roads, with their rotors turning into the wind (faster under cloud and in rain).
   - Birds: loose flocks crossing the sky ahead, flapping in bursts and gliding, and buzzards circling high up. They stay down in the rain.

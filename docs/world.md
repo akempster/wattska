@@ -33,6 +33,14 @@ Course  { id, name, loop, legs: { road, reverse }[] }
   test checks it: roads connect, grades stay within ±12 %, roads don't cross except at junctions, every
   course is a valid path.
 
+### Hairpins
+
+A road spec can have `zigzag: { from, to, turns, width }`: between those fractions of the way, the road
+crosses the slope in `turns + 1` traverses `width` m wide, joined by hairpin bends of radius `HAIRPIN_R`
+(26 m, so the 10 m road points still draw them round). The road records its bends (`hairpins`) so the 3D
+view can model the ground finer there. New roads go at the end of the list: each road's shape comes from
+a seed taken from its position, so adding one never changes the others.
+
 ## Riding through junctions
 
 - **The ride's road** is a `Route` that grows: the roads taken so far plus the planned way ahead (the

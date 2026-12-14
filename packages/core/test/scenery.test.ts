@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { builtInWorld, coastZAt, riverNear, seaDepth, worldScenery } from '../src/index.ts';
+import { builtInWorld, coastZAt, riverNear, seaDepth, tarnNear, worldScenery } from '../src/index.ts';
 
 const world = builtInWorld();
 const s = worldScenery(world)!;
@@ -31,6 +31,13 @@ describe('Neutron Valley scenery', () => {
     process.stderr.write(`bridge on ${b.road} at ${Math.round(b.x)},${Math.round(b.z)} ele ${b.ele.toFixed(1)}\n`);
   });
 
+  it('has a tarn by the Lookout, clear of the roads', () => {
+    const t = s.water.tarns[0]!;
+    const lookout = builtInWorld().nodes.find((n) => n.id === 'lookout')!;
+    expect(Math.hypot(t.x - lookout.x, t.z - lookout.z)).toBeLessThan(800);
+    for (const p of roadPts) expect(Math.hypot(p.x - t.x, p.z - t.z)).toBeGreaterThan(t.r + 60);
+  });
+
   it('puts landmarks at the named places, off the roads and out of the water', () => {
     const kinds = new Set(s.landmarks.map((l) => l.kind));
     for (const k of ['house', 'church', 'mill', 'quay', 'lighthouse', 'boat', 'fruit-tree', 'barn', 'rock', 'snow', 'cairn', 'willow']) expect(kinds, k).toContain(k);
@@ -44,6 +51,7 @@ describe('Neutron Valley scenery', () => {
       for (const p of roadPts) d = Math.min(d, Math.hypot(p.x - l.x, p.z - l.z));
       expect(d, `${l.kind} at ${Math.round(l.x)},${Math.round(l.z)}`).toBeGreaterThan(7);
       expect(seaDepth(s.water, l.x, l.z), l.kind).toBeLessThan(0);
+      expect(tarnNear(s.water, l.x, l.z)?.inside ?? -1, `${l.kind} in the tarn`).toBeLessThan(0);
     }
     const counts: Record<string, number> = {};
     for (const l of s.landmarks) counts[l.kind] = (counts[l.kind] ?? 0) + 1;

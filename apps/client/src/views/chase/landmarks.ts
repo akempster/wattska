@@ -6,7 +6,7 @@
  * the finer ones on a struggling device.
  */
 import * as THREE from 'three';
-import { coastZAt, riverNear, seaDepth, type Landmark, type LandmarkKind, type Scenery, type Water } from '@neutron/core';
+import { coastZAt, riverNear, seaDepth, tarnNear, type Landmark, type LandmarkKind, type Scenery, type Water } from '@neutron/core';
 
 /** Where the 3D view finds ground height (Ground.surface, falling back to Ground.height). */
 export type HeightAt = (x: number, z: number) => number;
@@ -319,6 +319,16 @@ export function sceneryMeshes(s: Scenery, heightAt: HeightAt, bounds: { minX: nu
   disposables.push(sea.geometry, sea.material as THREE.Material, river.geometry, river.material as THREE.Material);
   group.add(sea, river);
   if (s.water.bridge) group.add(bridgeMesh(s.water, roadW, disposables));
+  for (const t of s.water.tarns) {
+    // Dark and still: a hill lake reflects the sky less than the open sea.
+    const g = new THREE.CircleGeometry(t.r + 2, 48).rotateX(-Math.PI / 2);
+    const m = mat('#3f7896');
+    disposables.push(g, m);
+    const lake = new THREE.Mesh(g, m);
+    lake.position.set(t.x, t.level, t.z);
+    lake.receiveShadow = true;
+    group.add(lake);
+  }
   instanced(s.landmarks, heightAt, detail, disposables);
   const mill = s.landmarks.find((l) => l.kind === 'mill');
   const m = mill ? millMesh(mill, heightAt, s.water, disposables) : null;
@@ -362,6 +372,16 @@ export function carveForWater(w: Water, x: number, z: number, h: number, roadDis
     const target = r.level - 1.2 + Math.max(0, r.dist - w.riverW / 2 - 12) * 0.12;
     h = Math.min(h, target + Math.max(0, r.dist - 160) * 2);
   }
+  // A tarn: a shallow basin, held in by a low rim so the water never stands above the ground.
+  const t = tarnNear(w, x, z);
+  if (t && t.inside > -80) {
+    if (t.inside > 0) h = t.level - 1.2 - Math.min(t.inside, 40) * 0.06;
+    else {
+      const f = Math.min(1, -t.inside / 80);
+      const ease = f * f * (3 - 2 * f);
+      h = t.level + 0.6 + (h - t.level - 0.6) * ease;
+    }
+  }
   // Roads keep their ground, except where the bridge carries one over the river.
   const b = w.bridge;
   const underBridge = b ? Math.max(0, Math.min(1, 1.6 - Math.hypot(x - b.x, z - b.z) / 25)) : 0;
@@ -371,7 +391,7 @@ export function carveForWater(w: Water, x: number, z: number, h: number, roadDis
 
 /** Ground you shouldn't scatter trees on: water, its banks and beaches. */
 export function wet(w: Water, x: number, z: number): boolean {
-  return seaDepth(w, x, z) > -45 || riverNear(w, x, z).dist < w.riverW / 2 + 9;
+  return seaDepth(w, x, z) > -45 || riverNear(w, x, z).dist < w.riverW / 2 + 9 || (tarnNear(w, x, z)?.inside ?? -Infinity) > -8;
 }
 
 /** How muddy the ground is here (river banks), 0–1. */

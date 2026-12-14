@@ -21,6 +21,18 @@ export interface Water {
   riverW: number;
   /** Where the river passes under a road. */
   bridge: { x: number; z: number; heading: number; ele: number; road: string } | null;
+  /** Small mountain lakes: centre, radius (m) and surface height. */
+  tarns: { x: number; z: number; r: number; level: number }[];
+}
+
+/** How far (x, z) is inside a tarn's shore (m; negative outside), and that tarn, or null if none is near. */
+export function tarnNear(w: Water, x: number, z: number): { inside: number; level: number } | null {
+  let best: { inside: number; level: number } | null = null;
+  for (const t of w.tarns) {
+    const inside = t.r - Math.hypot(x - t.x, z - t.z);
+    if (!best || inside > best.inside) best = { inside, level: t.level };
+  }
+  return best;
 }
 
 export type LandmarkKind =
@@ -246,13 +258,30 @@ function valleyScenery(world: World): Scenery {
     const level = s <= atBridge ? below + 14 * (1 - s / atBridge) : below + (seaLevel - below) * Math.min(1, (s - atBridge) / Math.max(1, total - atBridge - 150));
     return { ...p, level };
   });
-  const water: Water = { seaLevel, coastX0: coast.x0, coastZ: coast.z, river, riverW: 18, bridge };
+  const water: Water = { seaLevel, coastX0: coast.x0, coastZ: coast.z, river, riverW: 18, bridge, tarns: [] };
+  // A tarn on the plateau by the Lookout: the nearest spot round it with room clear of the roads.
+  const lookout = world.nodes.find((n) => n.id === 'lookout');
+  if (lookout) {
+    const r = 95;
+    let spot: P | null = null;
+    for (let d = 200; d <= 700 && !spot; d += 25)
+      for (let k = 0; k < 36 && !spot; k++) {
+        const a = (k / 36) * Math.PI * 2;
+        const x = lookout.x + Math.cos(a) * d;
+        const z = lookout.z + Math.sin(a) * d;
+        if (roadDist(x, z) > r + 90) spot = { x, z };
+      }
+    if (spot) water.tarns.push({ ...spot, r, level: lookout.ele - 6 });
+  }
 
   // ------------------------------------------------------------ landmarks
   const out: Landmark[] = [];
   const rnd = seededRandom(0x1a2d);
   const clear = (x: number, z: number, m: number) =>
-    roadDist(x, z) > m && seaDepth(water, x, z) < -25 && riverNear(water, x, z).dist > water.riverW / 2 + 14;
+    roadDist(x, z) > m &&
+    seaDepth(water, x, z) < -25 &&
+    riverNear(water, x, z).dist > water.riverW / 2 + 14 &&
+    (tarnNear(water, x, z)?.inside ?? -Infinity) < -6;
   const add = (l: Omit<Landmark, 'variant'> & { variant?: number }) => out.push({ variant: 0, ...l });
 
   // Village: houses along the first stretch of every road out, facing the road, and a church.
@@ -401,6 +430,30 @@ function valleyScenery(world: World): Scenery {
       const z = p.z + Math.cos(h) * off * side;
       if (!clear(x, z, 8)) continue;
       add({ kind: 'willow', x, z, rot: rnd() * 6.28, scale: 0.8 + rnd() * 0.5, detail: i % 2 ? 1 : 0 });
+    }
+  }
+
+  // The Lookout: a cairn by the top, boulders and outcrops over the moor, round the tarn's shore.
+  if (lookout) {
+    for (const r of [12, 16, 20]) {
+      const x = lookout.x - r;
+      const z = lookout.z - 10;
+      if (clear(x, z, 8)) {
+        add({ kind: 'cairn', x, z, rot: 0, scale: 1.2, detail: 0 });
+        break;
+      }
+    }
+    for (let k = 0; k < 140; k++) {
+      const a = rnd() * Math.PI * 2;
+      const t = water.tarns[0];
+      // Half round the tarn's shore, half scattered over the tops.
+      const shore = t && k % 2 === 0;
+      const d = shore ? t.r + 8 + rnd() * 30 : 25 + Math.pow(rnd(), 0.6) * 650;
+      const x = (shore ? t.x : lookout.x) + Math.cos(a) * d;
+      const z = (shore ? t.z : lookout.z) + Math.sin(a) * d;
+      const big = 0.8 + rnd() * 3.2;
+      if (!clear(x, z, 10)) continue;
+      add({ kind: 'rock', x, z, rot: rnd() * 6.28, scale: big, detail: k < 50 ? 0 : k < 100 ? 1 : 2 });
     }
   }
 
