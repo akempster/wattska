@@ -78,4 +78,9 @@ export interface RideSnapshot {
   nav?: NavSnapshot | null;
   /** Present when riding a structured workout. */
   workout: WorkoutStatus | null;
+  /** A test ride (simulator or replay), with how many markers so far (added in 0.2; optional). */
+  test?: 'sim' | 'replay';
+  markers?: number;
+  /** How much faster than real time the ride clock runs (simulator fast-forward; 1 or absent = real time). */
+  warp?: number;
 }

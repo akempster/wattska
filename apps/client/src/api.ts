@@ -1,4 +1,4 @@
-import type { GhostTrack, LiveFrame, BuildInfo, Career, CareerDelta, FitDetail, FitSummary, RiderProfile, Route, RouteSummary, Setup, Workout, WorkoutSummary } from '@neutron/core';
+import type { GhostTrack, LiveFrame, RideRecord, TestRideSummary, BuildInfo, Career, CareerDelta, FitDetail, FitSummary, RiderProfile, Route, RouteSummary, Setup, Workout, WorkoutSummary } from '@neutron/core';
 import { BUILD } from './build.ts';
 import type { Trace } from '@neutron/devices';
 
@@ -112,6 +112,15 @@ export const api = {
   deleteWorkout: (id: string) => call(`/api/workouts/${encodeURIComponent(id)}`, { method: 'DELETE' }).then((r) => json(r)),
   listRides: () => call('/api/rides').then((r) => json<{ rides: RideIndexEntry[] }>(r)),
   deleteRide: (id: string) => call(`/api/rides/${encodeURIComponent(id)}`, { method: 'DELETE' }).then((r) => json(r)),
+  saveTestRide: (r: RideRecord) =>
+    call('/api/test-rides', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ...r, app: BUILD.version }),
+    }).then((res) => json<{ ride: TestRideSummary }>(res)),
+  listTestRides: () => call('/api/test-rides').then((r) => json<{ rides: TestRideSummary[] }>(r)),
+  getTestRide: (id: string) => call(`/api/test-rides/${encodeURIComponent(id)}`).then((r) => json<RideRecord>(r)),
+  deleteTestRide: (id: string) => call(`/api/test-rides/${encodeURIComponent(id)}`, { method: 'DELETE' }).then((r) => json(r)),
   uploadTrace: (t: Trace) =>
     call('/api/traces', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(t) }).then(
       (r) => json<{ name: string; entries: number }>(r),

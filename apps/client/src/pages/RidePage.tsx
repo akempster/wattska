@@ -49,6 +49,8 @@ import {
 import { WorkoutChart } from '../views/Charts.tsx';
 import { Hud, shifting } from '../views/Hud.tsx';
 import { MaxHrOffer } from '../views/MaxHrOffer.tsx';
+import { TestBar, TestRideMarkers } from '../views/TestRide.tsx';
+import { BUILD } from '../build.ts';
 import { HrZones } from '../views/HrZones.tsx';
 import { ChaseView } from '../views/ChaseView.tsx';
 import { gradeColour, ProfileView } from '../views/ProfileView.tsx';
@@ -343,9 +345,12 @@ function Finished() {
   const powerPbs = (f.pbs ?? []).filter((p) => p.kind === 'power');
   // With the career summary below, distance/time/climb/work bests show there as records.
   const otherPbs = f.career ? [] : (f.pbs ?? []).filter((p) => p.kind !== 'power');
+  const test = !!f.record.test;
   return (
     <section class="card finished">
-      <h3>Last ride · {f.record.workout?.name ?? f.record.routeName}</h3>
+      <h3>
+        {test ? 'Test ride' : 'Last ride'} · {f.record.workout?.name ?? f.record.routeName}
+      </h3>
       <div class="summary-grid">
         <div>
           <b>{fmtDuration(s.movingS * 1000)}</b>moving
@@ -388,6 +393,7 @@ function Finished() {
           </ul>
         </div>
       )}
+      {test && <TestRideMarkers key={f.record.id} r={f.record} app={BUILD.version} />}
       {f.career && <CareerGains d={f.career} />}
       {f.ftpEstimate != null && (
         <div class="pbs">
@@ -408,7 +414,7 @@ function Finished() {
         </div>
       )}
       <MaxHrOffer bpm={f.hrPeak} where="This ride" />
-      {profile.value.maxHrBpm && f.record.samples.some((x) => x.heartRateBpm != null) && (
+      {!test && profile.value.maxHrBpm && f.record.samples.some((x) => x.heartRateBpm != null) && (
         <div class="pbs">
           <b>Time in heart-rate zones</b>
           <HrZones hr={f.record.samples.map((x) => x.heartRateBpm)} maxHrBpm={profile.value.maxHrBpm} />
@@ -416,7 +422,7 @@ function Finished() {
       )}
       <p class="hint">
         Server:{' '}
-        {f.upload === 'ok' ? 'saved ✓' : f.upload === 'pending' ? 'uploading…' : `not saved yet (${f.error}); will retry on next start`}
+        {f.upload === 'ok' ? (test ? 'saved with the test rides ✓' : 'saved ✓') : f.upload === 'pending' ? 'uploading…' : `not saved yet (${f.error}); will retry on next start`}
       </p>
       <div class="btns">
         <button class="primary" onClick={() => downloadBytes(f.fit, name, 'application/vnd.ant.fit')}>
@@ -839,6 +845,7 @@ function Riding() {
             Back
           </button>
         )}
+        {s && <TestBar s={s} />}
       </div>
       {!trainer.value && <div class="toast">No trainer connected: power will read 0.</div>}
     </div>

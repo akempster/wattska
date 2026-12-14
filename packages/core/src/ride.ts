@@ -54,6 +54,30 @@ export interface TimerEvent {
   type: 'start' | 'stop';
 }
 
+/** Where a test ride's data came from: the simulator, or a replayed Bluetooth trace. */
+export type TestSource = 'sim' | 'replay';
+
+/** A reference point dropped during a test ride, to point at a bug or an oddity. */
+export interface RideMarker {
+  /** 1, 2, 3… in the order they were dropped. */
+  n: number;
+  /** Ride clock (epoch ms; runs fast when the simulator is fast-forwarded). */
+  t: number;
+  movingS: number;
+  distanceM: number;
+  /** The road being ridden then (in a world it changes at junctions). */
+  road: string;
+  grade: number;
+  speedMs: number;
+  powerW: number | null;
+  lat?: number;
+  lon?: number;
+  /** What the screen was showing (view, 3D quality, frame rate), filled in by the app. */
+  view?: string;
+  /** The rider's note, added during or after the ride. */
+  note?: string;
+}
+
 export interface RideRecord {
   id: string;
   startedAt: number;
@@ -69,6 +93,10 @@ export interface RideRecord {
   standUp?: { prompted: number; completed: number };
   /** In a connected world: the stretches that followed a course (docs/world.md). */
   sections?: CourseSection[];
+  /** A test ride (simulator or replay): kept apart from real rides, never in stats or career. */
+  test?: TestSource;
+  /** Markers dropped during a test ride. */
+  markers?: RideMarker[];
 }
 
 export interface RideOptions {
@@ -96,6 +124,8 @@ export interface RideOptions {
   racingLine?: boolean;
   /** Junction navigation for a course in a connected world; found from the route when left out. */
   nav?: WorldNav | null;
+  /** A test ride: markers can be dropped, and the record is kept apart from real rides. */
+  test?: TestSource;
 }
 
 const STALE_MS = 3000;
@@ -154,6 +184,10 @@ export class RideEngine {
   /** Where across the road the rider is now (m from the centre line, + = right). */
   lateralM = LANES[DEFAULT_LANE]!;
   private line: Float32Array | null = null;
+  /** Set for a test ride (simulator or replay). Once set it stays: see flagTest(). */
+  private testSource: TestSource | null;
+  /** Markers dropped so far (test rides only). */
+  readonly markers: RideMarker[] = [];
   private ghostAnchor: { sectionFromM: number; courseFromM: number; movingS: number } | null = null;
 
   constructor(opts: RideOptions) {
@@ -178,6 +212,57 @@ export class RideEngine {
     this.ghosts = opts.ghosts ?? [];
     this.racingLine = opts.racingLine ?? false;
     if (this.racingLine) this.ensureLine();
+    this.testSource = opts.test ?? null;
+  }
+
+  get test(): TestSource | null {
+    return this.testSource;
+  }
+
+  /**
+   * Make this a test ride: it was ridden, at least in part, on the simulator or a
+   * replay. One-way, so a ride that touched the simulator can't be filed as real.
+   */
+  flagTest(source: TestSource): void {
+    this.testSource ??= source;
+  }
+
+  /**
+   * Jump to a distance along the road (test rides only). Speed and timers carry on
+   * from there; the recorded samples simply show the jump.
+   */
+  seek(distanceM: number): boolean {
+    if (!this.testSource || this.state === 'ready' || this.state === 'finished') return false;
+    let d = Math.max(0, distanceM);
+    if (this.nav) {
+      if (this.nav.update(d)) this.rerouted();
+    } else if (!this.route.loop) d = Math.min(d, this.route.lengthM);
+    this.distanceM = d;
+    this.lapStart = { ...this.lapStart, d: Math.min(this.lapStart.d, d) };
+    return true;
+  }
+
+  /**
+   * Drop a marker here (test rides only, once started). Returns it, or null when
+   * there's no test ride under way.
+   */
+  mark(now: number, view?: string): RideMarker | null {
+    if (!this.testSource || this.state === 'ready' || this.state === 'finished') return null;
+    const pos = positionAt(this.route, this.distanceM);
+    const m: RideMarker = {
+      n: this.markers.length + 1,
+      t: now,
+      movingS: Math.round(this.movingMs / 1000),
+      distanceM: Math.round(this.distanceM),
+      road: this.route.name,
+      grade: gradeAt(this.route, this.distanceM),
+      speedMs: this.speedMs,
+      powerW: this.current(now).powerW,
+      ...(pos ?? {}),
+      ...(view ? { view } : {}),
+    };
+    this.markers.push(m);
+    return m;
   }
 
   /** Worked out once per ride, when first wanted (tens of ms on a long route). */
@@ -592,6 +677,7 @@ export class RideEngine {
       ghosts: this.ghostStates(),
       nav: this.nav ? this.nav.snapshot(this.distanceM) : null,
       workout: this.workoutStatus(),
+      ...(this.testSource ? { test: this.testSource, markers: this.markers.length } : {}),
     };
   }
 
@@ -630,8 +716,9 @@ export class RideEngine {
     };
   }
 
-  private extras(): Pick<RideRecord, 'workout' | 'standUp' | 'sections'> {
+  private extras(): Pick<RideRecord, 'workout' | 'standUp' | 'sections' | 'test' | 'markers'> {
     return {
+      ...(this.testSource ? { test: this.testSource, markers: this.markers.map((m) => ({ ...m })) } : {}),
       sections: this.nav
         ? this.nav.sections(this.distanceM).map((s) => ({
             ...s,
@@ -668,4 +755,30 @@ export class RideEngine {
       ...this.extras(),
     };
   }
+}
+
+/** A test ride in the list: enough to find it and read its markers. */
+export interface TestRideSummary {
+  id: string;
+  test: TestSource;
+  startedAt: number;
+  routeName: string;
+  distanceM: number;
+  movingS: number;
+  markers: RideMarker[];
+  /** App version that recorded it. */
+  app?: string;
+}
+
+export function summariseTestRide(r: RideRecord, app?: string): TestRideSummary {
+  return {
+    id: r.id,
+    test: r.test ?? 'sim',
+    startedAt: r.startedAt,
+    routeName: r.routeName,
+    distanceM: Math.round(r.stats.distanceM),
+    movingS: Math.round(r.stats.movingS),
+    markers: r.markers ?? [],
+    ...(app ? { app } : {}),
+  };
 }

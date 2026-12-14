@@ -4,7 +4,9 @@ import { expect, test } from '@playwright/test';
  * Baseline end-to-end check with the simulated trainer:
  * pair → ride → end → FIT saved on the server and listed on the Rides tab.
  */
-test('simulated ride is recorded and saved as a valid FIT file', async ({ page, request }) => {
+test('ride is recorded and saved as a valid FIT file', async ({ page, request }) => {
+  // Simulator rides are test rides; this one goes through the real-ride save path (dev server only).
+  await page.addInitScript(() => localStorage.setItem('neutron.e2e.simAsReal', '1'));
   await page.goto('/#ride');
   await page.getByRole('button', { name: 'Use simulator' }).click();
   await expect(page.getByText('Simulated trainer (connected)')).toBeVisible();
@@ -40,6 +42,46 @@ test('simulated ride is recorded and saved as a valid FIT file', async ({ page, 
 
   await page.goto('/#rides');
   await expect(page.locator('table.rides tr')).toHaveCount(1);
+});
+
+test('a simulator ride is a test ride: fast-forward, jump, markers, kept apart from rides', async ({ page, request }) => {
+  await page.goto('/#ride');
+  await page.getByRole('button', { name: 'Use simulator' }).click();
+  await page.getByRole('combobox').first().selectOption('flat');
+  await page.getByRole('button', { name: 'Go to start line' }).click();
+  await page.getByRole('button', { name: 'Start' }).click();
+  await expect(page.locator('.test-pill')).toBeVisible();
+
+  // 30× for a couple of seconds covers a minute or more of ride time.
+  await page.getByRole('button', { name: '30×' }).click();
+  await page.waitForTimeout(2_500);
+  await page.getByRole('button', { name: '1×', exact: true }).click();
+  const km = async () => parseFloat((await page.locator('.test-at').textContent())!);
+  const before = await km();
+  expect(before).toBeGreaterThan(0.3);
+
+  await page.getByRole('button', { name: '+1 km' }).click();
+  await expect.poll(km).toBeGreaterThan(before + 0.95);
+  await page.getByRole('button', { name: /^Mark/ }).click();
+  await page.keyboard.press('m');
+  await expect(page.getByRole('button', { name: 'Mark (2)' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'End' }).click();
+  await page.getByRole('button', { name: 'Save & end' }).click();
+  await expect(page.getByText('saved with the test rides ✓')).toBeVisible({ timeout: 10_000 });
+  await page.getByPlaceholder("What's wrong here?").first().fill('hedge floats');
+  await page.getByRole('button', { name: 'Save notes' }).click();
+  await expect(page.getByText('saved with the test rides ✓')).toBeVisible({ timeout: 10_000 });
+
+  const test = (await (await request.get('/api/test-rides')).json()).rides;
+  expect(test).toHaveLength(1);
+  expect(test[0].markers).toHaveLength(2);
+  expect(test[0].markers[0].note).toBe('hedge floats');
+  // The markers came after the +1 km jump (ride stats count only the distance actually ridden).
+  expect(test[0].markers[0].distanceM).toBeGreaterThan(1000);
+  // Not among the real rides (the first test's ride is the only one).
+  const rides = (await (await request.get('/api/rides')).json()).rides;
+  expect(rides.every((r: { id: string }) => r.id !== test[0].id)).toBe(true);
 });
 
 test('device page sends manual ERG to the simulator', async ({ page }) => {

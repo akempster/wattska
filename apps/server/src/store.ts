@@ -19,7 +19,7 @@ export class Store {
   }
 
   async init(): Promise<void> {
-    for (const d of ['fit', 'traces', 'routes', 'workouts', 'trash']) await mkdir(this.path(d), { recursive: true });
+    for (const d of ['fit', 'traces', 'routes', 'workouts', 'test-rides', 'trash']) await mkdir(this.path(d), { recursive: true });
   }
 
   async writeAtomic(rel: string, data: string | Uint8Array): Promise<void> {

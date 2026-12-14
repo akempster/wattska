@@ -15,6 +15,7 @@ export const CONTROL_ACTIONS = [
   { id: 'racing-line', label: 'Racing line on / off' },
   { id: 'turn-left', label: 'Left: turn left at a junction, else move a lane left' },
   { id: 'turn-right', label: 'Right: turn right at a junction, else move a lane right' },
+  { id: 'mark', label: 'Drop a marker (test rides on the simulator)' },
   { id: 'none', label: 'Nothing' },
 ] as const;
 export type ControlActionId = (typeof CONTROL_ACTIONS)[number]['id'];
@@ -67,6 +68,7 @@ export const DEFAULT_BINDINGS: Readonly<Bindings> = {
   'key:l': 'lap',
   'key:s': 'skip',
   'key:x': 'standup-skip',
+  'key:m': 'mark',
   // Standard-mapping gamepad
   'pad:0': 'pause', // A / cross
   'pad:1': 'lap', // B / circle

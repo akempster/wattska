@@ -1142,3 +1142,49 @@ fieldset.ghosts input.watts {
   border: none;
   background: none;
 }
+
+/* ------------------------------------------------------- test rides */
+/* Simulator/replay rides: fast-forward, jump, markers. A full-width row under the ride buttons. */
+.test-bar {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+  align-items: center;
+  font-size: 12px;
+}
+/* Clear of the 3D quality badge in the bottom-left corner, where there's room. */
+@media (min-width: 640px) {
+  .test-bar {
+    padding: 0 120px;
+  }
+}
+.test-pill {
+  background: #6e40c9;
+  color: #fff;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-weight: 600;
+}
+.test-seek {
+  width: min(260px, 40vw);
+}
+.test-at {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  min-width: 90px;
+}
+.ride-controls button.test-mark {
+  border-color: #ff7b72;
+}
+.test-markers ol {
+  padding-left: 0;
+  list-style: none;
+}
+.test-markers li {
+  margin: 8px 0;
+}
+.test-markers input[type='text'] {
+  width: 100%;
+}

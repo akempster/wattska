@@ -6,6 +6,8 @@ import { expect, test } from '@playwright/test';
  * detail page for the saved ride.
  */
 test('workout ride follows ERG targets and opens the ride detail page', async ({ page }) => {
+  // Simulator rides are test rides; this one goes through the real-ride save path (dev server only).
+  await page.addInitScript(() => localStorage.setItem('neutron.e2e.simAsReal', '1'));
   await page.goto('/#ride');
   await page.getByRole('button', { name: 'Use simulator' }).click();
   await expect(page.getByText('Simulated trainer (connected)')).toBeVisible();

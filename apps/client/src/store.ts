@@ -31,6 +31,7 @@ import {
   syntheticRoutes,
   type RideMode,
   type RideRecord,
+  type TestSource,
   type RideSnapshot,
   type LiveFrame,
   LIVE_SEND_MS,
@@ -333,7 +334,7 @@ function onDeviceData(kind: DeviceKind, data: DeviceData): void {
   live.value = { ...live.value, ...d, at: now };
   ride.value?.pushTelemetry(
     { powerW: d.powerW, cadenceRpm: d.cadenceRpm, heartRateBpm: d.heartRateBpm, trainerSpeedKmh: d.speedKmh },
-    now,
+    rideNow(),
   );
 }
 
@@ -678,6 +679,7 @@ export async function prepareRide(setup: RideSetup): Promise<void> {
   coach = new StandUpCoach(standUpSettings.value);
   standUpPrompt.value = null;
   standUpScore.value = { completed: 0, prompted: 0, streak: 0 };
+  resetClock();
   ride.value = eng;
   finished.value = null;
   throttle.reset();
@@ -721,17 +723,110 @@ effect(() => {
   void api.endLive(id).catch(() => {});
 });
 
+// ------------------------------------------------------------ ride clock
+// Rides run on their own clock. It is the wall clock, except on the simulator,
+// where a test ride can be fast-forwarded: the clock then runs `warp` times as fast.
+
+/** How many times real time the ride clock runs (simulator test rides only). */
+export const warp = signal(1);
+export const WARPS = [1, 2, 5, 10, 30] as const;
+let clockAnchor = { real: 0, ride: 0 };
+let lastRideTick = 0;
+/** Longest single engine step while fast-forwarding (the engine caps a step at 1 s). */
+const WARP_STEP_MS = 250;
+/** Longest gap fast-forward catches up in slices (30× for 2 s). */
+const MAX_CATCH_UP_MS = 60_000;
+
+function rideNow(): number {
+  const real = Date.now();
+  return clockAnchor.ride + (real - clockAnchor.real) * warp.value;
+}
+
+function resetClock(): void {
+  warp.value = 1;
+  clockAnchor = { real: Date.now(), ride: Date.now() };
+}
+resetClock();
+
+/** The trainer is the simulator (fast-forward and jumping need it). */
+export const onSimulator = computed(() => trainer.value?.transport === 'sim');
+
+/** Fast-forward a test ride on the simulator. Ignored on a real trainer. */
+export function setWarp(x: number): void {
+  if (x !== 1 && !onSimulator.value) return;
+  const now = rideNow();
+  clockAnchor = { real: Date.now(), ride: now };
+  warp.value = x;
+  ride.value?.flagTest('sim');
+  log(`simulator: ${x}× speed`);
+}
+
+/** Jump along the road (test rides on the simulator only). */
+export function seekRide(distanceM: number): void {
+  const eng = ride.value;
+  if (!eng || !onSimulator.value) return;
+  eng.flagTest('sim');
+  if (eng.seek(distanceM)) {
+    log(`simulator: jumped to ${(eng.distanceM / 1000).toFixed(2)} km`);
+    tickRide();
+  }
+}
+
+/** What the screen shows, for a marker: the 3D view sets this to its quality and frame rate. */
+let describeView: (() => string) | null = null;
+export function setViewDescriber(f: (() => string) | null): void {
+  describeView = f;
+}
+
+/** Drop a marker on a test ride. */
+export function dropMarker(): void {
+  const eng = ride.value;
+  if (!eng?.test) return;
+  const m = eng.mark(rideNow(), describeView?.() ?? (activeSetup.value.view === 'chase' ? '3D' : '2D'));
+  if (m) {
+    log(`marker ${m.n} at ${(m.distanceM / 1000).toFixed(2)} km`);
+    tickRide();
+  }
+}
+
 function startLoop(): void {
   if (loop) clearInterval(loop);
   loop = setInterval(tickRide, 100);
 }
 
+/**
+ * The end-to-end tests ride the simulator through the real-ride save path. Dev
+ * server only: a production build drops this, so the app can't be talked into it.
+ */
+const SIM_AS_REAL = import.meta.env.DEV && localStorage.getItem('neutron.e2e.simAsReal') === '1';
+
+/** The trainer in use makes this a test ride: the simulator, or a replayed trace. */
+function testSource(): TestSource | null {
+  const tr = trainer.value?.transport;
+  if (tr === 'sim') return SIM_AS_REAL ? null : 'sim';
+  return tr === 'replay' ? 'replay' : null;
+}
+
 function tickRide(): void {
   const eng = ride.value;
   if (!eng) return;
-  const now = Date.now();
+  const real = Date.now();
+  const now = rideNow();
+  const src = testSource();
+  if (src && eng.state !== 'ready') eng.flagTest(src);
+  if (warp.value > 1 && !onSimulator.value) setWarp(1); // the simulator went away
+  if (warp.value > 1) {
+    // Fast-forward: keep the simulator's power fresh on the fast clock, and step in short slices.
+    const l = live.value;
+    eng.pushTelemetry({ powerW: l.powerW, cadenceRpm: l.cadenceRpm, heartRateBpm: l.heartRateBpm, trainerSpeedKmh: l.speedKmh }, now);
+    // Only catch up a short gap (a stalled tab skips rather than replaying minutes in one go).
+    if (now > lastRideTick && now - lastRideTick < MAX_CATCH_UP_MS)
+      for (let t = lastRideTick + WARP_STEP_MS; t < now; t += WARP_STEP_MS) eng.tick(t);
+  }
   eng.tick(now);
+  lastRideTick = now;
   const sn = eng.snapshot(now);
+  if (warp.value > 1) sn.warp = warp.value;
   snap.value = sn;
   publishLive(sn);
   pollGamepads();
@@ -747,13 +842,13 @@ function tickRide(): void {
   const t = trainer.value;
   if (t && t.state === 'connected' && eng.state !== 'finished') {
     const cmd = eng.command();
-    if (throttle.offer(cmd, now)) {
+    if (throttle.offer(cmd, real)) {
       lastCommand.value = cmd;
       t.send(cmd).catch((e: Error) => log(`trainer: ${e.message}`));
     }
   }
-  if ((eng.state === 'riding' || eng.state === 'paused') && now - lastCheckpoint > 10000) {
-    lastCheckpoint = now;
+  if ((eng.state === 'riding' || eng.state === 'paused') && real - lastCheckpoint > 10000) {
+    lastCheckpoint = real;
     void kv.set('active-ride', eng.checkpoint(now));
   }
 }
@@ -761,7 +856,10 @@ function tickRide(): void {
 export function startRide(): void {
   const eng = ride.value;
   if (!eng) return;
-  eng.start(Date.now());
+  const src = testSource();
+  if (src) eng.flagTest(src);
+  eng.start(rideNow());
+  lastRideTick = rideNow();
   void keepAwake(true);
   log('ride started');
 }
@@ -769,12 +867,12 @@ export function startRide(): void {
 export function togglePause(): void {
   const eng = ride.value;
   if (!eng) return;
-  if (eng.state === 'riding') eng.pause(Date.now());
-  else if (eng.state === 'paused') eng.resume(Date.now());
+  if (eng.state === 'riding') eng.pause(rideNow());
+  else if (eng.state === 'paused') eng.resume(rideNow());
 }
 
 export function lap(): void {
-  ride.value?.lap(Date.now());
+  ride.value?.lap(rideNow());
 }
 
 export function setMode(mode: RideMode): void {
@@ -790,9 +888,10 @@ export function adjustErg(delta: number): void {
 export async function finishRide(): Promise<void> {
   const eng = ride.value;
   if (!eng) return;
-  const record = eng.finish(Date.now());
+  const record = eng.finish(rideNow());
   if (loop) clearInterval(loop);
   loop = null;
+  resetClock();
   void keepAwake(false);
   // Leave the trainer flat and easy.
   const t = trainer.value;
@@ -801,7 +900,7 @@ export async function finishRide(): Promise<void> {
   ride.value = null;
   snap.value = null;
   await kv.del('active-ride');
-  if (record.samples.length < 10) {
+  if (record.samples.length < 10 && !record.markers?.length) {
     log('ride too short to save (under 10 s)');
     return;
   }
@@ -809,6 +908,7 @@ export async function finishRide(): Promise<void> {
 }
 
 async function saveRecord(record: RideRecord): Promise<void> {
+  if (record.test) return saveTestRide(record);
   const fit = encodeFit(record, { software: BUILD.version });
   const check = decodeFit(fit);
   if (!check.ok) log(`warning: FIT self-check failed: ${check.errors.join('; ')}`);
@@ -845,6 +945,47 @@ async function uploadPending(id: string, fit: Uint8Array): Promise<void> {
   }
 }
 
+/**
+ * A test ride (simulator or replay) goes to the server's test-ride store, never
+ * the ride list: it doesn't count in stats, bests, career or ghosts, and doesn't
+ * offer an FTP or max HR from made-up numbers.
+ */
+async function saveTestRide(record: RideRecord): Promise<void> {
+  finished.value = { record, fit: encodeFit(record, { software: BUILD.version }), upload: 'pending' };
+  await kv.set(`pending-test:${record.id}`, record);
+  await uploadTestRide(record);
+}
+
+async function uploadTestRide(record: RideRecord): Promise<void> {
+  try {
+    await api.saveTestRide(record);
+    await kv.del(`pending-test:${record.id}`);
+    if (finished.value?.record.id === record.id) finished.value = { ...finished.value, upload: 'ok' };
+    log(`test ride ${record.id} saved (${record.markers?.length ?? 0} markers)`);
+  } catch (e) {
+    if (finished.value?.record.id === record.id)
+      finished.value = { ...finished.value, upload: 'error', error: (e as Error).message };
+    log(`test ride save failed for ${record.id}: ${(e as Error).message} — will retry`);
+  }
+}
+
+/** Notes typed against the finished test ride's markers: save them with it. */
+export async function saveMarkerNotes(notes: Record<number, string>): Promise<void> {
+  const f = finished.value;
+  if (!f?.record.test || !f.record.markers) return;
+  const markers = f.record.markers.map((m) => {
+    const out = { ...m };
+    const note = notes[m.n]?.trim();
+    if (note) out.note = note.slice(0, 500);
+    else delete out.note;
+    return out;
+  });
+  const record = { ...f.record, markers };
+  finished.value = { ...f, record, upload: 'pending' };
+  await kv.set(`pending-test:${record.id}`, record);
+  await uploadTestRide(record);
+}
+
 function rideName(r: RideRecord): string {
   return r.workout ? `${r.workout.name}` : r.routeName;
 }
@@ -861,8 +1002,11 @@ export type ControlAction = CoreControlAction | 'start';
 export function controlAction(a: ControlAction, by = 'screen'): void {
   const eng = ride.value;
   if (!eng) return;
-  const now = Date.now();
+  const now = rideNow();
   switch (a) {
+    case 'mark':
+      dropMarker();
+      break;
     case 'start':
       if (eng.state === 'ready') startRide();
       else togglePause();
@@ -1012,6 +1156,11 @@ export async function init(): Promise<void> {
       if (!k.startsWith('pending-upload:')) continue;
       const fit = await kv.get<Uint8Array>(k);
       if (fit) await uploadPending(k.slice('pending-upload:'.length), fit);
+    }
+    for (const k of await kv.keys()) {
+      if (!k.startsWith('pending-test:')) continue;
+      const r = await kv.get<RideRecord>(k);
+      if (r) await uploadTestRide(r);
     }
   }
 }

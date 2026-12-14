@@ -8,6 +8,9 @@ import {
   thinGhost,
   parseSections,
   type CourseSection,
+  type RideRecord,
+  type TestRideSummary,
+  summariseTestRide,
   type GhostTrack,
   computeCareer,
   bestRideHr,
@@ -430,6 +433,46 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     const [ride] = rides.splice(i, 1);
     await store.moveToTrash(ride!.file); // recoverable from data/trash
     await store.writeJson('rides.json', rides);
+    return { ok: true };
+  });
+
+  // -------------------------------------------------------- test rides
+  // Rides on the simulator or a replayed trace, with their markers. Kept apart from
+  // rides.json, so they never count in stats, bests, career or ghosts.
+  const loadTestIndex = () => store.readJson<TestRideSummary[]>('test-rides.json', []);
+
+  app.post('/api/test-rides', { bodyLimit: 32 * 1024 * 1024 }, async (req, reply) => {
+    const body = req.body as (RideRecord & { app?: string }) | null;
+    if (!body || typeof body.id !== 'string' || !ID_RE.test(body.id)) return reply.code(400).send({ error: 'bad id' });
+    if (body.test !== 'sim' && body.test !== 'replay') return reply.code(400).send({ error: 'not a test ride' });
+    if (!Array.isArray(body.samples) || !body.stats) return reply.code(400).send({ error: 'bad ride' });
+    const { app: appVersion, ...record } = body;
+    // Saving the same ride again (notes edited) replaces it.
+    await store.writeJson(`test-rides/${record.id}.json`, record);
+    const summary = summariseTestRide(record, typeof appVersion === 'string' ? appVersion.slice(0, 80) : undefined);
+    const index = (await loadTestIndex()).filter((r) => r.id !== record.id);
+    index.unshift(summary);
+    index.sort((a, b) => b.startedAt - a.startedAt);
+    await store.writeJson('test-rides.json', index);
+    return reply.code(201).send({ ride: summary });
+  });
+
+  app.get('/api/test-rides', async () => ({ rides: await loadTestIndex() }));
+
+  app.get('/api/test-rides/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    if (!ID_RE.test(id)) return reply.code(400).send({ error: 'bad id' });
+    const r = await store.readJson<RideRecord | null>(`test-rides/${id}.json`, null);
+    return r ?? reply.code(404).send({ error: 'not found' });
+  });
+
+  app.delete('/api/test-rides/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    if (!ID_RE.test(id)) return reply.code(400).send({ error: 'bad id' });
+    const index = await loadTestIndex();
+    if (!index.some((r) => r.id === id)) return reply.code(404).send({ error: 'not found' });
+    await store.moveToTrash(`test-rides/${id}.json`);
+    await store.writeJson('test-rides.json', index.filter((r) => r.id !== id));
     return { ok: true };
   });
 

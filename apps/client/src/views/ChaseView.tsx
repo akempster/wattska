@@ -1,13 +1,14 @@
 import type { ReadonlySignal } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { DEFAULT_LANE, LANES, type Route, type RideSnapshot } from '@neutron/core';
-import { log, profile, reloadApp, ride, snap, standUpPrompt } from '../store.ts';
-import { drawStrip, ProfileView } from './ProfileView.tsx';
+import { log, profile, reloadApp, ride, setViewDescriber, snap, standUpPrompt } from '../store.ts';
+import { drawStrip, markerDistances, ProfileView } from './ProfileView.tsx';
 import type { ChaseScene } from './chase/scene.ts';
 import { describeLevel } from './chase/quality.ts';
 import { describePhone, heatName, readPhone } from './chase/phone.ts';
 import { tracer } from '@neutron/devices';
 import { GhostSmoother } from './ghostSmoothing.ts';
+import { DistanceFollower } from './follow.ts';
 
 const BADGE_KEY = 'neutron.quality-badge';
 
@@ -88,8 +89,11 @@ export function ChaseView({
             });
           }
         }, 500);
+        // Markers on a test ride note what the 3D view was doing.
+        if (source === snap)
+          setViewDescriber(() => `3D · ${describeLevel(sc.qualityLevel).name} ${sc.qualityLevel.maxDpr}×${sc.qualityAuto ? '' : ' fixed'} · ${sc.fps} fps`);
         setState('ready');
-        let shownD = source.peek()?.distanceM ?? 0;
+        const follow = new DistanceFollower(source.peek()?.distanceM ?? 0);
         let shownRoute = route;
         let last = performance.now();
         const ghostSmoother = new GhostSmoother();
@@ -105,13 +109,10 @@ export function ChaseView({
             shownRoute = route;
           }
           const ghosts = ghostSmoother.update(s, now);
-          // Extrapolate between snapshots, then ease towards it, as the profile view does.
-          let target = s ? s.distanceM + (s.state === 'riding' ? (s.speedMs * (Date.now() - s.t)) / 1000 : 0) : 0;
-          if (!route.loop) target = Math.min(target, route.lengthM);
-          shownD = Math.abs(target - shownD) > 200 ? target : shownD + (target - shownD) * 0.25;
+          const shownD = follow.update(s, route);
           scene!.frame({
             d: shownD,
-            dt,
+            dt: dt * (s?.warp ?? 1), // fast-forward runs the camera and legs faster too
             cadenceRpm: s?.cadenceRpm ?? 0,
             riding: s?.state === 'riding',
             standing: standing ? standing.peek() : !!standUpPrompt.peek(),
@@ -129,7 +130,7 @@ export function ChaseView({
             }
             const ctx = strip.getContext('2d')!;
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            drawStrip(ctx, w, 0, h, route, shownD, ghosts);
+            drawStrip(ctx, w, 0, h, route, shownD, ghosts, markerDistances(source));
           }
         };
         raf = requestAnimationFrame(draw);
@@ -146,6 +147,7 @@ export function ChaseView({
       gone = true;
       cancelAnimationFrame(raf);
       clearInterval(stats);
+      if (source === snap) setViewDescriber(null);
       scene?.dispose();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- rebuilt per world, not per ride road

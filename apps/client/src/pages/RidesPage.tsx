@@ -1,9 +1,10 @@
 import { useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
-import { fmtDuration, fmtKm } from '@neutron/core';
+import { fmtDuration, fmtKm, type TestRideSummary } from '@neutron/core';
 import { api, type Bests, type CurveBest, type RideIndexEntry } from '../api.ts';
 import { refreshRoutes, refreshWorkouts, routes, workouts } from '../store.ts';
 import { PowerCurveChart } from '../views/Charts.tsx';
+import { markersText } from '../views/TestRide.tsx';
 
 const curvePoints = (c: CurveBest) => Object.fromEntries(Object.entries(c).map(([d, v]) => [d, v.watts]));
 const KEY_DURATIONS: [number, string][] = [
@@ -69,6 +70,71 @@ function BestsCard() {
   );
 }
 
+/** Simulator and replay rides, kept apart from real ones; folded away unless there are any. */
+function TestRidesCard() {
+  const list = useSignal<TestRideSummary[] | null>(null);
+  const copied = useSignal<string | null>(null);
+  const load = () =>
+    api
+      .listTestRides()
+      .then((r) => (list.value = r.rides))
+      .catch(() => {});
+  useEffect(() => {
+    void load();
+  }, []);
+  const rides = list.value;
+  if (!rides?.length) return null;
+  return (
+    <section class="card">
+      <details>
+        <summary>
+          <b>Test rides</b> <span class="hint">({rides.length}, on the simulator or a replay; not in your rides or stats)</span>
+        </summary>
+        <ul class="plain">
+          {rides.map((r) => (
+            <li key={r.id}>
+              {new Date(r.startedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })} · {r.routeName} ·{' '}
+              {fmtKm(r.distanceM, 1)} km · {fmtDuration(r.movingS * 1000)} · {r.markers.length} marker{r.markers.length === 1 ? '' : 's'}
+              {r.app && <span class="hint"> · {r.app}</span>}{' '}
+              {r.markers.length > 0 && (
+                <button
+                  class="small"
+                  onClick={async () => {
+                    const full = await api.getTestRide(r.id);
+                    await navigator.clipboard.writeText(markersText(full, r.app ?? '?'));
+                    copied.value = r.id;
+                  }}
+                >
+                  {copied.value === r.id ? 'Copied' : 'Copy markers'}
+                </button>
+              )}{' '}
+              <button
+                class="danger small"
+                onClick={async () => {
+                  if (!confirm('Delete this test ride? It moves to the server trash folder.')) return;
+                  await api.deleteTestRide(r.id);
+                  await load();
+                }}
+              >
+                Delete
+              </button>
+              {r.markers.some((m) => m.note) && (
+                <ol class="hint">
+                  {r.markers.map((m) => (
+                    <li key={m.n} value={m.n}>
+                      {fmtKm(m.distanceM, 2)} km{m.note ? `: ${m.note}` : ''}
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </li>
+          ))}
+        </ul>
+      </details>
+    </section>
+  );
+}
+
 export function RidesPage() {
   const rides = useSignal<RideIndexEntry[] | null>(null);
   const err = useSignal<string | null>(null);
@@ -128,6 +194,7 @@ export function RidesPage() {
           </tbody>
         </table>
       </section>
+      <TestRidesCard />
       <section class="card">
         <h3>Routes</h3>
         <p class="hint">Import a GPX file. Elevation comes from the file, smoothed; DEM correction arrives in a later milestone.</p>

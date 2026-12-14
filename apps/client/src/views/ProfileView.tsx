@@ -11,8 +11,9 @@
 import type { ReadonlySignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import { climbAhead, DEFAULT_JERSEY_COLOUR, elevationAt, findClimbs, type Climb, type GhostState, type Route, type RideSnapshot } from '@neutron/core';
-import { profile, snap, standUpPrompt } from '../store.ts';
+import { profile, ride, snap, standUpPrompt } from '../store.ts';
 import { GhostSmoother } from './ghostSmoothing.ts';
+import { DistanceFollower } from './follow.ts';
 
 const BEHIND_M = 250;
 const AHEAD_M = 1750;
@@ -37,7 +38,7 @@ const GHOST_COLOURS = { pr: '#bc8cff', self: '#58a6ff', bot: '#9aa4ae' } as cons
 
 /** Everything that carries over from one frame to the next. */
 interface FrameState {
-  shownD: number;
+  follow: DistanceFollower;
   /** Current look-ahead in metres (eases in and out for climbs). */
   aheadM: number;
   /** Crank angle (radians) for the rider and for ghosts. */
@@ -72,7 +73,7 @@ export function ProfileView({
     let raf = 0;
     const ghostSmoother = new GhostSmoother();
     const st: FrameState = {
-      shownD: source.peek()?.distanceM ?? 0,
+      follow: new DistanceFollower(source.peek()?.distanceM ?? 0),
       aheadM: AHEAD_M,
       crank: 0,
       ghostCrank: new Map(),
@@ -96,12 +97,7 @@ export function ProfileView({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const raw: RideSnapshot | null = source.peek();
       const s: RideSnapshot | null = raw ? { ...raw, ghosts: ghostSmoother.update(raw, now) } : (ghostSmoother.update(null), null);
-      // Extrapolate between 10 Hz snapshots for smooth motion.
-      let target = s ? s.distanceM + (s.state === 'riding' ? (s.speedMs * (Date.now() - s.t)) / 1000 : 0) : 0;
-      if (!route.loop) target = Math.min(target, route.lengthM);
-      const jump = Math.abs(target - st.shownD) > 200;
-      st.shownD = jump ? target : st.shownD + (target - st.shownD) * 0.25;
-      const d = st.shownD;
+      const d = st.follow.update(raw, route);
 
       // Zoom out to fit a long climb that's close or under way, then ease back.
       const c = climbAhead(route, climbs, d, 400);
@@ -126,7 +122,7 @@ export function ProfileView({
         st.trails.set(g.id, tr);
       }
 
-      render(ctx, w, h, route, climbs, d, s, st, standing ? standing.peek() : !!standUpPrompt.peek());
+      render(ctx, w, h, route, climbs, d, s, st, standing ? standing.peek() : !!standUpPrompt.peek(), markerDistances(source));
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
@@ -151,6 +147,7 @@ function render(
   s: RideSnapshot | null,
   st: FrameState,
   standing: boolean,
+  marks: readonly number[],
 ) {
   const stripH = Math.max(36, Math.min(70, h * 0.12));
   const mainH = h - stripH;
@@ -249,7 +246,7 @@ function render(
     ctx.fillText(label, rx, ry + 27);
   }
 
-  drawStrip(ctx, w, mainH, stripH, route, d, s?.ghosts ?? []);
+  drawStrip(ctx, w, mainH, stripH, route, d, s?.ghosts ?? [], marks);
 }
 
 // ------------------------------------------------------------- background
@@ -640,7 +637,25 @@ function drawGhosts(
 
 // ------------------------------------------------------------- overlays
 
-export function drawStrip(ctx: CanvasRenderingContext2D, w: number, mainH: number, stripH: number, route: Route, d: number, ghosts: GhostState[]) {
+/** Where this device's test ride has markers (none for a watch screen, which has no ride of its own). */
+export function markerDistances(source: ReadonlySignal<RideSnapshot | null>): readonly number[] {
+  if (source !== snap) return [];
+  return ride.peek()?.markers.map((m) => m.distanceM) ?? [];
+}
+
+/** Test-ride markers on the strip. */
+const MARKER_COLOUR = '#ff7b72';
+
+export function drawStrip(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  mainH: number,
+  stripH: number,
+  route: Route,
+  d: number,
+  ghosts: GhostState[],
+  marks: readonly number[] = [],
+) {
   ctx.fillStyle = '#0d1117';
   ctx.fillRect(0, mainH, w, stripH);
   let sLo = Infinity;
@@ -685,6 +700,17 @@ export function drawStrip(ctx: CanvasRenderingContext2D, w: number, mainH: numbe
     ctx.lineTo(gx + 5, gy - 10);
     ctx.fill();
   }
+  // Test-ride markers: a thin line with a numbered tab at the top.
+  ctx.font = 'bold 9px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  marks.forEach((m, i) => {
+    const x = w * frac(m);
+    ctx.fillStyle = MARKER_COLOUR;
+    ctx.fillRect(x - 0.5, mainH + 2, 1, stripH - 4);
+    ctx.fillRect(x - 6, mainH + 2, 12, 11);
+    ctx.fillStyle = '#0d1117';
+    ctx.fillText(String(i + 1), x, mainH + 11);
+  });
   ctx.fillStyle = profile.value.jerseyColour ?? DEFAULT_JERSEY_COLOUR;
   ctx.fillRect(w * prog - 1.5, mainH + 2, 3, stripH - 4);
 }

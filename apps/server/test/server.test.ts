@@ -277,3 +277,57 @@ describe('max heart rate from rides', () => {
     }
   });
 });
+
+describe('test rides', () => {
+  it('keeps simulator rides and their markers apart from real rides', async () => {
+    const d = await mkdtemp(join(tmpdir(), 'neutron-test-'));
+    const a = await buildApp({ dataDir: d });
+    try {
+      const eng = new RideEngine({ route: syntheticRoutes()[1]!, profile: DEFAULT_PROFILE, test: 'sim' });
+      let now = Date.UTC(2026, 11, 14, 9);
+      eng.start(now);
+      for (let i = 0; i < 300; i++) {
+        now += 100;
+        eng.pushTelemetry({ powerW: 200, cadenceRpm: 88 }, now);
+        eng.tick(now);
+      }
+      eng.mark(now, '3D');
+      const rec = eng.finish(now);
+      rec.markers![0]!.note = 'hedge floats';
+
+      let r = await a.inject({ method: 'POST', url: '/api/test-rides', payload: { ...rec, app: '0.1.1-test' } });
+      expect(r.statusCode).toBe(201);
+      expect(r.json().ride).toMatchObject({ id: rec.id, test: 'sim', app: '0.1.1-test', markers: [{ n: 1, note: 'hedge floats' }] });
+
+      r = await a.inject({ method: 'GET', url: '/api/test-rides' });
+      expect(r.json().rides).toHaveLength(1);
+      r = await a.inject({ method: 'GET', url: `/api/test-rides/${rec.id}` });
+      expect(r.json().markers[0].view).toBe('3D');
+
+      // Saving again (a note edited) replaces it rather than adding another.
+      rec.markers![0]!.note = 'hedge floats above the bank';
+      await a.inject({ method: 'POST', url: '/api/test-rides', payload: rec });
+      r = await a.inject({ method: 'GET', url: '/api/test-rides' });
+      expect(r.json().rides).toHaveLength(1);
+      expect(r.json().rides[0].markers[0].note).toBe('hedge floats above the bank');
+
+      // Not a real ride: nothing in the ride list, stats or career.
+      r = await a.inject({ method: 'GET', url: '/api/rides' });
+      expect(r.json().rides).toEqual([]);
+      r = await a.inject({ method: 'GET', url: '/api/stats/max-hr' });
+      expect(r.json()).toEqual({ best: null });
+
+      // A normal ride is refused here.
+      r = await a.inject({ method: 'POST', url: '/api/test-rides', payload: { ...rec, test: undefined } });
+      expect(r.statusCode).toBe(400);
+
+      r = await a.inject({ method: 'DELETE', url: `/api/test-rides/${rec.id}` });
+      expect(r.statusCode).toBe(200);
+      r = await a.inject({ method: 'GET', url: '/api/test-rides' });
+      expect(r.json().rides).toEqual([]);
+    } finally {
+      await a.close();
+      await rm(d, { recursive: true, force: true });
+    }
+  });
+});
