@@ -47,7 +47,8 @@ const TORSO = shared(new THREE.CylinderGeometry(1, 0.78, 1, 10, 1, false).rotate
 const BALL = shared(new THREE.IcosahedronGeometry(1, 1));
 const DOME = shared(new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2));
 const BOX = shared(new THREE.BoxGeometry(1, 1, 1));
-const TYRE = shared(new THREE.TorusGeometry(R - 0.014, 0.024, 6, 28));
+// The tyre's outside edge is the wheel radius, so it sits on the road rather than in it.
+const TYRE = shared(new THREE.TorusGeometry(R - 0.024, 0.024, 6, 28));
 /** The rim's deep section, seen side-on. */
 const RIM = shared(new THREE.RingGeometry(R - 0.075, R - 0.03, 28, 1));
 const SPOKES = shared(spokes());
@@ -159,20 +160,30 @@ export function makeCyclist(look: CyclistLook): Cyclist {
   };
 
   // ---- bike
-  const rear = V(-0.5, R);
-  const front = V(0.5, R);
-  const bb = V(-0.03, 0.29);
+  // Proportions from a 56 cm race bike (a Trek Emonda's chart): bottom bracket 72 mm below the axles,
+  // rear axle 404 mm behind it and front axle 580 mm ahead (983 mm wheelbase), reach ~390 mm,
+  // a 73.5° head tube 145 mm long, and the fork's axle 40 mm ahead of the steering axis.
+  const bb = V(-0.03, R - 0.072);
+  const rear = V(bb.x - 0.404, R);
+  const front = V(bb.x + 0.579, R);
   const seatTop = V(-0.2, 0.86);
-  const headTop = V(0.4, 0.84);
-  const headLow = V(0.44, 0.7);
+  const HEAD = (73.5 * Math.PI) / 180;
+  const headDir = V(-Math.cos(HEAD), Math.sin(HEAD)); // up the head tube
+  // The steering axis passes 40 mm behind the front axle (at right angles to it).
+  const axisAtAxle = front.clone().addScaledVector(V(Math.sin(HEAD), Math.cos(HEAD)), -0.04);
+  const headLow = axisAtAxle.clone().addScaledVector(headDir, 0.37); // fork crown: axle-to-crown 370 mm
+  const headTop = headLow.clone().addScaledVector(headDir, 0.145);
+  // The down tube meets the lower half of the head tube, as on a real frame: 25 mm clear of the tyre.
+  const downTop = headLow.clone().addScaledVector(headDir, 0.065);
   const tube = (a: THREE.Vector3, b: THREE.Vector3, r: number) => limb(frameM, r)(a, b);
   tube(bb, seatTop, 0.02);
-  tube(bb, headLow, 0.024);
+  tube(bb, downTop, 0.024);
   tube(seatTop, headTop, 0.018);
   tube(headLow, headTop, 0.024);
   for (const z of [-0.05, 0.05]) {
     tube(V(rear.x, rear.y, z), V(bb.x, bb.y, z * 0.5), 0.012);
     tube(V(rear.x, rear.y, z), V(seatTop.x + 0.03, seatTop.y - 0.08, z * 0.4), 0.011);
+    // Straight fork blades from the crown out to the axle (that's the fork's offset).
     tube(V(front.x, front.y, z), V(headLow.x, headLow.y, z * 0.4), 0.014);
   }
   const saddle = add(BOX, darkM);
@@ -216,7 +227,7 @@ export function makeCyclist(look: CyclistLook): Cyclist {
     // Seatpost, and a bottle in its cage on the down tube.
     limb(steelM, 0.014)(seatTop, V(seatTop.x - 0.015, seatTop.y + 0.03, 0));
     const bottle = add(BOTTLE, bottleM);
-    const along = (t: number) => bb.clone().lerp(headLow, t);
+    const along = (t: number) => bb.clone().lerp(downTop, t);
     const base = along(0.3);
     const tip = along(0.62);
     bottle.position.set(base.x - 0.03, base.y + 0.045, 0);
