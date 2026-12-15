@@ -128,6 +128,13 @@ direction has its own sections, bests and ghosts. The start screen shows one ent
 - Roads ridden come from saved rides: `GET /api/world-ridden` lays each ride's sections back onto the roads (`riddenRoads` in core). A ride saved without sections is taken to have kept to its course from the start.
 - Sections only cover roads that are in a course. `World.tracks` lists ways round that aren't courses, so rides there are recorded too: the ring road, both ways. Free rides from before tracks existed have no ring road sections. A new road needs to be in a course or a track to count as ridden.
 
+## Bike shops
+
+- `worldShops(world)` (core `shops.ts`) lists them: each stands by a road, some metres out from a place. `worldScenery` gives each a `bike-shop` landmark, and the maps draw them.
+- The nav snapshot's `shop` is the one coming up (from 300 m) or alongside: `{id, name, inM, side}`. Stopping within 30 m of the door (`atShop`) opens the shop screen; riding on closes it.
+- A free ride can start outside one: `shopPlace(shop, away)`, 25 m before the door.
+- What shops stock, and the level each thing needs, is the `LOOKS` list in core `looks.ts`. The rider's picks are `look` in their profile. `riderLook(profile)` turns them into the colours and shapes a view draws. Levels are only checked on the shop screen.
+
 ## Not done yet
 
 - Junctions where your own GPX routes cross.

@@ -6,7 +6,7 @@
  * the finer ones on a struggling device.
  */
 import * as THREE from 'three';
-import { coastZAt, riverNear, seaDepth, tarnNear, type Landmark, type LandmarkKind, type Scenery, type Water } from '@neutron/core';
+import { builtInWorld, worldShops, coastZAt, riverNear, seaDepth, tarnNear, type Landmark, type LandmarkKind, type Scenery, type Water } from '@neutron/core';
 
 /** Where the 3D view finds ground height (Ground.surface, falling back to Ground.height). */
 export type HeightAt = (x: number, z: number) => number;
@@ -45,7 +45,7 @@ interface Part {
 }
 
 /** The parts each kind is built from, in its own frame: x along `rot`, y up, standing on y = 0. */
-function kindParts(): Record<Exclude<LandmarkKind, 'boat' | 'mill' | 'quay' | 'lighthouse'>, Part[]> {
+function kindParts(): Record<Exclude<LandmarkKind, 'boat' | 'mill' | 'quay' | 'lighthouse' | 'bike-shop'>, Part[]> {
   const wall = mat('#ffffff');
   const stone = mat('#b5ab97');
   return {
@@ -255,6 +255,93 @@ function millMesh(l: Landmark, heightAt: HeightAt, w: Water, disposables: { disp
   return { group, wheel };
 }
 
+/** A shop's name board. */
+function signTexture(name: string): THREE.Texture {
+  const cv = document.createElement('canvas');
+  cv.width = 512;
+  cv.height = 72;
+  const ctx = cv.getContext('2d')!;
+  ctx.fillStyle = '#14352b';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = '#f7e9c4';
+  ctx.font = 'bold 46px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(name, cv.width / 2, cv.height / 2 + 3);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+/** A bike shop: lit windows either side of the door, a name board, a striped awning, and a board by the road seen from both ways. */
+function shopMesh(l: Landmark, name: string, heightAt: HeightAt, disposables: { dispose(): void }[]): THREE.Group {
+  const group = new THREE.Group();
+  const lambert = (c: string) => {
+    const m = mat(c);
+    disposables.push(m);
+    return m;
+  };
+  const wall = lambert('#e9dfc8');
+  const roofM = lambert('#4b535e');
+  const green = lambert('#1f5a45');
+  const cream = lambert('#f3ead2');
+  const wood = lambert('#6b4a2f');
+  const stone = lambert('#a59e8e');
+  const glass = new THREE.MeshBasicMaterial({ color: '#ffe2a0' });
+  disposables.push(glass);
+  const put = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, shadow = true) => {
+    disposables.push(geo);
+    const mesh = new THREE.Mesh(geo, m);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = shadow;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    return mesh;
+  };
+  const FRONT = 3.5;
+  // A deep plinth, so a slope never shows under it, with a step out in front.
+  put(new THREE.BoxGeometry(12.6, 4, 9.4), stone, 0, -1.85, 0.8, false);
+  put(new THREE.BoxGeometry(12, 4.6, 7), wall, 0, 2.3, 0);
+  put(roofGeo(12.8, 8, 2.8), roofM, 0, 4.6, 0);
+  for (const x of [-3.6, 3.6]) put(new THREE.BoxGeometry(3.8, 2, 0.1), glass, x, 1.6, FRONT + 0.03, false);
+  put(new THREE.BoxGeometry(1.5, 2.4, 0.12), green, 0, 1.35, FRONT + 0.04, false);
+  // Awning: stripes leaning out over the windows.
+  for (let i = 0; i < 10; i++) {
+    const s = put(new THREE.BoxGeometry(1.16, 0.08, 1.6), i % 2 ? cream : green, -5.22 + i * 1.16, 2.95, FRONT + 0.7);
+    s.rotation.x = 0.35;
+  }
+  const tex = signTexture(name);
+  const signM = new THREE.MeshBasicMaterial({ map: tex });
+  disposables.push(tex, signM);
+  put(new THREE.BoxGeometry(8.4, 1.2, 0.12), green, 0, 3.9, FRONT + 0.05, false);
+  put(new THREE.PlaneGeometry(8.2, 1.1), signM, 0, 3.9, FRONT + 0.22, false);
+  // The board on a post at the roadside, its faces along the road.
+  put(new THREE.CylinderGeometry(0.09, 0.09, 4.4, 6), wood, 7.4, 1.5, 8.2);
+  for (const r of [1, -1]) put(new THREE.PlaneGeometry(3.4, 0.48), signM, 7.4 + r * 0.06, 3.3, 8.2 - 1.2, false).rotation.y = (r * Math.PI) / 2;
+  // Bikes for sale in the window light: two wheels and a frame each, on a rail outside.
+  const wheelG = new THREE.TorusGeometry(0.33, 0.03, 5, 18);
+  disposables.push(wheelG);
+  const dark = lambert('#1b1f24');
+  ['#b92b27', '#1f5fae', '#e2711d'].forEach((c, i) => {
+    const m = lambert(c);
+    const x = -4.9 + i * 1.9;
+    for (const dx of [-0.5, 0.5]) {
+      const w = new THREE.Mesh(wheelG, dark);
+      w.position.set(x + dx, 0.5, FRONT + 1.35);
+      group.add(w);
+    }
+    for (const [a, b] of [[-0.5, 0.5, -0.05, 0.45], [-0.05, 0.45, 0.35, 1.0], [-0.15, 0.95, 0.35, 1.0], [-0.05, 0.45, -0.15, 0.95], [0.5, 0.5, 0.35, 1.0]].map((q) => [{ x: q[0]!, y: q[1]! }, { x: q[2]!, y: q[3]! }] as const)) {
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      const t = put(new THREE.BoxGeometry(len, 0.05, 0.05), m, x + (a.x + b.x) / 2, (a.y + b.y) / 2, FRONT + 1.35, false);
+      t.rotation.z = Math.atan2(b.y - a.y, b.x - a.x);
+    }
+  });
+  group.position.set(l.x, heightAt(l.x - Math.sin(l.rot) * 5, l.z + Math.cos(l.rot) * 5), l.z);
+  group.rotation.y = -l.rot;
+  return group;
+}
+
 function harbourMeshes(items: Landmark[], heightAt: HeightAt, w: Water, disposables: { dispose(): void }[]) {
   const group = new THREE.Group();
   const boats: { o: THREE.Object3D; phase: number; y: number }[] = [];
@@ -333,6 +420,8 @@ export function sceneryMeshes(s: Scenery, heightAt: HeightAt, bounds: { minX: nu
   const mill = s.landmarks.find((l) => l.kind === 'mill');
   const m = mill ? millMesh(mill, heightAt, s.water, disposables) : null;
   if (m) detail[0].add(m.group);
+  const shops = worldShops(builtInWorld());
+  for (const l of s.landmarks) if (l.kind === 'bike-shop') detail[0].add(shopMesh(l, shops[l.variant]!.name, heightAt, disposables));
   const hb = harbourMeshes(s.landmarks.filter((l) => l.kind === 'quay' || l.kind === 'lighthouse' || (l.kind === 'boat' && l.detail === 0)), heightAt, s.water, disposables);
   const hb1 = harbourMeshes(s.landmarks.filter((l) => l.kind === 'boat' && l.detail > 0), heightAt, s.water, disposables);
   detail[0].add(hb.group);

@@ -1,3 +1,5 @@
+import { normaliseLook, type LookChoice } from './looks.ts';
+
 /**
  * Rider and bike parameters used by the physics model.
  *
@@ -19,6 +21,8 @@ export interface RiderProfile {
   maxHrDeclinedBpm?: number;
   /** Jersey colour of the rider in the 3D view (#rrggbb). */
   jerseyColour?: string;
+  /** What the rider picked at the bike shops (looks.ts). */
+  look?: LookChoice;
   /** Override the estimated drag area (m²). */
   cdaM2?: number;
   /** Rolling resistance coefficient. */
@@ -67,6 +71,7 @@ export function normaliseProfile(p: Partial<RiderProfile> | null | undefined): R
   out.maxHrBpm = num(p.maxHrBpm, 120, 230);
   out.maxHrDeclinedBpm = num(p.maxHrDeclinedBpm, 40, 230);
   out.jerseyColour = typeof p.jerseyColour === 'string' && /^#[0-9a-f]{6}$/i.test(p.jerseyColour) ? p.jerseyColour.toLowerCase() : undefined;
+  out.look = normaliseLook(p.look);
   out.cdaM2 = num(p.cdaM2, 0.15, 0.8);
   out.crr = num(p.crr, 0.001, 0.02) ?? out.crr;
   out.wheelCircumferenceM = num(p.wheelCircumferenceM, 1.5, 2.5) ?? out.wheelCircumferenceM;

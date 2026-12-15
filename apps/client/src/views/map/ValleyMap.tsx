@@ -108,6 +108,12 @@ function RiddenNote() {
   );
 }
 
+const ShopNote = () => (
+  <span>
+    <i class="key shop-key" /> Bike shop
+  </span>
+);
+
 function useRidden() {
   useEffect(() => {
     void loadRidden();
@@ -150,6 +156,7 @@ function OpenMap({ route, source }: { route: Route; source: ReadonlySignal<RideS
             <i class="key course" /> Your course
           </span>
         )}
+        <ShopNote />
         <RiddenNote />
       </div>
       <button class="map-close" onClick={close}>
@@ -200,6 +207,7 @@ export function CourseMap({ routeId, place }: { routeId: string; place: WorldPla
             <i class="key course" /> This course
           </span>
         )}
+        <ShopNote />
         <RiddenNote />
       </figcaption>
     </figure>

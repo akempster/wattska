@@ -3,6 +3,7 @@
  * and any number of watch screens receive it through the server. See
  * docs/protocol.md.
  */
+import type { RiderLook } from './looks.ts';
 import type { HudTileId } from './setup.ts';
 import type { RideSnapshot } from './snapshot.ts';
 import type { StandUpPrompt } from './standup.ts';
@@ -17,6 +18,8 @@ export interface LiveFrame {
   /** Current stand-up prompt, if any. */
   standUp: StandUpPrompt | null;
   standUpScore: { completed: number; prompted: number; streak: number };
+  /** How the rider and bike look (added in 0.2; optional). */
+  look?: RiderLook;
 }
 
 /** Senders post this often; watchers extrapolate in between. */

@@ -50,7 +50,10 @@ import {
   isFreeRide,
   normalisePlace,
   turnedRound,
-  villageStart,
+  builtInWorld,
+  riderLook,
+  shopPlace,
+  worldShops,
   WorldNav,
   type WorldPlace,
 } from '@neutron/core';
@@ -305,6 +308,9 @@ export function log(msg: string): void {
 }
 
 // ------------------------------------------------------------ profile & feel
+
+/** How this device's rider and bike look. */
+export const myLook = computed(() => riderLook(profile.value));
 
 export async function saveProfile(p: RiderProfile): Promise<void> {
   const clean = normaliseProfile(p);
@@ -668,8 +674,8 @@ export interface RideSetup {
   intensityPct?: number;
   hrCapBpm?: number;
   ghosts?: RideGhostChoice;
-  /** Free ride: start at the village rather than where the last one stopped. */
-  freshStart?: boolean;
+  /** Free ride: 'last' for where the last one stopped (the default), or a bike shop's id. */
+  from?: string;
   /** Free ride: set off the other way. (A course the other way round is a route of its own.) */
   turnRound?: boolean;
 }
@@ -692,10 +698,24 @@ function keepPlace(p: WorldPlace): void {
   localStorage.setItem(PLACE_KEY, JSON.stringify(p));
 }
 
-/** Where a free ride begins: the last place, or the village, facing either way. */
-export function freeStart(fresh: boolean, turn: boolean): WorldPlace {
-  const p = fresh ? null : worldPlace.value;
-  return p ? (turn ? turnedRound(p) : p) : villageStart(turn);
+/** Where a free ride begins: the last place, or outside a bike shop (the first one if there's no last place), facing either way. */
+export function freeStart(from: string, turn: boolean): WorldPlace {
+  const shops = worldShops(builtInWorld());
+  const shop = shops.find((s) => s.id === from);
+  const p = shop ? null : worldPlace.value;
+  return p ? (turn ? turnedRound(p) : p) : shopPlace(shop ?? shops[0]!, turn);
+}
+
+/** The rider's career level, for what the bike shops have unlocked (the last known while offline). */
+const LEVEL_KEY = 'neutron.level';
+export const careerLevel = signal(Math.max(1, Math.floor(Number(localStorage.getItem(LEVEL_KEY))) || 1));
+export async function refreshLevel(): Promise<void> {
+  try {
+    careerLevel.value = (await api.career()).level.n;
+    localStorage.setItem(LEVEL_KEY, String(careerLevel.value));
+  } catch {
+    /* offline */
+  }
 }
 
 /** Bring this device and the server to the newest place. */
@@ -743,7 +763,7 @@ export async function prepareRide(setup: RideSetup): Promise<void> {
     intensityPct: setup.intensityPct,
     hrCapBpm: setup.hrCapBpm,
     racingLine: activeSetup.value.ride.racingLine,
-    ...(free ? { nav: WorldNav.free(freeStart(!!setup.freshStart, !!setup.turnRound)) } : {}),
+    ...(free ? { nav: WorldNav.free(freeStart(setup.from ?? 'last', !!setup.turnRound)) } : {}),
   });
   // Ghosts ride routes, not workouts or free rides.
   const g = setup.ghosts;
@@ -784,6 +804,7 @@ function publishLive(sn: RideSnapshot): void {
     hud: activeSetup.value.hud,
     standUp: standUpPrompt.value,
     standUpScore: standUpScore.value,
+    look: myLook.value,
   };
   api
     .postLive(frame)

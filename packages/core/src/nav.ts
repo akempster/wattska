@@ -12,6 +12,7 @@
  * stopped) and goes straight on at each junction unless you choose.
  */
 import type { Route } from './route.ts';
+import { SHOP_NOTICE_M, SHOP_STOP_M, shopAlong, worldShops, type Shop, type ShopAhead } from './shops.ts';
 import { builtInWorld, courseDirection, coursesAlong, exits, innerRoad, legEnds, legToward, legHeading, legPoints, legsRoute, type Course, type Leg, type World } from './world.ts';
 
 /** Where a free ride stopped, so the next one can carry on from there. */
@@ -84,6 +85,17 @@ export function describePlace(place: WorldPlace): string {
   const from = legToward(w, { road: p.leg.road, reverse: !p.leg.reverse });
   const road = w.roads.find((r) => r.id === p.leg.road)!.name;
   return `${road}, ${((p.alongM + from.beyondM) / 1000).toFixed(1)} km past ${from.node.name ?? from.node.id}, heading for ${to.node.name ?? to.node.id}`;
+}
+
+/** Set off this far before a shop's door, so it's in view. */
+const SHOP_START_M = 25;
+
+/** Outside a shop, facing the place it's near, or (`away`) the other way. */
+export function shopPlace(shop: Shop, away = false): WorldPlace {
+  const w = builtInWorld();
+  const road = w.roads.find((r) => r.id === shop.road)!;
+  const leg = { road: road.id, reverse: (road.from === shop.near) !== away };
+  return { v: 2, world: w.id, leg, alongM: Math.round(shopAlong(shop, leg, road.lengthM) - SHOP_START_M), at: 0 };
 }
 
 const FREE_PREFIX = 'free-';
@@ -184,6 +196,8 @@ export interface NavSnapshot {
   onCourse: boolean;
   /** The next junction, once it's within JUNCTION_NOTICE_M. */
   junction: Junction | null;
+  /** The bike shop coming up or alongside (added in 0.2; optional). */
+  shop?: ShopAhead | null;
 }
 
 function legLength(world: World, leg: Leg): number {
@@ -371,6 +385,24 @@ export class WorldNav {
     return { node, name: n.name ?? n.id, atD, options, choice };
   }
 
+  /** The next shop along the ride road, from SHOP_NOTICE_M before its door until a little past it. */
+  shop(d: number): ShopAhead | null {
+    const shops = worldShops(this.world);
+    for (const l of this.legs) {
+      if (l.startD + l.lengthM < d - SHOP_STOP_M) continue;
+      if (l.startD > d + SHOP_NOTICE_M) break;
+      for (const s of shops) {
+        if (s.road !== l.road) continue;
+        const along = shopAlong(s, l, this.world.roads.find((r) => r.id === l.road)!.lengthM) - l.beginM;
+        const inM = l.startD + along - d;
+        // A little before this leg began still counts: set off from its door, or turned round there.
+        if (along < -SHOP_STOP_M || along > l.lengthM + SHOP_STOP_M || inM < -SHOP_STOP_M || inM > SHOP_NOTICE_M) continue;
+        return { id: s.id, name: s.name, inM, side: (l.reverse ? -s.side : s.side) as -1 | 1 };
+      }
+    }
+    return null;
+  }
+
   /** Pick the way left (-1) or right (+1) of the current choice at the coming junction. Returns true if it changed. */
   choose(d: number, dir: -1 | 1): boolean {
     const j = this.junction(d);
@@ -479,6 +511,7 @@ export class WorldNav {
       legs: this.legs.map(plainLeg),
       onCourse: this.courseDistance(d) != null,
       junction: this.junction(d),
+      shop: this.shop(d),
     };
   }
 }

@@ -6,7 +6,7 @@
  * Everything is drawn in metres (x east, z south) under one transform, so
  * shapes are built once and reused at any scale and rotation.
  */
-import { COAST_STEP, pathPose, roadById, worldWater, type Leg, type Ridden, type Route, type RoutePath, type World } from '@neutron/core';
+import { COAST_STEP, pathPose, roadById, worldWater, type Leg, type Ridden, type Route, type RoutePath, type World, worldShops } from '@neutron/core';
 
 export interface Pt {
   x: number;
@@ -276,6 +276,33 @@ export function drawMap(ctx: CanvasRenderingContext2D, w: number, h: number, dpr
       ctx.strokeText(text, tx, p.y);
       ctx.fillText(text, tx, p.y);
     }
+  }
+  // Bike shops: a white bike on a green tile.
+  const tile = layers.names ? 8 : 7;
+  for (const s of worldShops(m.world)) {
+    const p = toScreen(v, s);
+    ctx.fillStyle = '#1f8a68';
+    ctx.strokeStyle = COLOURS.casing;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(p.x - tile, p.y - tile, tile * 2, tile * 2, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (const dx of [-3.4, 3.4]) {
+      ctx.moveTo(p.x + dx + 2.3, p.y + 1.8);
+      ctx.arc(p.x + dx, p.y + 1.8, 2.3, 0, Math.PI * 2);
+    }
+    ctx.moveTo(p.x - 3.4, p.y + 1.8);
+    ctx.lineTo(p.x - 1.2, p.y - 2);
+    ctx.lineTo(p.x + 2.4, p.y - 2);
+    ctx.lineTo(p.x, p.y + 1.8);
+    ctx.lineTo(p.x - 1.2, p.y - 2);
+    ctx.moveTo(p.x + 3.4, p.y + 1.8);
+    ctx.lineTo(p.x + 2.1, p.y - 3.4);
+    ctx.stroke();
   }
   for (const [who, colour] of [
     [layers.start, COLOURS.ahead],

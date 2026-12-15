@@ -1,6 +1,6 @@
 import { useSignal, type ReadonlySignal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
-import { climbAhead, courseDirection, describePlace, isReversed, roadById, builtInWorld, findClimbs, fmtDuration, fmtKm, guessFtp, isFreeRide, turnedRound, type CareerDelta, type Climb, type GhostState, type Junction, type HudTileId, type RideGhostChoice, type RideMode, type RideSnapshot, type Route, type StandUpPrompt, type ViewId, type Workout } from '@neutron/core';
+import { atShop, unlockedBetween, worldShops, type RiderLook, type ShopAhead, climbAhead, courseDirection, describePlace, isReversed, roadById, builtInWorld, findClimbs, fmtDuration, fmtKm, guessFtp, isFreeRide, turnedRound, type CareerDelta, type Climb, type GhostState, type Junction, type HudTileId, type RideGhostChoice, type RideMode, type RideSnapshot, type Route, type StandUpPrompt, type ViewId, type Workout } from '@neutron/core';
 import { AchievementBadge, LevelBar, recordValue } from '../views/Career.tsx';
 import { api, downloadBytes, type PersonalBest } from '../api.ts';
 import { bluetoothAvailable } from '@neutron/devices';
@@ -56,6 +56,7 @@ import { TestBar, TestRideMarkers } from '../views/TestRide.tsx';
 import { BUILD } from '../build.ts';
 import { HrZones } from '../views/HrZones.tsx';
 import { ChaseView } from '../views/ChaseView.tsx';
+import { shopHere, shopOpen, ShopScreen, useShopDoor } from '../views/ShopScreen.tsx';
 import { CourseMap, FullMap, MiniMap } from '../views/map/ValleyMap.tsx';
 import { gradeColour, ProfileView } from '../views/ProfileView.tsx';
 
@@ -207,7 +208,7 @@ function Setup({ go }: { go: (page: string) => void }) {
   const hrCap = useSignal(def.hrCapBpm ? String(def.hrCapBpm) : '');
   const ghosts = useSignal<RideGhostChoice>(def.ghosts);
   const line = useSignal(def.racingLine);
-  const fresh = useSignal(false);
+  const from = useSignal('last');
   const turn = useSignal(false);
   const err = useSignal<string | null>(null);
   const t = trainer.value;
@@ -270,8 +271,8 @@ function Setup({ go }: { go: (page: string) => void }) {
             Ride it in reverse <span class="hint">(with its own bests and ghosts)</span>
           </label>
         )}
-        {isFreeRide(routeId.value) && <FreeRideStart fresh={fresh} turn={turn} />}
-        <CourseMap routeId={routeId.value} place={freeStart(fresh.value, turn.value)} />
+        {isFreeRide(routeId.value) && <FreeRideStart from={from} turn={turn} />}
+        <CourseMap routeId={routeId.value} place={freeStart(from.value, turn.value)} />
         {mode.value === 'erg' && (
           <label>
             ERG target (W)
@@ -331,7 +332,7 @@ function Setup({ go }: { go: (page: string) => void }) {
                   intensityPct: intensity.value,
                   hrCapBpm: Number.isFinite(cap) && cap >= 80 ? cap : undefined,
                   ghosts: ghosts.value,
-                  freshStart: fresh.value,
+                  from: from.value,
                   turnRound: turn.value,
                 });
               } catch (e) {
@@ -562,18 +563,21 @@ function StandUpOverlay({
   );
 }
 
-/** Free ride: carry on from where the last one stopped, or start again at the village. */
-function FreeRideStart({ fresh, turn }: { fresh: { value: boolean }; turn: { value: boolean } }) {
+/** Free ride: carry on from where the last one stopped, or set off from a bike shop. */
+function FreeRideStart({ from, turn }: { from: { value: string }; turn: { value: boolean } }) {
   useEffect(() => {
     void syncPlace(); // another device may have ridden on
   }, []);
   const p = worldPlace.value;
+  const w = builtInWorld();
+  const shops = worldShops(w);
+  const on = shops.some((s) => s.id === from.value) ? from.value : p ? 'last' : shops[0]!.id;
   return (
     <fieldset class="ghosts">
       <legend>Start from</legend>
       {p && (
         <label class="check">
-          <input type="radio" name="free-start" checked={!fresh.value} onChange={() => (fresh.value = false)} />
+          <input type="radio" name="free-start" checked={on === 'last'} onChange={() => (from.value = 'last')} />
           <span>
             Where you stopped{' '}
             <span class="hint">
@@ -582,12 +586,17 @@ function FreeRideStart({ fresh, turn }: { fresh: { value: boolean }; turn: { val
           </span>
         </label>
       )}
-      <label class="check">
-        <input type="radio" name="free-start" checked={fresh.value || !p} onChange={() => (fresh.value = true)} />
-        <span>
-          The village <span class="hint">(along {roadById(builtInWorld(), freeStart(true, turn.value).leg.road).name})</span>
-        </span>
-      </label>
+      {shops.map((s) => (
+        <label key={s.id} class="check">
+          <input type="radio" name="free-start" checked={on === s.id} onChange={() => (from.value = s.id)} />
+          <span>
+            {s.name}{' '}
+            <span class="hint">
+              ({w.nodes.find((n) => n.id === s.near)!.name}, on {roadById(w, s.road).name})
+            </span>
+          </span>
+        </label>
+      ))}
       <label class="check">
         <input type="checkbox" checked={turn.value} onChange={(e) => (turn.value = (e.target as HTMLInputElement).checked)} />
         Set off the other way
@@ -751,6 +760,19 @@ function JunctionCallout({ j, d, controls }: { j: Junction; d: number; controls:
   );
 }
 
+/** A bike shop coming up, on your left or right. */
+function ShopCallout({ shop, controls }: { shop: ShopAhead; controls: boolean }) {
+  return (
+    <div class="climb-callout shop-callout">
+      <span aria-hidden="true">🚲</span>
+      <span>
+        <b>{shop.name}</b> {atShop(shop) ? 'here' : `in ${Math.max(10, Math.round(shop.inM / 10) * 10)} m`}, on your {shop.side < 0 ? 'left' : 'right'}
+        {controls && <span class="hint"> · stop to go in</span>}
+      </span>
+    </div>
+  );
+}
+
 /** Gap to each ghost: positive = ghost ahead of you. */
 function GhostBar({ ghosts }: { ghosts: GhostState[] }) {
   return (
@@ -793,6 +815,7 @@ export function RideScene({
   standing,
   view,
   gearTile = true,
+  look,
 }: {
   view: ViewId;
   /** Show the gear in the HUD (off while the on-screen shift buttons show it). */
@@ -807,19 +830,22 @@ export function RideScene({
   controls: boolean;
   source?: ReadonlySignal<RideSnapshot | null>;
   standing?: ReadonlySignal<boolean>;
+  /** How the rider looks; left out, as this device's rider. */
+  look?: RiderLook;
 }) {
   return (
     <>
       {route &&
         (view === 'chase' ? (
-          <ChaseView route={route} source={source} standing={standing} />
+          <ChaseView route={route} source={source} standing={standing} look={look} />
         ) : (
-          <ProfileView route={route} source={source} standing={standing} />
+          <ProfileView route={route} source={source} standing={standing} look={look} />
         ))}
       {s && <Hud s={s} ftp={ftpW ?? undefined} tiles={hud} gear={gearTile} />}
       <div class="ride-mid">
         <WorkoutPanel s={s} workout={workout} controls={controls} chart={view !== 'chase'} />
         {s?.nav?.junction && <JunctionCallout j={s.nav.junction} d={s.distanceM} controls={controls} />}
+        {s?.nav?.shop && s.nav.shop.inM > -10 && <ShopCallout shop={s.nav.shop} controls={controls} />}
         {s?.finish && <FinishCallout f={s.finish} />}
         {s && route && <ClimbCallout route={route} d={s.distanceM} />}
         {s && s.ghosts.length > 0 && <GhostBar ghosts={s.ghosts} />}
@@ -848,6 +874,8 @@ function Riding() {
   const eng = ride.value!;
   const route = useSignal<Route | null>(null);
   const confirmEnd = useSignal(false);
+  const shop = shopHere(s);
+  useShopDoor(s);
 
   useEffect(() => {
     void loadRoute(eng.route.id).then((r) => (route.value = r));
@@ -884,6 +912,7 @@ function Riding() {
             Start
           </button>
         )}
+        {shop && <button onClick={() => (shopOpen.value = true)}>🚲 {shop}</button>}
         {(s?.state === 'riding' || s?.state === 'paused') && (
           <>
             <button onClick={togglePause}>{s.state === 'paused' ? 'Resume' : 'Pause'}</button>
@@ -952,6 +981,7 @@ function Riding() {
         )}
         {s && <TestBar s={s} />}
       </div>
+      {shop && shopOpen.value && <ShopScreen name={shop} />}
       {!trainer.value && <div class="toast">No trainer connected: power will read 0.</div>}
     </div>
   );
@@ -983,10 +1013,12 @@ function ShiftFlash() {
 /** XP, level, achievements and records this ride earned. */
 function CareerGains({ d }: { d: CareerDelta }) {
   const levelUp = d.level.n > d.levelBefore;
+  const stock = unlockedBetween(d.levelBefore, d.level.n);
   const records = [...d.newRecords.map((r) => ({ ...r, scope: 'all time' })), ...d.newYearRecords.map((r) => ({ ...r, scope: 'past 12 months' }))];
   return (
     <div class="career-gains">
       {levelUp && <div class="level-up">⬆ Level {d.level.n}!</div>}
+      {stock.length > 0 && <p class="hint">New at the bike shops: {stock.map((i) => i.name.toLowerCase()).join(', ')}</p>}
       <LevelBar
         level={d.level}
         gained={d.xpGained}

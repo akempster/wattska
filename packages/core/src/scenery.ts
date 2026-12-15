@@ -7,6 +7,7 @@
  * Coordinates as in world.ts: metres, x east, z south.
  */
 import { seededRandom } from './path.ts';
+import { worldShops } from './shops.ts';
 import { innerRoad, junctionCurves, roadById, type World } from './world.ts';
 
 export interface Water {
@@ -47,7 +48,8 @@ export type LandmarkKind =
   | 'rock'
   | 'snow'
   | 'cairn'
-  | 'willow';
+  | 'willow'
+  | 'bike-shop';
 
 export interface Landmark {
   kind: LandmarkKind;
@@ -470,7 +472,13 @@ function valleyScenery(world: World): Scenery {
     }
   }
 
-  return { water, landmarks: out };
+  // The bike shops, last: anything that would have stood in their way makes room.
+  const shops = worldShops(world);
+  const kept = out.filter((o) => !shops.some((s) => Math.hypot(o.x - s.x, o.z - s.z) < (o.kind === 'house' || o.kind === 'barn' ? 20 : 13)));
+  return {
+    water,
+    landmarks: [...kept, ...shops.map((s, i): Landmark => ({ kind: 'bike-shop', x: s.x, z: s.z, rot: s.rot, scale: 1, detail: 0, variant: i }))],
+  };
 }
 
 const waters = new Map<string, ReturnType<typeof valleyWater>>();

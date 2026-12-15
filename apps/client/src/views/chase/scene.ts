@@ -19,6 +19,7 @@ import {
   seededRandom,
   type GhostState,
   type Leg,
+  type RiderLook,
   type Route,
   type RoutePath,
   type World,
@@ -1310,7 +1311,7 @@ export class ChaseScene {
   /** Called when the quality governor picks another level, with the frame rate that made it. */
   onQuality?: (level: QualityLevel, fps: number) => void;
 
-  constructor(canvas: HTMLCanvasElement, route: Route, opts: { jersey?: string } = {}) {
+  constructor(canvas: HTMLCanvasElement, route: Route, opts: { look?: RiderLook } = {}) {
     this.canvas = canvas;
     this.route = route;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -1404,7 +1405,10 @@ export class ChaseScene {
       for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (fruit.has(`${cx + dx},${cz + dz}`)) return true;
       return false;
     };
-    this.trees = trees(this.ground, roadLen, seed, fruit.size ? inOrchard : undefined);
+    // Nor do they hide the bike shops.
+    const shops = (scenery?.landmarks ?? []).filter((l) => l.kind === 'bike-shop');
+    const noTrees = (x: number, z: number) => shops.some((l) => Math.hypot(l.x - x, l.z - z) < 32) || inOrchard(x, z);
+    this.trees = trees(this.ground, roadLen, seed, scenery ? noTrees : undefined);
     // Finer ground round the bridge and the mill, so the river shows under the road.
     const patches: DetailPatch[] = [];
     const bridges: { x: number; z: number; r: number }[] = [];
@@ -1434,7 +1438,7 @@ export class ChaseScene {
     {
       // Hedges and walls along the roads, after the ground mesh so they sit on its surface.
       const g = this.ground;
-      const built = (scenery?.landmarks ?? []).filter((l) => ['house', 'church', 'mill', 'quay', 'lighthouse', 'barn'].includes(l.kind));
+      const built = (scenery?.landmarks ?? []).filter((l) => ['house', 'church', 'mill', 'quay', 'lighthouse', 'barn', 'bike-shop'].includes(l.kind));
       /** Water, beaches, the bridge, and buildings within `buildingR` metres: nothing goes there. */
       const keepClear = (x: number, z: number, buildingR: number) =>
         !!g.wet?.(x, z) ||
@@ -1486,9 +1490,18 @@ export class ChaseScene {
       this.scenery = sceneryMeshes(scenery, (x, z) => g.surfaceAt(x, z), { minX: g.minX, maxX: g.maxX }, ROAD_W);
       this.scene.add(this.scenery.group);
     }
-    this.rider = makeCyclist({ jersey: opts.jersey ?? DEFAULT_JERSEY_COLOUR });
+    this.rider = makeCyclist(opts.look ?? { jersey: DEFAULT_JERSEY_COLOUR });
     this.scene.add(this.rider.group);
     this.applyQuality(this.quality.level);
+  }
+
+  /** New clothes or bike parts, from a bike shop. */
+  setLook(look: RiderLook): void {
+    const old = this.rider;
+    this.rider = makeCyclist(look);
+    this.scene.add(this.rider.group);
+    this.scene.remove(old.group);
+    old.dispose();
   }
 
   /** Draw more or less: resolution, shadows, how much scenery, how far you can see. */

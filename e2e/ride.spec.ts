@@ -118,3 +118,25 @@ test('a free ride carries on from where the last one stopped', async ({ page, re
   expect(place.alongM).toBeLessThan(2500);
   expect(place.at).toBeGreaterThan(at);
 });
+
+test('a free ride from a bike shop: stop, go in, change helmet, ride on', async ({ page, request }) => {
+  const { profile } = await (await request.get('/api/profile')).json();
+  await request.put('/api/profile', { data: { ...profile, look: undefined } });
+  await page.goto('/#ride');
+  await page.getByRole('button', { name: 'Use simulator' }).click();
+  await page.getByRole('combobox').first().selectOption('free-neutron-valley');
+  await page.getByLabel('Village Cycles').check();
+  await page.getByRole('button', { name: 'Go to start line' }).click();
+  await page.getByRole('button', { name: 'Start' }).click();
+  const shop = page.getByRole('dialog', { name: 'Village Cycles' });
+  await page.waitForTimeout(3000);
+  await expect(shop).toBeHidden(); // setting off doesn't open it
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await expect(shop).toBeVisible();
+  await shop.getByRole('group', { name: 'Helmet' }).getByRole('button', { name: 'Gold' }).click();
+  await expect(shop.getByText('Trying on: Gold (helmet)')).toBeVisible();
+  await shop.getByRole('group', { name: 'Helmet' }).getByRole('button', { name: 'Black' }).click();
+  await expect.poll(async () => (await (await request.get('/api/profile')).json()).profile.look).toEqual({ helmet: 'black' });
+  await page.keyboard.press('Space');
+  await expect(shop).toBeHidden();
+});

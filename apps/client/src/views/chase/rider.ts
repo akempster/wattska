@@ -11,6 +11,7 @@
  * the ground at y = 0. Ghosts use the same model, see-through in one colour.
  */
 import * as THREE from 'three';
+import { riderLook, type RiderLook } from '@neutron/core';
 
 export interface Cyclist {
   group: THREE.Group;
@@ -22,7 +23,7 @@ export interface Cyclist {
   dispose(): void;
 }
 
-export interface CyclistLook {
+export interface CyclistLook extends Partial<RiderLook> {
   jersey: string;
   /** See-through, one colour, no small details (ghost riders). */
   ghost?: boolean;
@@ -49,8 +50,13 @@ const DOME = shared(new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.P
 const BOX = shared(new THREE.BoxGeometry(1, 1, 1));
 // The tyre's outside edge is the wheel radius, so it sits on the road rather than in it.
 const TYRE = shared(new THREE.TorusGeometry(R - 0.024, 0.024, 6, 28));
-/** The rim's deep section, seen side-on. */
-const RIM = shared(new THREE.RingGeometry(R - 0.075, R - 0.03, 28, 1));
+/** The rim's section, seen side-on, by how deep it is. */
+const RIMS = {
+  shallow: shared(new THREE.RingGeometry(R - 0.052, R - 0.03, 28, 1)),
+  deep: shared(new THREE.RingGeometry(R - 0.075, R - 0.03, 28, 1)),
+  deeper: shared(new THREE.RingGeometry(R - 0.125, R - 0.03, 28, 1)),
+  disc: shared(new THREE.CircleGeometry(R - 0.03, 28)),
+};
 const SPOKES = shared(spokes());
 const RING = shared(new THREE.TorusGeometry(0.1, 0.008, 4, 24));
 const COG = shared(new THREE.CylinderGeometry(0.04, 0.04, 0.012, 12).rotateX(Math.PI / 2));
@@ -103,7 +109,8 @@ function joint(a: THREE.Vector3, b: THREE.Vector3, l1: number, l2: number, bend:
   return V(a.x + Math.cos(ang + bend * k) * l1, a.y + Math.sin(ang + bend * k) * l1, (a.z + b.z) / 2);
 }
 
-export function makeCyclist(look: CyclistLook): Cyclist {
+export function makeCyclist(given: CyclistLook): Cyclist {
+  const look = { ...riderLook({}), ...given };
   const ghost = !!look.ghost;
   const group = new THREE.Group();
   group.rotation.order = 'YZX';
@@ -124,12 +131,16 @@ export function makeCyclist(look: CyclistLook): Cyclist {
     return m;
   };
   const jerseyM = mat(look.jersey);
-  const shortsM = mat('#1d2127');
+  const trimM = mat(look.trimColour || look.jersey);
+  const sleeveM = look.trim === 'sleeves' ? trimM : jerseyM;
+  const shortsM = mat(look.shorts);
   const skinM = mat('#e3b98f');
-  const helmetM = mat('#f4f5f6');
+  const helmetM = mat(look.helmet);
+  const shoeM = mat(look.shoes);
+  const tapeM = mat(look.tape);
   const darkM = mat('#15181c');
-  const frameM = mat('#2e3540', true);
-  const rimM = mat('#4a525c');
+  const frameM = mat(look.frame, true);
+  const rimM = mat(look.rim);
   const tyreM = mat('#1b1f24');
   const steelM = mat('#9aa3ad');
   const sockM = mat('#f2f3f5');
@@ -195,8 +206,8 @@ export function makeCyclist(look: CyclistLook): Cyclist {
   limb(frameM, 0.016)(headTop, V(barX, barY, 0));
   limb(darkM, 0.014, 0.014, LIMB, false)(V(barX, barY, -0.21), V(barX, barY, 0.21));
   for (const z of [-0.21, 0.21]) {
-    limb(darkM, 0.014, 0.014, LIMB, false)(V(barX, barY, z), V(barX + 0.07, barY - 0.06, z));
-    limb(darkM, 0.014, 0.014, LIMB, false)(V(barX + 0.07, barY - 0.06, z), V(barX + 0.01, barY - 0.13, z));
+    limb(tapeM, 0.016, 0.016, LIMB, false)(V(barX, barY, z), V(barX + 0.07, barY - 0.06, z));
+    limb(tapeM, 0.016, 0.016, LIMB, false)(V(barX + 0.07, barY - 0.06, z), V(barX + 0.01, barY - 0.13, z));
   }
   const wheels: THREE.Group[] = [];
   for (const c of [rear, front]) {
@@ -205,9 +216,11 @@ export function makeCyclist(look: CyclistLook): Cyclist {
     rig.add(w);
     add(TYRE, tyreM, true, w);
     if (!ghost) {
-      const rim = add(RIM, rimM, true, w);
-      (rim.material as THREE.MeshLambertMaterial).side = THREE.DoubleSide;
-      add(SPOKES, steelM, false, w);
+      // A disc is only ever the back wheel; the front one that goes with it is extra deep.
+      const disc = look.wheels === 'disc' && c === rear;
+      add(disc ? RIMS.disc : RIMS[look.wheels === 'disc' ? 'deeper' : look.wheels], rimM, true, w);
+      rimM.side = THREE.DoubleSide;
+      if (!disc) add(SPOKES, steelM, false, w);
     }
     wheels.push(w);
   }
@@ -238,14 +251,16 @@ export function makeCyclist(look: CyclistLook): Cyclist {
   // ---- rider
   const pelvis = ball(shortsM, 0.13, 0.11, 0.19);
   const torso = limb(jerseyM, 0.13, 0.18, TORSO);
+  // A band round the chest, just proud of the jersey.
+  const band = look.trim === 'band' && !ghost ? limb(trimM, 0.131, 0.181, LIMB, false) : null;
   const neck = limb(skinM, 0.045);
   const head = ball(skinM, 0.095, 0.105, 0.09);
   const helmet = add(DOME, helmetM);
   helmet.scale.set(0.15, 0.11, 0.125);
   const glasses = ghost ? null : add(BOX, darkM, false);
   glasses?.scale.set(0.03, 0.035, 0.16);
-  const shoulders = [ball(jerseyM, 0.075), ball(jerseyM, 0.075)];
-  const upperArms = [limb(jerseyM, 0.055), limb(jerseyM, 0.055)];
+  const shoulders = [ball(sleeveM, 0.075), ball(sleeveM, 0.075)];
+  const upperArms = [limb(sleeveM, 0.055), limb(sleeveM, 0.055)];
   const elbows = [ball(skinM, 0.045), ball(skinM, 0.045)];
   const forearms = [limb(skinM, 0.042), limb(skinM, 0.042)];
   const hands = [ball(darkM, 0.045, 0.04, 0.04), ball(darkM, 0.045, 0.04, 0.04)];
@@ -255,7 +270,7 @@ export function makeCyclist(look: CyclistLook): Cyclist {
   const knees = [ball(skinM, 0.058), ball(skinM, 0.058)];
   const shins = [limb(skinM, 0.052), limb(skinM, 0.052)];
   const socks = ghost ? [] : [limb(sockM, 0.055, 0.055, LIMB, false), limb(sockM, 0.055, 0.055, LIMB, false)];
-  const shoes = ghost ? [] : [add(BOX, darkM, false), add(BOX, darkM, false)];
+  const shoes = ghost ? [] : [add(BOX, shoeM, false), add(BOX, shoeM, false)];
   for (const s of shoes) s.scale.set(0.22, 0.07, 0.085);
 
   const pose = (crank: number, standing: boolean, distanceM = 0, tuck = 0) => {
@@ -274,6 +289,7 @@ export function makeCyclist(look: CyclistLook): Cyclist {
       : V(0.27 + t * 0.1, 1.3 - t * 0.14, -Math.cos(crank) * 0.012 * (1 - t));
     pelvis.position.copy(hip);
     torso(hip, shoulderMid);
+    band?.(hip.clone().lerp(shoulderMid, 0.52), hip.clone().lerp(shoulderMid, 0.74));
     const nod = standing ? 0 : Math.sin(crank * 2) * 0.006 * (1 - t);
     const headC = V(shoulderMid.x + 0.12 + t * 0.03, shoulderMid.y + 0.15 - t * 0.05 + nod, shoulderMid.z);
     neck(V(shoulderMid.x, shoulderMid.y + 0.02, shoulderMid.z), headC);

@@ -1,7 +1,7 @@
 import type { ReadonlySignal } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { DEFAULT_LANE, LANES, type Route, type RideSnapshot } from '@neutron/core';
-import { log, profile, reloadApp, ride, setViewDescriber, snap, standUpPrompt } from '../store.ts';
+import { DEFAULT_LANE, LANES, type RiderLook, type Route, type RideSnapshot } from '@neutron/core';
+import { log, myLook, reloadApp, ride, setViewDescriber, snap, standUpPrompt } from '../store.ts';
 import { drawStrip, markerDistances, ProfileView } from './ProfileView.tsx';
 import type { ChaseScene } from './chase/scene.ts';
 import { describeLevel } from './chase/quality.ts';
@@ -20,10 +20,12 @@ export function ChaseView({
   route,
   source = snap,
   standing,
+  look = myLook.value,
 }: {
   route: Route;
   source?: ReadonlySignal<RideSnapshot | null>;
   standing?: ReadonlySignal<boolean>;
+  look?: RiderLook;
 }) {
   const glRef = useRef<HTMLCanvasElement>(null);
   const stripRef = useRef<HTMLCanvasElement>(null);
@@ -36,6 +38,8 @@ export function ChaseView({
   // In a connected world the ride road changes at junctions; the world itself doesn't, so the scene is kept.
   const routeRef = useRef(route);
   routeRef.current = route;
+  const lookRef = useRef(look);
+  lookRef.current = look;
   const worldKey = route.world ?? route.id;
 
   useEffect(() => {
@@ -50,7 +54,8 @@ export function ChaseView({
         loaded = true;
         if (gone) return;
         const t0 = performance.now();
-        scene = new m.ChaseScene(glRef.current!, route, { jersey: profile.value.jerseyColour });
+        scene = new m.ChaseScene(glRef.current!, route, { look: lookRef.current });
+        let shownLook = lookRef.current;
         log(`3D view: built ${route.name} in ${Math.round(performance.now() - t0)} ms`);
         const sc = scene;
         {
@@ -108,6 +113,7 @@ export function ChaseView({
             scene!.setRoute(route);
             shownRoute = route;
           }
+          if (lookRef.current !== shownLook) scene!.setLook((shownLook = lookRef.current));
           const ghosts = ghostSmoother.update(s, now);
           const shownD = follow.update(s, route);
           scene!.frame({
@@ -130,7 +136,7 @@ export function ChaseView({
             }
             const ctx = strip.getContext('2d')!;
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            drawStrip(ctx, w, 0, h, route, shownD, ghosts, markerDistances(source));
+            drawStrip(ctx, w, 0, h, route, shownD, ghosts, markerDistances(source), shownLook.jersey);
           }
         };
         raf = requestAnimationFrame(draw);
@@ -156,7 +162,7 @@ export function ChaseView({
   if (state === 'failed')
     return (
       <>
-        <ProfileView route={route} source={source} standing={standing} />
+        <ProfileView route={route} source={source} standing={standing} look={look} />
         {why && (
           <div class="chase-failed" role="status">
             {why.stale ? (

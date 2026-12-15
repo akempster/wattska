@@ -10,8 +10,8 @@
  */
 import type { ReadonlySignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
-import { climbAhead, DEFAULT_JERSEY_COLOUR, elevationAt, findClimbs, type Climb, type GhostState, type Route, type RideSnapshot } from '@neutron/core';
-import { profile, ride, snap, standUpPrompt } from '../store.ts';
+import { climbAhead, DEFAULT_JERSEY_COLOUR, elevationAt, findClimbs, type Climb, type GhostState, type Route, type RideSnapshot, riderLook, type RiderLook } from '@neutron/core';
+import { myLook, ride, snap, standUpPrompt } from '../store.ts';
 import { GhostSmoother } from './ghostSmoothing.ts';
 import { DistanceFollower } from './follow.ts';
 
@@ -59,12 +59,16 @@ export function ProfileView({
   route,
   source = snap,
   standing,
+  look = myLook.value,
 }: {
   route: Route;
   source?: ReadonlySignal<RideSnapshot | null>;
   standing?: ReadonlySignal<boolean>;
+  look?: RiderLook;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const lookRef = useRef(look);
+  lookRef.current = look;
 
   useEffect(() => {
     const canvas = ref.current!;
@@ -122,7 +126,7 @@ export function ProfileView({
         st.trails.set(g.id, tr);
       }
 
-      render(ctx, w, h, route, climbs, d, s, st, standing ? standing.peek() : !!standUpPrompt.peek(), markerDistances(source));
+      render(ctx, w, h, route, climbs, d, s, st, standing ? standing.peek() : !!standUpPrompt.peek(), markerDistances(source), lookRef.current);
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
@@ -148,6 +152,7 @@ function render(
   st: FrameState,
   standing: boolean,
   marks: readonly number[],
+  look: RiderLook,
 ) {
   const stripH = Math.max(36, Math.min(70, h * 0.12));
   const mainH = h - stripH;
@@ -231,7 +236,7 @@ function render(
   drawGhosts(ctx, w, s?.ghosts ?? [], d, st, xOfM, roadY, { from, to });
 
   // Rider: a cyclist tilted with the road, legs turning at your cadence.
-  drawCyclist(ctx, rx, ry, roadAngle(d, xOfM, roadY), st.crank, profile.value.jerseyColour ?? DEFAULT_JERSEY_COLOUR, 1, standing);
+  drawCyclist(ctx, rx, ry, roadAngle(d, xOfM, roadY), st.crank, look.jersey, 1, standing, look);
 
   // Grade on the road under the rider.
   if (s) {
@@ -246,7 +251,7 @@ function render(
     ctx.fillText(label, rx, ry + 27);
   }
 
-  drawStrip(ctx, w, mainH, stripH, route, d, s?.ghosts ?? [], marks);
+  drawStrip(ctx, w, mainH, stripH, route, d, s?.ghosts ?? [], marks, look.jersey);
 }
 
 // ------------------------------------------------------------- background
@@ -504,6 +509,8 @@ function drawCyclist(
   colour: string,
   alpha: number,
   standing: boolean,
+  /** The rider's own clothes and bike; a ghost is one colour all over. */
+  look?: RiderLook,
 ) {
   ctx.save();
   ctx.translate(x, y);
@@ -530,8 +537,8 @@ function drawCyclist(
     ctx.stroke();
   }
   ctx.shadowBlur = 0;
-  // Frame.
-  ctx.strokeStyle = colour;
+  // Frame: the starting graphite would vanish against the hills, so it stays the jersey's colour.
+  ctx.strokeStyle = look && look.frame !== riderLook({}).frame ? look.frame : colour;
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(rear.x, rear.y);
@@ -581,6 +588,13 @@ function drawCyclist(
   ctx.beginPath();
   ctx.arc(shoulder.x + 3, shoulder.y - 4, 3.2, 0, Math.PI * 2);
   ctx.fill();
+  if (look) {
+    // Helmet: the top half of the head.
+    ctx.fillStyle = look.helmet;
+    ctx.beginPath();
+    ctx.arc(shoulder.x + 3, shoulder.y - 4.4, 3.8, Math.PI * 0.95, Math.PI * 2.05);
+    ctx.fill();
+  }
   ctx.restore();
 }
 
@@ -665,6 +679,7 @@ export function drawStrip(
   d: number,
   ghosts: GhostState[],
   marks: readonly number[] = [],
+  colour: string = DEFAULT_JERSEY_COLOUR,
 ) {
   ctx.fillStyle = '#0d1117';
   ctx.fillRect(0, mainH, w, stripH);
@@ -721,6 +736,6 @@ export function drawStrip(
     ctx.fillStyle = '#0d1117';
     ctx.fillText(String(i + 1), x, mainH + 11);
   });
-  ctx.fillStyle = profile.value.jerseyColour ?? DEFAULT_JERSEY_COLOUR;
+  ctx.fillStyle = colour;
   ctx.fillRect(w * prog - 1.5, mainH + 2, 3, stripH - 4);
 }

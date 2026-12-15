@@ -23,4 +23,6 @@ export * from './world.ts';
 export * from './nav.ts';
 export * from './scenery.ts';
 export * from './ridden.ts';
+export * from './shops.ts';
+export * from './looks.ts';
 export * from './hr.ts';

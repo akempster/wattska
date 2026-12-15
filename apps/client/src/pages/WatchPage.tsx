@@ -72,6 +72,9 @@ export function WatchPage() {
   const nav = f?.snap.nav ?? null;
   const navKey = nav ? `${nav.courseId}|${nav.legs.map((l) => `${l.reverse ? '-' : '+'}${l.road}:${l.fromM ?? ''}:${l.toM ?? ''}`).join(',')}` : '';
   const navRoad = useMemo(() => (nav ? navRoute(nav) : null), [navKey]);
+  // A new object comes with every frame: keep the same one while nothing about it changes.
+  const lookKey = JSON.stringify(f?.look ?? null);
+  const look = useMemo(() => f?.look, [lookKey]);
   const routeId = nav ? undefined : f?.snap.routeId;
   const workoutId = f?.snap.workout?.id;
   useEffect(() => {
@@ -136,6 +139,7 @@ export function WatchPage() {
         route={navRoad ?? route.value}
         ftpW={f.ftpW}
         hud={f.hud}
+        look={look}
         workout={workout.value}
         standUp={f.standUp}
         standUpScore={f.standUpScore}

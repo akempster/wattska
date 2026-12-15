@@ -30,7 +30,7 @@ The ride client is authoritative. It produces about 10 snapshots a second.
 | `racingLine` | boolean (optional) | True while following the racing line on its own |
 | `workout` | `WorkoutStatus` \| null | Present in workout mode: `{id, name, index, count, label, kind, stepElapsedS, stepRemainingS, elapsedS, totalS, targetW, nextTargetW, cadenceRpm, intensityPct, hrCapped, ftpW, done}`. `targetW` is null on free-ride steps |
 | `ghosts` | `GhostState[]` | `{id, label, distanceM, gapS, kind}`. `distanceM` is in ride distance. In a connected world, ghosts show only while the rider is on the starting course |
-| `nav` | `NavSnapshot` \| null (optional) | In a connected world (docs/world.md): `{world, courseId, legs, onCourse, junction}`. `legs` is every leg of the ride road (`{road, reverse}`), ridden and planned, so another screen can rebuild it with `navRoute()`. `junction` is the next junction once it's within 400 m: `{node, name, atD, options: [{leg, road, toward, turn, course}], choice}`, options left to right |
+| `nav` | `NavSnapshot` \| null (optional) | In a connected world (docs/world.md): `{world, courseId, legs, onCourse, junction, shop}`. `legs` is every leg of the ride road (`{road, reverse}`), ridden and planned, so another screen can rebuild it with `navRoute()`. `junction` is the next junction once it's within 400 m: `{node, name, atD, options: [{leg, road, toward, turn, course}], choice}`, options left to right. `shop` (optional) is the bike shop within 300 m ahead or just passed: `{id, name, inM, side}`, side −1 left, 1 right |
 
 ## Route geometry
 
@@ -64,5 +64,6 @@ The riding client sends its ride to the server so other screens can watch it (th
 | `ftpW` | Rider FTP for power zones, or null |
 | `hud` | HUD tile ids from the rider's setup |
 | `standUp`, `standUpScore` | Current stand-up prompt (or null) and score |
+| `look` | How the rider and bike look: plain colours and shapes (`RiderLook` in core `looks.ts`). Optional |
 
 Watchers should time frames by when they arrive, not by `snap.t` (the sender's clock can differ), and move the rider on at `speedMs` between frames (`extrapolateSnapshot`).
