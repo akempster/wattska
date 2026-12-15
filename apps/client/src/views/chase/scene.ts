@@ -34,6 +34,7 @@ import { Birds } from './birds.ts';
 import { skyLook, skyPref, type SkyLook, type SkyPref } from './sky.ts';
 import { fieldBoundaries, type Boundaries } from './hedges.ts';
 import { fieldLife, type Fields } from './fields.ts';
+import { Lean } from './lean.ts';
 import { makeCyclist, type Cyclist } from './rider.ts';
 import { QualityGovernor, qualityPref, type DeviceHints, type QualityLevel } from './quality.ts';
 
@@ -1272,7 +1273,7 @@ export class ChaseScene {
   private path: RoutePath;
   private ground: Ground;
   private rider: Cyclist;
-  private ghosts = new Map<string, { c: Cyclist; label: THREE.Sprite; crank: number; lastD: number; movedAt: number }>();
+  private ghosts = new Map<string, { c: Cyclist; label: THREE.Sprite; crank: number; lastD: number; movedAt: number; lean: Lean }>();
   private crank = 0;
   private shadowAt = new THREE.Vector3();
   private shadowRight = new THREE.Vector3();
@@ -1284,6 +1285,7 @@ export class ChaseScene {
   private lastD: number | null = null;
   /** Shown position across the road, eased towards the snapshot's (which may only arrive 4× a second). */
   private lateral: number | null = null;
+  private lean = new Lean();
   /** Which way the road went last frame, and how much of a turn round is left to show (1 to 0). */
   private lastRoad: number | null = null;
   private turnLeft = 0;
@@ -1622,14 +1624,14 @@ export class ChaseScene {
   }
 
   /** Put a cyclist on the road at distance `d`, `side` metres right of centre. */
-  private place(c: Cyclist, d: number, side: number, yaw = 0) {
+  private place(c: Cyclist, d: number, side: number, lean = 0, yaw = 0) {
     const p = pathPose(this.route, this.path, d);
     p.heading += yaw;
     const rx = -Math.sin(p.heading);
     const rz = Math.cos(p.heading);
     const grade = gradeAt(this.route, d, 8, 0) * Math.cos(yaw);
     c.group.position.set(p.x + rx * side, elevationAt(this.route, d) + LIFT, p.z + rz * side);
-    c.group.rotation.set(0, -p.heading, Math.atan(grade));
+    c.group.rotation.set(lean, -p.heading, Math.atan(grade));
     return p;
   }
 
@@ -1688,7 +1690,8 @@ export class ChaseScene {
     this.turnLeft = Math.max(0, this.turnLeft - f.dt / TURN_ROUND_S);
     const turning = this.turnLeft > 0;
     const yaw = this.turnLeft * this.turnLeft * (3 - 2 * this.turnLeft) * Math.PI * (this.lateral > 0 ? 1 : -1);
-    const p = this.place(this.rider, f.d, this.lateral, yaw);
+    const lean = this.lean.update(this.route, this.path, f.d, this.lateral, f.dt, turning);
+    const p = this.place(this.rider, f.d, this.lateral, lean, yaw);
     const pos = this.rider.group.position;
 
     if (this.route.world)
@@ -1705,7 +1708,7 @@ export class ChaseScene {
         const c = makeCyclist({ jersey: GHOST_COLOURS[g.kind], ghost: true });
         const label = textSprite(g.label, GHOST_COLOURS[g.kind]);
         this.scene.add(c.group, label);
-        e = { c, label, crank: 0, lastD: g.distanceM, movedAt: performance.now() };
+        e = { c, label, crank: 0, lastD: g.distanceM, movedAt: performance.now(), lean: new Lean() };
         this.ghosts.set(g.id, e);
       }
       const now = performance.now();
@@ -1715,7 +1718,8 @@ export class ChaseScene {
       }
       if (f.riding && now - e.movedAt < 1000) e.crank -= (85 / 60) * Math.PI * 2 * f.dt;
       e.c.pose(e.crank, false, g.distanceM);
-      this.place(e.c, g.distanceM, 0.4 + (i % 2) * 1.0);
+      const side = 0.4 + (i % 2) * 1.0;
+      this.place(e.c, g.distanceM, side, e.lean.update(this.route, this.path, g.distanceM, side, f.dt));
       e.label.position.copy(e.c.group.position).y += 2.1 + (i % 2) * 0.5;
     });
     for (const [id, e] of this.ghosts)

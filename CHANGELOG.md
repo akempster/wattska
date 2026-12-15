@@ -5,6 +5,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ## [Unreleased]
 
 ### Added
+- **Leaning into corners (NEU-21):** in the 3D view, you and your ghosts lean into bends, further the faster you go and the tighter the bend (up to about 34°). Changing lane tips you a little too.
 - **Village ring road (NEU-15):** a 1.6 km road all the way round the village in Neutron Valley, so you can pick a route while riding. It crosses the four roads in at gates about 250 m out. Going round again is the default; Left or Right takes you out or into the village, and the prompt and signposts name the courses that set off each way. You can also ride back out the way you came without stopping. Courses keep exactly the same road and distance, so bests and ghosts carry on.
 - **Turn round (NEU-18):** stop on a Neutron Valley road (or pause) and a **Turn round** button appears. You swing round in the road and ride back the way you came, with distance still counting up. Also on the U key, and can be given to a remote button in Settings. Not within 85 m of a junction. Press it again before moving off to turn back.
 - **Valley courses in reverse (NEU-14):** tick **Ride it in reverse** under any Neutron Valley course. Each direction has its own bests and ghosts. A free ride can set off the other way too, from where you stopped or from the village.
