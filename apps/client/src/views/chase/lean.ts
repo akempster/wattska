@@ -23,10 +23,15 @@ export function bendAt(route: Route, path: RoutePath, d: number): number {
   return Math.abs(t) > NOT_A_BEND ? 0 : t / (2 * HALF_M);
 }
 
+/** The furthest the bike points away from the road's direction when crossing it (rad). */
+const MAX_STEER = 0.3;
+
 /** One rider's lean, eased from frame to frame. */
 export class Lean {
   /** Radians, positive to the right. */
   angle = 0;
+  /** Which way the bike points from the road's own direction, as it moves across it (rad, positive right). */
+  steer = 0;
   private d: number | null = null;
   private speed = 0;
   private lateral = 0;
@@ -41,7 +46,7 @@ export class Lean {
       // The first frame, or a jump: start from here, not from how far that was.
       this.d = d;
       this.lateral = lateralM;
-      this.acrossV = this.acrossA = 0;
+      this.acrossV = this.acrossA = this.steer = 0;
       return this.angle;
     }
     const ease = (k: number) => 1 - Math.exp(-dt * k);
@@ -52,6 +57,7 @@ export class Lean {
     this.acrossV += ((lateralM - this.lateral) / dt - this.acrossV) * ease(4);
     this.acrossA += ((this.acrossV - v) / dt - this.acrossA) * ease(4);
     this.lateral = lateralM;
+    this.steer = this.speed < 1 || upright ? this.steer * (1 - ease(FOLLOW)) : Math.max(-MAX_STEER, Math.min(MAX_STEER, Math.atan2(this.acrossV, this.speed)));
     const across = this.speed < 1 ? 0 : Math.max(-MAX_ACROSS, Math.min(MAX_ACROSS, this.acrossA));
     const push = this.speed * this.speed * bendAt(route, path, d + this.speed / FOLLOW) + across;
     const want = upright ? 0 : Math.max(-MAX_LEAN, Math.min(MAX_LEAN, Math.atan(push / G)));

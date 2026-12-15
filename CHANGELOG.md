@@ -76,6 +76,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - `GET/PUT /api/setups`.
 
 ### Changed
+- **Racing line at speed:** it now takes bends the way a fast rider does, from the outside edge, in to the apex, and back out to the outside edge. The faster you go, the more it swings: at climbing speed it's still the shortest way round, and from about 43 km/h it uses the whole road. The bike also points where it's going when it crosses the road.
 - **Junctions in the 3D view look like real ones:** the corner between neighbouring roads is filled to a rounded kerb with its own edge line, edge lines stop where the kerb starts instead of running into the junction, side roads end in give-way lines, the outside of a junction has a round kerb, and plain bends are marked through.
 - **The rider turns smoothly through bends and junctions:** position and heading follow a smooth curve through the road's points instead of turning in a step every 10 m.
 - **Junctions in the 3D view are rounded** like real road junctions: turning from one road onto another follows a curve (about 18 m radius), drawn as asphalt at every junction, instead of snapping round a point. Distances, course sections and records are unchanged. In lane mode the rider swings out wide on the way in, takes the inside at the apex and runs out wide again; the racing line does the same on its own.

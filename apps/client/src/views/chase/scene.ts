@@ -1624,14 +1624,14 @@ export class ChaseScene {
   }
 
   /** Put a cyclist on the road at distance `d`, `side` metres right of centre. */
-  private place(c: Cyclist, d: number, side: number, lean = 0, yaw = 0) {
+  private place(c: Cyclist, d: number, side: number, lean = 0, yaw = 0, steer = 0) {
     const p = pathPose(this.route, this.path, d);
     p.heading += yaw;
     const rx = -Math.sin(p.heading);
     const rz = Math.cos(p.heading);
     const grade = gradeAt(this.route, d, 8, 0) * Math.cos(yaw);
     c.group.position.set(p.x + rx * side, elevationAt(this.route, d) + LIFT, p.z + rz * side);
-    c.group.rotation.set(lean, -p.heading, Math.atan(grade));
+    c.group.rotation.set(lean, -p.heading - steer, Math.atan(grade));
     return p;
   }
 
@@ -1691,7 +1691,7 @@ export class ChaseScene {
     const turning = this.turnLeft > 0;
     const yaw = this.turnLeft * this.turnLeft * (3 - 2 * this.turnLeft) * Math.PI * (this.lateral > 0 ? 1 : -1);
     const lean = this.lean.update(this.route, this.path, f.d, this.lateral, f.dt, turning);
-    const p = this.place(this.rider, f.d, this.lateral, lean, yaw);
+    const p = this.place(this.rider, f.d, this.lateral, lean, yaw, this.lean.steer);
     const pos = this.rider.group.position;
 
     if (this.route.world)

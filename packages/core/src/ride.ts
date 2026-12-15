@@ -9,7 +9,7 @@ import { ghostState, ghostTimeAt, paceBot, type GhostTrack } from './ghost.ts';
 import { effectiveCdA, hrZone, physicalRatio, totalMassKg, type RiderProfile } from './profile.ts';
 import { clampGear, DEFAULT_GEAR, gearRatio, GEAR_COUNT, shiftedGrade } from './shifting.ts';
 import { elevationAt, gradeAt, positionAt, type Route } from './route.ts';
-import { clampLane, DEFAULT_LANE, LANES, nearestLane, racingLine, racingLineAt, steerToward } from './lanes.ts';
+import { clampLane, DEFAULT_LANE, FastLine, fastShare, LANES, nearestLane, racingLine, racingLineAt, steerToward } from './lanes.ts';
 import { routePath } from './path.ts';
 import { WorldNav, type CourseSection, type TurnRound, type WorldPlace } from './nav.ts';
 import type { GhostState, RideSnapshot } from './snapshot.ts';
@@ -186,6 +186,7 @@ export class RideEngine {
   /** Where across the road the rider is now (m from the centre line, + = right). */
   lateralM = LANES[DEFAULT_LANE]!;
   private line: Float32Array | null = null;
+  private fast: FastLine | null = null;
   /** Set for a test ride (simulator or replay). Once set it stays: see flagTest(). */
   private testSource: TestSource | null;
   /** Markers dropped so far (test rides only). */
@@ -271,7 +272,12 @@ export class RideEngine {
 
   /** Worked out once per ride, when first wanted (tens of ms on a long route). */
   private ensureLine(): Float32Array {
-    return (this.line ??= racingLine(this.route, routePath(this.route)));
+    if (!this.line) {
+      const path = routePath(this.route);
+      this.line = racingLine(this.route, path);
+      this.fast = new FastLine(this.route, path);
+    }
+    return this.line;
   }
 
   /**
@@ -329,7 +335,12 @@ export class RideEngine {
 
   /** Where the rider is heading across the road. */
   private lateralTarget(): number {
-    if (this.racingLine) return racingLineAt(this.route, this.ensureLine(), this.distanceM);
+    if (this.racingLine) {
+      // The shortest way at climbing speed; the faster you go, the more it swings out, in and out again.
+      const slow = racingLineAt(this.route, this.ensureLine(), this.distanceM);
+      const share = fastShare(this.speedMs);
+      return share ? slow + (this.fast!.at(this.distanceM) - slow) * share : slow;
+    }
     return this.junctionLine() ?? LANES[this.lane]!;
   }
 
@@ -541,7 +552,7 @@ export class RideEngine {
       // A lap at the line, unless distance auto-laps are on (they'd clash).
       if (this.autoLapM <= 0) this.lap(now, 'position');
     }
-    this.lateralM = steerToward(this.lateralM, this.lateralTarget(), this.speedMs, dt);
+    this.lateralM = steerToward(this.lateralM, this.lateralTarget(), this.speedMs, dt, this.racingLine);
 
     // Auto-pause: no power and nearly stopped for a few seconds.
     if (p < 5 && this.speedMs < 0.6) {

@@ -51,6 +51,16 @@ describe('leaning into bends', () => {
     expect(Math.abs(a.at(-1)!)).toBeLessThan(0.01);
   });
 
+  it('points the bike where it is going as it crosses the road', () => {
+    const l = new Lean();
+    const route = bend(50);
+    const path = routePath(route);
+    for (let i = 0; i < 120; i++) l.update(route, path, 50 + (i * 10) / 60, -2 + (i * 2) / 60, 1 / 60); // 10 m/s along, 2 m/s right
+    expect(l.steer).toBeCloseTo(Math.atan(0.2), 1);
+    for (let i = 0; i < 120; i++) l.update(route, path, 70 + (i * 10) / 60, 2, 1 / 60);
+    expect(Math.abs(l.steer)).toBeLessThan(0.01);
+  });
+
   it('straightens up when stopped, told to, or after a jump', () => {
     const route = bend(26);
     const path = routePath(route);
