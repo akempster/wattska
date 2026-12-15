@@ -1,0 +1,207 @@
+import { signal, type ReadonlySignal } from '@preact/signals';
+import { useEffect, useMemo, useRef } from 'preact/hooks';
+import { builtInWorld, isFreeRide, pathPose, routePath, WorldNav, type RideSnapshot, type Ridden, type Route, type WorldPlace } from '@neutron/core';
+import { api } from '../../api.ts';
+import { mapOpen, snap } from '../../store.ts';
+import { DistanceFollower } from '../follow.ts';
+import { aheadLine, drawMap, fitWorld, followRider, legsLine, mapWorld, riddenPath, type MapLayers, type MapView } from './draw.ts';
+
+/** Roads ridden on saved rides, from the server (the last known while offline). */
+const ridden = signal<Ridden | null>(null);
+const loadRidden = () =>
+  api
+    .worldRidden()
+    .then((r) => (ridden.value = r))
+    .catch(() => {});
+
+/** The small map shows this much road from side to side (m), and the way ahead up to this far. */
+const MINI_ACROSS_M = 1500;
+const MINI_AHEAD_M = 2500;
+/** Redraws a second while riding: smooth enough, and light on a phone that's also drawing in 3D. */
+const FPS = 20;
+
+const inWorld = (route: Route | null): route is Route => route?.world === builtInWorld().id;
+
+/** Match the canvas to its size on screen. */
+function sized(cv: HTMLCanvasElement): { ctx: CanvasRenderingContext2D; w: number; h: number; dpr: number } | null {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = cv.clientWidth;
+  const h = cv.clientHeight;
+  if (!w || !h) return null;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+    cv.width = Math.round(w * dpr);
+    cv.height = Math.round(h * dpr);
+  }
+  return { ctx: cv.getContext('2d')!, w, h, dpr };
+}
+
+/** A map that follows a ride: `view` picks what's shown, given where the rider is. */
+function RideCanvas({
+  route,
+  source,
+  view,
+  aheadM,
+  layers,
+  cls,
+}: {
+  route: Route;
+  source: ReadonlySignal<RideSnapshot | null>;
+  view: (rider: { x: number; z: number; heading: number }, w: number, h: number) => MapView;
+  aheadM: number;
+  layers?: MapLayers;
+  cls: string;
+}) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const now = useRef({ route, layers, path: routePath(route) });
+  if (now.current.route !== route) now.current = { route, layers, path: routePath(route) };
+  now.current.layers = layers;
+  useEffect(() => {
+    let raf = 0;
+    let last = 0;
+    let heading: number | null = null;
+    const m = mapWorld(builtInWorld());
+    const follow = new DistanceFollower(source.peek()?.distanceM ?? 0);
+    const draw = (t: number) => {
+      raf = requestAnimationFrame(draw);
+      if (t - last < 1000 / FPS - 4) return;
+      const dt = Math.min(0.5, (t - last) / 1000);
+      last = t;
+      const c = ref.current && sized(ref.current);
+      if (!c) return;
+      const { route, path, layers } = now.current;
+      const d = follow.update(source.peek(), route);
+      const p = pathPose(route, path, d);
+      // Turn the map gently, the short way round.
+      const by: number = heading == null ? 0 : Math.atan2(Math.sin(p.heading - heading), Math.cos(p.heading - heading));
+      heading = heading == null ? p.heading : heading + by * (1 - Math.exp(-dt * 4));
+      drawMap(c.ctx, c.w, c.h, c.dpr, m, view({ ...p, heading }, c.w, c.h), { ...layers, ahead: aheadLine(route, path, d, aheadM), rider: p });
+    };
+    raf = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(raf);
+  }, [source, view, aheadM]);
+  return <canvas ref={ref} class={cls} />;
+}
+
+const miniView = (p: { x: number; z: number; heading: number }, w: number, h: number) => followRider(p, w, h, MINI_ACROSS_M);
+const wholeView = (_: unknown, w: number, h: number) => fitWorld(mapWorld(builtInWorld()).bounds, w, h, 66);
+
+/** The roads round the rider and the way ahead, the way they're heading up. Tap for the whole valley. */
+export function MiniMap({ route, source = snap }: { route: Route | null; source?: ReadonlySignal<RideSnapshot | null> }) {
+  if (!inWorld(route)) return null;
+  return (
+    <button class="mini-map" onClick={() => (mapOpen.value = true)} aria-label="Open the map of the valley" title="Open the map">
+      <RideCanvas route={route} source={source} view={miniView} aheadM={MINI_AHEAD_M} cls="map-canvas" />
+    </button>
+  );
+}
+
+const km = (m: number) => (m / 1000).toFixed(m < 10_000 ? 1 : 0);
+
+function RiddenNote() {
+  const r = ridden.value;
+  if (!r) return null;
+  const pct = (100 * r.riddenM) / r.totalM;
+  return (
+    <span>
+      <i class="key ridden" /> Ridden {pct > 0 && pct < 1 ? '<1' : Math.floor(pct)}% ({km(r.riddenM)} of {km(r.totalM)} km)
+    </span>
+  );
+}
+
+function useRidden() {
+  useEffect(() => {
+    void loadRidden();
+  }, []);
+  const r = ridden.value;
+  return useMemo(() => (r ? riddenPath(builtInWorld(), r) : null), [r]);
+}
+
+/** The whole valley over the ride screen: where you are, the way ahead and the roads you've ridden. */
+export function FullMap({ route, source = snap }: { route: Route | null; source?: ReadonlySignal<RideSnapshot | null> }) {
+  if (!mapOpen.value || !inWorld(route)) return null;
+  return <OpenMap route={route} source={source} />;
+}
+
+function OpenMap({ route, source }: { route: Route; source: ReadonlySignal<RideSnapshot | null> }) {
+  const done = useRidden();
+  const world = builtInWorld();
+  const course = useMemo(() => {
+    const c = world.courses.find((x) => x.id === route.id);
+    return c ? legsLine(world, c.legs) : null;
+  }, [route.id]);
+  const close = () => (mapOpen.value = false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      close();
+    };
+  }, []);
+  return (
+    <div class="map-full" role="dialog" aria-label="Map of the valley" onClick={close}>
+      <RideCanvas route={route} source={source} view={wholeView} aheadM={MINI_AHEAD_M} layers={{ ridden: done, course, names: true }} cls="map-canvas" />
+      <div class="map-key">
+        <span>
+          <i class="key ahead" /> Way ahead
+        </span>
+        {course && (
+          <span>
+            <i class="key course" /> Your course
+          </span>
+        )}
+        <RiddenNote />
+      </div>
+      <button class="map-close" onClick={close}>
+        Close
+      </button>
+    </div>
+  );
+}
+
+/** On the start screen: the chosen course, or where a free ride will start from. */
+export function CourseMap({ routeId, place }: { routeId: string; place: WorldPlace }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const done = useRidden();
+  const world = builtInWorld();
+  const free = isFreeRide(routeId);
+  const legs = world.courses.find((c) => c.id === routeId)?.legs;
+  const shown = !!legs || free;
+  useEffect(() => {
+    const cv = ref.current;
+    if (!cv || !shown) return;
+    const m = mapWorld(world);
+    let start: MapLayers['start'] = null;
+    if (free) {
+      const r = WorldNav.free(place).route();
+      start = pathPose(r, routePath(r), 0);
+    }
+    const course = legs ? legsLine(world, legs) : null;
+    const draw = () => {
+      const c = sized(cv);
+      if (c) drawMap(c.ctx, c.w, c.h, c.dpr, m, fitWorld(m.bounds, c.w, c.h, 26), { ridden: done, course, start, names: true });
+    };
+    draw();
+    const watch = new ResizeObserver(draw);
+    watch.observe(cv);
+    return () => watch.disconnect();
+  }, [routeId, done, free ? `${place.leg.road}${place.leg.reverse}${place.alongM}` : '']);
+  if (!shown) return null;
+  return (
+    <figure class="course-map">
+      <canvas ref={ref} class="map-canvas" role="img" aria-label={free ? 'Map of the valley, with where the free ride starts' : 'Map of the valley, with this course marked'} />
+      <figcaption class="map-key">
+        {free ? (
+          <span>
+            <i class="key ahead" /> Start
+          </span>
+        ) : (
+          <span>
+            <i class="key course" /> This course
+          </span>
+        )}
+        <RiddenNote />
+      </figcaption>
+    </figure>
+  );
+}

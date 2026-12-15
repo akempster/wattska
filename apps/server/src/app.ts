@@ -4,6 +4,8 @@ import { existsSync } from 'node:fs';
 import { registerLive } from './live.ts';
 import { RidePublisher, type MqttOptions } from './mqtt.ts';
 import {
+  builtInWorld,
+  riddenRoads,
   careerDelta,
   ghostFromRecords,
   thinGhost,
@@ -264,6 +266,14 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     await store.writeJson('world-state.json', place);
     return { place };
   });
+
+  /** Which of the world's roads have been ridden, for the map. Test rides aren't in the index. */
+  app.get('/api/world-ridden', async () =>
+    riddenRoads(
+      builtInWorld(),
+      (await loadRides()).map((r) => ({ routeId: r.routeId, sections: r.sections, distanceM: r.summary.totalDistanceM ?? 0 })),
+    ),
+  );
 
   // ------------------------------------------------------------- rides
   const readRides = () => store.readJson<RideIndexEntry[]>('rides.json', []);

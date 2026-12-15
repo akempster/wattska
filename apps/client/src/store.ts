@@ -710,6 +710,9 @@ export async function syncPlace(): Promise<void> {
   }
 }
 
+/** The full map of the valley is up over the ride. */
+export const mapOpen = signal(false);
+
 /** Ghosts on offer for the route being set up (from the server). */
 export const ghostOffers = signal<{ routeId: string; ghosts: GhostOffer[] } | null>(null);
 
@@ -1111,6 +1114,9 @@ export function controlAction(a: ControlAction, by = 'screen'): void {
       if (wasLine && !eng.racingLine) setRacingLine(false);
       break;
     }
+    case 'map':
+      mapOpen.value = !mapOpen.value && !!eng.nav;
+      break;
     case 'turn-round':
       if (eng.turnRound()) log(`turned round at ${(eng.distanceM / 1000).toFixed(2)} km`);
       break;

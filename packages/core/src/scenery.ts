@@ -68,7 +68,7 @@ export interface Scenery {
   landmarks: Landmark[];
 }
 
-const COAST_STEP = 50;
+export const COAST_STEP = 50;
 /** Sea starts this far beyond the southernmost road (m). */
 const COAST_MARGIN = 150;
 
@@ -203,7 +203,8 @@ function makeRoadDistance(world: World): (x: number, z: number) => number {
 
 // --------------------------------------------------------------- the valley
 
-function valleyScenery(world: World): Scenery {
+/** The sea, river and tarn, and what the landmarks need to know about them. */
+function valleyWater(world: World): { water: Water; crossAt: number; roadDist: (x: number, z: number) => number } {
   const roadDist = makeRoadDistance(world);
   const coast = coastline(world, 'willows', 'mill');
   const seaLevel = 0.5;
@@ -274,6 +275,15 @@ function valleyScenery(world: World): Scenery {
       }
     if (spot) water.tarns.push({ ...spot, r, level: lookout.ele - 6 });
   }
+  return { water, crossAt, roadDist };
+}
+
+function valleyScenery(world: World): Scenery {
+  const { water, crossAt, roadDist } = waterOf(world);
+  const { river, bridge } = water;
+  const village = nodeAt(world, 'village');
+  const orchard = nodeAt(world, 'orchard');
+  const lookout = world.nodes.find((n) => n.id === 'lookout');
 
   // ------------------------------------------------------------ landmarks
   const out: Landmark[] = [];
@@ -462,6 +472,16 @@ function valleyScenery(world: World): Scenery {
 
   return { water, landmarks: out };
 }
+
+const waters = new Map<string, ReturnType<typeof valleyWater>>();
+const waterOf = (world: World) => {
+  let w = waters.get(world.id);
+  if (!w) waters.set(world.id, (w = valleyWater(world)));
+  return w;
+};
+
+/** Only the water of a world (much quicker than all its scenery), or null for a world without any. */
+export const worldWater = (world: World): Water | null => (world.id === 'neutron-valley' ? waterOf(world).water : null);
 
 const cache = new Map<string, Scenery>();
 

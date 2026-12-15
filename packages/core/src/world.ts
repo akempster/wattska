@@ -63,6 +63,8 @@ export interface World {
   nodes: WorldNode[];
   roads: Road[];
   courses: Course[];
+  /** Ways round that aren't courses (no bests, no ghosts, not offered), so a ride there is still recorded: the ring road. */
+  tracks: Course[];
 }
 
 const SPACING = 10;
@@ -367,8 +369,9 @@ function neutronValley(): World {
     },
   ];
   const courses = uncut.map((c) => ({ ...c, legs: c.legs.flatMap(ring.expand) }));
+  const round: Course = { id: 'village-ring', name: 'Ring road', legs: ring.roads.filter((r) => r.ringOf === 'village').map((r) => leg(r.id)) };
   // Every course can be ridden the other way round too, as a course of its own (a climb one way is a descent the other).
-  return { id: 'neutron-valley', name: 'Neutron Valley', nodes: ring.nodes, roads: ring.roads, courses: [...courses, ...courses.map(reversed)] };
+  return { id: 'neutron-valley', name: 'Neutron Valley', nodes: ring.nodes, roads: ring.roads, courses: [...courses, ...courses.map(reversed)], tracks: [round, reversed(round)] };
 }
 
 const REVERSED = '-reverse';

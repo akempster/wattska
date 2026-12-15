@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { DEFAULT_PROFILE, encodeFit, RideEngine } from '@neutron/core';
+import { DEFAULT_PROFILE, encodeFit, encodeSections, RideEngine } from '@neutron/core';
 import { buildApp } from '../src/app.ts';
 import { allRoutes } from '../../../packages/core/test/fixtures.ts';
 
@@ -106,6 +106,21 @@ describe('server API', () => {
     expect(r.rawPayload.length).toBe(fit.length);
     r = await app.inject({ method: 'DELETE', url: `/api/rides/${id}` });
     expect(r.json().ok).toBe(true);
+  });
+
+  it('says which of the world\'s roads saved rides covered', async () => {
+    const ridden = async () => (await app.inject({ method: 'GET', url: '/api/world-ridden' })).json();
+    expect(await ridden()).toMatchObject({ roads: {}, riddenM: 0 });
+    const headers = { 'content-type': 'application/octet-stream' };
+    const q = new URLSearchParams({ route: 'valley-river', sections: encodeSections([{ courseId: 'valley-river', fromM: 0, toM: 400, courseFromM: 1000 }]) });
+    const r = await app.inject({ method: 'POST', url: `/api/rides?${q}`, headers, payload: Buffer.from(fakeRideFit()) });
+    const m = await ridden();
+    expect(m.riddenM).toBeGreaterThan(0);
+    expect(m.riddenM).toBeLessThanOrEqual(400);
+    expect(Object.keys(m.roads)).toEqual(['mill-lane']);
+    // Deleting the ride takes it off the map.
+    await app.inject({ method: 'DELETE', url: `/api/rides/${r.json().ride.id}` });
+    expect(await ridden()).toMatchObject({ roads: {}, riddenM: 0 });
   });
 
   it('rejects junk FIT uploads', async () => {

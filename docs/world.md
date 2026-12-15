@@ -121,12 +121,18 @@ direction has its own sections, bests and ghosts. The start screen shows one ent
 - **Watch screens:** the snapshot gains the world id and the legs ridden (`nav`), so a watcher rebuilds the
   same ride road.
 
+## Map
+
+- Drawn from `World` and `worldWater` (the water alone, without working out the rest of the scenery) in `apps/client/src/views/map/`. `drawMap` draws in metres under one transform and takes layers: ridden roads, a course, the way ahead, the rider, a start, place names. Locked roads, fog and bike shops would be further layers.
+- `MiniMap` and `FullMap` are part of `RideScene`, so the ride and Watch screens both have them; `CourseMap` is on the start screen.
+- Roads ridden come from saved rides: `GET /api/world-ridden` lays each ride's sections back onto the roads (`riddenRoads` in core). A ride saved without sections is taken to have kept to its course from the start.
+- Sections only cover roads that are in a course. `World.tracks` lists ways round that aren't courses, so rides there are recorded too: the ring road, both ways. Free rides from before tracks existed have no ring road sections. A new road needs to be in a course or a track to count as ridden.
+
 ## Not done yet
 
 - Junctions where your own GPX routes cross.
 - The start/finish arch only stands at the ride's start, not at the village on later laps.
 - Bike shops where you change how the rider and bike look (NEU-14, part 2).
-- A map of the valley showing where you are and the way ahead.
 - Ghosts of other courses you join mid-ride (only the starting course's ghosts ride with you).
 
 ## Steps

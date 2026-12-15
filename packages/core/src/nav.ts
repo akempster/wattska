@@ -424,7 +424,7 @@ export class WorldNav {
    * course's legs in order. Only legs started before `upToD` count, and the
    * last section ends at `upToD`.
    */
-  sections(upToD: number, courses: Course[] = this.world.courses): CourseSection[] {
+  sections(upToD: number, courses: Course[] = [...this.world.courses, ...this.world.tracks]): CourseSection[] {
     const ridden = this.legs.filter((l) => l.startD < upToD);
     const out: CourseSection[] = [];
     for (const c of courses) {

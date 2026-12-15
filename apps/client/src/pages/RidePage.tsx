@@ -56,6 +56,7 @@ import { TestBar, TestRideMarkers } from '../views/TestRide.tsx';
 import { BUILD } from '../build.ts';
 import { HrZones } from '../views/HrZones.tsx';
 import { ChaseView } from '../views/ChaseView.tsx';
+import { CourseMap, FullMap, MiniMap } from '../views/map/ValleyMap.tsx';
 import { gradeColour, ProfileView } from '../views/ProfileView.tsx';
 
 const MODES: { id: RideMode; label: string }[] = [
@@ -270,6 +271,7 @@ function Setup({ go }: { go: (page: string) => void }) {
           </label>
         )}
         {isFreeRide(routeId.value) && <FreeRideStart fresh={fresh} turn={turn} />}
+        <CourseMap routeId={routeId.value} place={freeStart(fresh.value, turn.value)} />
         {mode.value === 'erg' && (
           <label>
             ERG target (W)
@@ -822,7 +824,9 @@ export function RideScene({
         {s && route && <ClimbCallout route={route} d={s.distanceM} />}
         {s && s.ghosts.length > 0 && <GhostBar ghosts={s.ghosts} />}
       </div>
+      <MiniMap route={route} source={source} />
       <StandUpOverlay p={standUp} score={standUpScore} controls={controls} />
+      <FullMap route={route} source={source} />
     </>
   );
 }

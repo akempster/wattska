@@ -1,4 +1,4 @@
-import type { GhostTrack, LiveFrame, RideRecord, TestRideSummary, BuildInfo, Career, CareerDelta, FitDetail, FitSummary, RiderProfile, Route, RouteSummary, Setup, Workout, WorkoutSummary, WorldPlace } from '@neutron/core';
+import type { GhostTrack, LiveFrame, RideRecord, TestRideSummary, BuildInfo, Career, CareerDelta, FitDetail, FitSummary, RiderProfile, Route, RouteSummary, Setup, Workout, WorkoutSummary, Ridden, WorldPlace } from '@neutron/core';
 import { BUILD } from './build.ts';
 import type { Trace } from '@neutron/devices';
 
@@ -93,6 +93,7 @@ export const api = {
       headers: { 'content-type': 'application/octet-stream' },
       body: fit as Uint8Array<ArrayBuffer>,
     }).then((r) => json<{ ride: RideIndexEntry; duplicate: boolean; pbs: PersonalBest[]; career?: CareerDelta }>(r)),
+  worldRidden: () => call('/api/world-ridden', { cache: 'no-store' }).then((r) => json<Ridden>(r)),
   getPlace: () => call('/api/world-state', { cache: 'no-store' }).then((r) => json<{ place: WorldPlace | null }>(r)),
   putPlace: (place: WorldPlace) =>
     call('/api/world-state', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(place) }).then((r) =>
