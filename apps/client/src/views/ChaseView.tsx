@@ -1,7 +1,7 @@
 import type { ReadonlySignal } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { DEFAULT_LANE, LANES, type RiderLook, type Route, type RideSnapshot } from '@neutron/core';
-import { log, myLook, reloadApp, ride, setViewDescriber, snap, standUpPrompt } from '../store.ts';
+import { builtInWorld, DEFAULT_LANE, ExploredGrid, LANES, type RiderLook, type Route, type RideSnapshot } from '@neutron/core';
+import { exploration, log, myLook, reloadApp, ride, setViewDescriber, snap, standUpPrompt } from '../store.ts';
 import { drawStrip, markerDistances, ProfileView } from './ProfileView.tsx';
 import type { ChaseScene } from './chase/scene.ts';
 import { describeLevel } from './chase/quality.ts';
@@ -41,6 +41,8 @@ export function ChaseView({
   const lookRef = useRef(look);
   lookRef.current = look;
   const worldKey = route.world ?? route.id;
+  /** A screen that's never asked the server gets its mist once it hears back. */
+  const knowsExplored = !!exploration.value;
 
   useEffect(() => {
     let raf = 0;
@@ -54,7 +56,10 @@ export function ChaseView({
         loaded = true;
         if (gone) return;
         const t0 = performance.now();
-        scene = new m.ChaseScene(glRef.current!, route, { look: lookRef.current });
+        // Mist over what saved rides haven't reached; this ride clears more as it goes.
+        const seen = exploration.peek();
+        const explored = seen && !seen.openAll && route.world === builtInWorld().id ? new ExploredGrid(builtInWorld(), seen.ridden) : null;
+        scene = new m.ChaseScene(glRef.current!, route, { look: lookRef.current, explored });
         let shownLook = lookRef.current;
         log(`3D view: built ${route.name} in ${Math.round(performance.now() - t0)} ms`);
         const sc = scene;
@@ -116,6 +121,7 @@ export function ChaseView({
           if (lookRef.current !== shownLook) scene!.setLook((shownLook = lookRef.current));
           const ghosts = ghostSmoother.update(s, now);
           const shownD = follow.update(s, route);
+          scene!.setLocked(s?.nav?.locked ?? []);
           scene!.frame({
             d: shownD,
             dt: dt * (s?.warp ?? 1), // fast-forward runs the camera and legs faster too
@@ -157,7 +163,7 @@ export function ChaseView({
       scene?.dispose();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- rebuilt per world, not per ride road
-  }, [worldKey, source, standing]);
+  }, [worldKey, source, standing, knowsExplored]);
 
   if (state === 'failed')
     return (

@@ -4,6 +4,8 @@
  * route, then `frame()` is called every animation frame.
  */
 import * as THREE from 'three';
+import { Barriers } from './barriers.ts';
+import { Mist } from './mist.ts';
 import {
   builtInWorld,
   DEFAULT_JERSEY_COLOUR,
@@ -13,6 +15,7 @@ import {
   findClimbs,
   coursesAlong,
   junctionCurves,
+  type ExploredGrid,
   legEnds,
   pathPose,
   routePath,
@@ -1299,6 +1302,8 @@ export class ChaseScene {
   private furniture: THREE.Object3D;
   private trees: THREE.Object3D;
   private scenery: SceneryMeshes | null = null;
+  private barriers: Barriers | null = null;
+  private mist: Mist | null = null;
   private quality: QualityGovernor;
   private dprCap = 2;
   private lastFrameAt = 0;
@@ -1311,7 +1316,7 @@ export class ChaseScene {
   /** Called when the quality governor picks another level, with the frame rate that made it. */
   onQuality?: (level: QualityLevel, fps: number) => void;
 
-  constructor(canvas: HTMLCanvasElement, route: Route, opts: { look?: RiderLook } = {}) {
+  constructor(canvas: HTMLCanvasElement, route: Route, opts: { look?: RiderLook; explored?: ExploredGrid | null } = {}) {
     this.canvas = canvas;
     this.route = route;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -1434,7 +1439,15 @@ export class ChaseScene {
       this.trees,
       this.furniture,
     );
-    if (world) this.scene.add(junctions(world, this.ground));
+    if (world) {
+      const g = this.ground;
+      this.barriers = new Barriers(world, ROAD_W, (x, z) => g.surfaceAt(x, z));
+      this.scene.add(junctions(world, g), this.barriers.group);
+      if (opts.explored) {
+        this.mist = new Mist(opts.explored);
+        this.backdrop.add(this.mist.bank);
+      }
+    }
     {
       // Hedges and walls along the roads, after the ground mesh so they sit on its surface.
       const g = this.ground;
@@ -1493,6 +1506,11 @@ export class ChaseScene {
     this.rider = makeCyclist(opts.look ?? { jersey: DEFAULT_JERSEY_COLOUR });
     this.scene.add(this.rider.group);
     this.applyQuality(this.quality.level);
+  }
+
+  /** Roads closed to the rider. */
+  setLocked(roads: readonly string[]): void {
+    this.barriers?.show(roads);
   }
 
   /** New clothes or bike parts, from a bike shop. */
@@ -1706,6 +1724,7 @@ export class ChaseScene {
     const lean = this.lean.update(this.route, this.path, f.d, this.lateral, f.dt, turning);
     const p = this.place(this.rider, f.d, this.lateral, lean, yaw, this.lean.steer);
     const pos = this.rider.group.position;
+    this.mist?.rideTo(f.d, (d) => pathPose(this.route, this.path, d));
 
     if (this.route.world)
       for (const o of this.furniture.children) {
@@ -1765,6 +1784,7 @@ export class ChaseScene {
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
     this.hills.position.set(this.camPos.x, 0, this.camPos.z);
+    this.mist?.update(this.camPos, this.scene.fog!.color, f.dt);
     this.boundaries.update(this.camPos.x, this.camPos.z, this.detailView);
     this.fields.update(this.camPos.x, this.camPos.z, this.detailView);
     this.fields.animate(f.dt);
@@ -1819,6 +1839,7 @@ export class ChaseScene {
 
   dispose(): void {
     this.scenery?.dispose();
+    this.mist?.dispose();
     this.skyTex?.dispose();
     this.rain?.dispose();
     this.turbines.dispose();

@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
 
+// These ride courses that start locked (exploring has its own test).
+test.beforeEach(({ request }) => request.put('/api/exploration', { data: { openAll: true } }).then(() => undefined));
+
 /**
  * Baseline end-to-end check with the simulated trainer:
  * pair → ride → end → FIT saved on the server and listed on the Rides tab.

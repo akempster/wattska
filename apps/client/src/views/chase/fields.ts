@@ -10,6 +10,7 @@
  * lifts its head and ambles somewhere else in its field.
  */
 import * as THREE from 'three';
+import { addMist } from './mist.ts';
 import { xorshift } from './random.ts';
 import { InstanceBlocks, type InstanceHandle } from './blocks.ts';
 
@@ -142,6 +143,7 @@ const COW_GRAZE: Graze = { pivot: [0.92, 1.06], drop: 0.68, fwd: 0.16, tilt: 0.9
 function grazingMaterial(g: Graze, time: { value: number }): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   m.onBeforeCompile = (sh) => {
+    addMist(sh);
     sh.uniforms.uTime = time;
     sh.vertexShader = sh.vertexShader
       .replace(

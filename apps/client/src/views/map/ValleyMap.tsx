@@ -1,18 +1,24 @@
-import { signal, type ReadonlySignal } from '@preact/signals';
+import type { ReadonlySignal } from '@preact/signals';
 import { useEffect, useMemo, useRef } from 'preact/hooks';
-import { builtInWorld, isFreeRide, pathPose, routePath, WorldNav, type RideSnapshot, type Ridden, type Route, type WorldPlace } from '@neutron/core';
-import { api } from '../../api.ts';
-import { mapOpen, snap } from '../../store.ts';
+import { builtInWorld, ExploredGrid, isFreeRide, isRoadOpen, lockableRoads, roadPrice, pathPose, routePath, WorldNav, type RideSnapshot, type Route, type WorldPlace } from '@neutron/core';
+import { exploration, mapOpen, refreshExploration, snap } from '../../store.ts';
 import { DistanceFollower } from '../follow.ts';
-import { aheadLine, drawMap, fitWorld, followRider, legsLine, mapWorld, riddenPath, type MapLayers, type MapView } from './draw.ts';
+import { aheadLine, drawMap, fitWorld, followRider, legsLine, mapWorld, MistLayer, riddenPath, type MapLayers, type MapView } from './draw.ts';
 
-/** Roads ridden on saved rides, from the server (the last known while offline). */
-const ridden = signal<Ridden | null>(null);
-const loadRidden = () =>
-  api
-    .worldRidden()
-    .then((r) => (ridden.value = r))
-    .catch(() => {});
+/** Mist over what saved rides haven't reached. None with everything unlocked. */
+function savedMist(): MistLayer | null {
+  const v = exploration.value;
+  return v && !v.openAll ? new MistLayer(new ExploredGrid(builtInWorld(), v.ridden)) : null;
+}
+
+/** Prices to write on the closed roads, from what's saved. */
+function usePrices(): ReadonlyMap<string, string> | null {
+  const v = exploration.value;
+  return useMemo(() => {
+    const w = builtInWorld();
+    return v ? new Map(lockableRoads(w).filter((r) => !isRoadOpen(w, v, r)).map((r) => [r, `🔒 ${roadPrice(w, r, v.unlocked.length)}`])) : null;
+  }, [v]);
+}
 
 /** The small map shows this much road from side to side (m), and the way ahead up to this far. */
 const MINI_ACROSS_M = 1500;
@@ -61,6 +67,7 @@ function RideCanvas({
     let heading: number | null = null;
     const m = mapWorld(builtInWorld());
     const follow = new DistanceFollower(source.peek()?.distanceM ?? 0);
+    const mist = savedMist();
     const draw = (t: number) => {
       raf = requestAnimationFrame(draw);
       if (t - last < 1000 / FPS - 4) return;
@@ -71,10 +78,11 @@ function RideCanvas({
       const { route, path, layers } = now.current;
       const d = follow.update(source.peek(), route);
       const p = pathPose(route, path, d);
+      mist?.grid.rideTo(d, (at) => pathPose(route, path, at));
       // Turn the map gently, the short way round.
       const by: number = heading == null ? 0 : Math.atan2(Math.sin(p.heading - heading), Math.cos(p.heading - heading));
       heading = heading == null ? p.heading : heading + by * (1 - Math.exp(-dt * 4));
-      drawMap(c.ctx, c.w, c.h, c.dpr, m, view({ ...p, heading }, c.w, c.h), { ...layers, ahead: aheadLine(route, path, d, aheadM), rider: p });
+      drawMap(c.ctx, c.w, c.h, c.dpr, m, view({ ...p, heading }, c.w, c.h), { ...layers, mist, locked: source.peek()?.nav?.locked, ahead: aheadLine(route, path, d, aheadM), rider: p });
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
@@ -98,7 +106,7 @@ export function MiniMap({ route, source = snap }: { route: Route | null; source?
 const km = (m: number) => (m / 1000).toFixed(m < 10_000 ? 1 : 0);
 
 function RiddenNote() {
-  const r = ridden.value;
+  const r = exploration.value?.ridden;
   if (!r) return null;
   const pct = (100 * r.riddenM) / r.totalM;
   return (
@@ -116,9 +124,9 @@ const ShopNote = () => (
 
 function useRidden() {
   useEffect(() => {
-    void loadRidden();
+    void refreshExploration();
   }, []);
-  const r = ridden.value;
+  const r = exploration.value?.ridden;
   return useMemo(() => (r ? riddenPath(builtInWorld(), r) : null), [r]);
 }
 
@@ -130,6 +138,7 @@ export function FullMap({ route, source = snap }: { route: Route | null; source?
 
 function OpenMap({ route, source }: { route: Route; source: ReadonlySignal<RideSnapshot | null> }) {
   const done = useRidden();
+  const prices = usePrices();
   const world = builtInWorld();
   const course = useMemo(() => {
     const c = world.courses.find((x) => x.id === route.id);
@@ -146,7 +155,7 @@ function OpenMap({ route, source }: { route: Route; source: ReadonlySignal<RideS
   }, []);
   return (
     <div class="map-full" role="dialog" aria-label="Map of the valley" onClick={close}>
-      <RideCanvas route={route} source={source} view={wholeView} aheadM={MINI_AHEAD_M} layers={{ ridden: done, course, names: true }} cls="map-canvas" />
+      <RideCanvas route={route} source={source} view={wholeView} aheadM={MINI_AHEAD_M} layers={{ ridden: done, course, prices, names: true }} cls="map-canvas" />
       <div class="map-key">
         <span>
           <i class="key ahead" /> Way ahead
@@ -170,6 +179,7 @@ function OpenMap({ route, source }: { route: Route; source: ReadonlySignal<RideS
 export function CourseMap({ routeId, place }: { routeId: string; place: WorldPlace }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const done = useRidden();
+  const prices = usePrices();
   const world = builtInWorld();
   const free = isFreeRide(routeId);
   const legs = world.courses.find((c) => c.id === routeId)?.legs;
@@ -184,15 +194,18 @@ export function CourseMap({ routeId, place }: { routeId: string; place: WorldPla
       start = pathPose(r, routePath(r), 0);
     }
     const course = legs ? legsLine(world, legs) : null;
+    const mist = savedMist();
+    const v = exploration.value;
+    const locked = v ? world.roads.filter((r) => !isRoadOpen(world, v, r.id)).map((r) => r.id) : [];
     const draw = () => {
       const c = sized(cv);
-      if (c) drawMap(c.ctx, c.w, c.h, c.dpr, m, fitWorld(m.bounds, c.w, c.h, 26), { ridden: done, course, start, names: true });
+      if (c) drawMap(c.ctx, c.w, c.h, c.dpr, m, fitWorld(m.bounds, c.w, c.h, 26), { ridden: done, course, start, mist, locked, prices, names: true });
     };
     draw();
     const watch = new ResizeObserver(draw);
     watch.observe(cv);
     return () => watch.disconnect();
-  }, [routeId, done, free ? `${place.leg.road}${place.leg.reverse}${place.alongM}` : '']);
+  }, [routeId, done, prices, free ? `${place.leg.road}${place.leg.reverse}${place.alongM}` : '']);
   if (!shown) return null;
   return (
     <figure class="course-map">

@@ -7,6 +7,8 @@ import { QUALITY_PREFS, qualityPref, setQualityPref, type QualityPref } from '..
 import { SKY_PREFS, setSkyPref, skyPref, type SkyPref } from '../views/chase/sky.ts';
 import { shell } from '@neutron/devices';
 import {
+  CURRENCY,
+  fmtCurrency,
   DEFAULT_JERSEY_COLOUR,
   effectiveCdA,
   estimateCdA,
@@ -29,6 +31,8 @@ import {
 import {
   activateSetup,
   activeSetup,
+  exploration,
+  setOpenAll,
   deleteSetup,
   saveSetup,
   setups,
@@ -136,6 +140,44 @@ function Num({
   );
 }
 
+/** Locked roads on or off. */
+function ExploringCard({ focus }: { focus: boolean }) {
+  const ref = useRef<HTMLElement>(null);
+  const err = useSignal<string | null>(null);
+  useEffect(() => {
+    if (focus) ref.current?.scrollIntoView();
+  }, [focus]);
+  const v = exploration.value;
+  if (!v) return null;
+  return (
+    <section class="card" id="exploring" ref={ref}>
+      <h3>Exploring</h3>
+      <p class="hint">
+        Most roads start locked, under mist. Riding earns {CURRENCY.many}, above all the first time you finish a course, and they unlock more roads. You have{' '}
+        {fmtCurrency(v.balance)}.
+      </p>
+      <label class="check">
+        <input
+          type="checkbox"
+          checked={v.openAll}
+          onChange={async (e) => {
+            const box = e.target as HTMLInputElement;
+            err.value = null;
+            try {
+              await setOpenAll(box.checked);
+            } catch (er) {
+              box.checked = v.openAll;
+              err.value = `Not changed: ${(er as Error).message}`;
+            }
+          }}
+        />
+        Unlock everything <span class="hint">(no locked roads and no mist; switch it off to carry on exploring where you were)</span>
+      </label>
+      {err.value && <p class="hint">{err.value}</p>}
+    </section>
+  );
+}
+
 export function SettingsPage({ section }: { section?: string | null }) {
   const draft = useSignal<RiderProfile>({ ...profile.value });
   const saved = useSignal<string | null>(null);
@@ -223,6 +265,7 @@ export function SettingsPage({ section }: { section?: string | null }) {
           {saved.value && <span class="hint">{saved.value}</span>}
         </div>
       </section>
+      <ExploringCard focus={section === 'exploring'} />
       <section class="card">
         <h3>Trainer feel · {activeSetup.value.name}</h3>
         <label class="slider">

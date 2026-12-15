@@ -1402,3 +1402,28 @@ fieldset.ghosts input.watts {
     grid-template-rows: 34vh minmax(0, 1fr);
   }
 }
+
+/* Exploring: locked roads, what they cost, and unlocking one. */
+.junction-callout .way.shut {
+  border-style: dashed;
+  opacity: 0.8;
+}
+.junction-callout .price {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: #f0b429;
+}
+.junction-callout .way.on .price {
+  color: #fff;
+}
+.lock-note {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid #f0b42966;
+  border-radius: 10px;
+  background: #f0b42914;
+}
+.unlock-note {
+  border: 1px solid #f0b429;
+}

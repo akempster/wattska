@@ -136,7 +136,7 @@ Pending changes are under *Unreleased* in [CHANGELOG.md](../CHANGELOG.md). Read 
 
 ## Data and backups
 
-Everything the app stores is in `NEUTRON_DATA` on the host: `profile.json`, `setups.json`, `world-state.json` (where your free ride stopped), `rides.json` with the FIT files under `fit/`, `routes/`, `workouts/`, `traces/` and a `trash/` folder for deleted items. The container holds no state: you can delete and recreate it at any time.
+Everything the app stores is in `NEUTRON_DATA` on the host: `profile.json`, `setups.json`, `world-state.json` (where your free ride stopped), `exploration.json` (which roads you've unlocked), `rides.json` with the FIT files under `fit/`, `routes/`, `workouts/`, `traces/` and a `trash/` folder for deleted items. The container holds no state: you can delete and recreate it at any time.
 
 Back up:
 - `NEUTRON_DATA`: rides, routes, setups, profile.

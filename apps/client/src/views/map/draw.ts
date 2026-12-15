@@ -6,7 +6,7 @@
  * Everything is drawn in metres (x east, z south) under one transform, so
  * shapes are built once and reused at any scale and rotation.
  */
-import { COAST_STEP, pathPose, roadById, worldWater, type Leg, type Ridden, type Route, type RoutePath, type World, worldShops } from '@neutron/core';
+import { COAST_STEP, pathPose, roadById, worldWater, type Leg, type Ridden, type Route, type RoutePath, type World, type ExploredGrid, worldShops } from '@neutron/core';
 
 export interface Pt {
   x: number;
@@ -38,6 +38,8 @@ const COLOURS = {
   water: '#1d4a66',
   casing: '#0d1117',
   road: '#73837b',
+  locked: '#8b97a3',
+  mist: '#343e49',
   ridden: '#e6edf3',
   course: '#f0b429',
   ahead: '#4c9bff',
@@ -162,7 +164,54 @@ export function aheadLine(route: Route, path: RoutePath, d: number, aheadM: numb
   return out;
 }
 
+/** How much the mist hides on the map: enough to look unexplored, with the closed roads still showing through. */
+const MIST_ALPHA = 0.86;
+
+/** The unexplored part of the world as a picture, one pixel per grid square, kept up to date as it clears. */
+export class MistLayer {
+  readonly grid: ExploredGrid;
+  private readonly cv = document.createElement('canvas');
+  private version = -1;
+
+  constructor(grid: ExploredGrid) {
+    this.grid = grid;
+    this.cv.width = grid.w;
+    this.cv.height = grid.h;
+  }
+
+  /** Draw it, in metres. */
+  draw(ctx: CanvasRenderingContext2D): void {
+    const g = this.grid;
+    if (this.version !== g.version) {
+      this.version = g.version;
+      const c = this.cv.getContext('2d')!;
+      const img = c.createImageData(g.w, g.h);
+      const [r, gr, b] = [1, 3, 5].map((i) => parseInt(COLOURS.mist.slice(i, i + 2), 16));
+      g.cells.forEach((v, i) => img.data.set([r!, gr!, b!, (255 - v) * MIST_ALPHA], i * 4));
+      c.putImageData(img, 0, 0);
+    }
+    const w = g.w * g.cellM;
+    const h = g.h * g.cellM;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(this.cv, g.x0, g.z0, w, h);
+    // All round the grid, as far as any screen shows.
+    const round = new Path2D();
+    round.rect(-FAR_M, -FAR_M, 2 * FAR_M, 2 * FAR_M);
+    round.rect(g.x0, g.z0, w, h);
+    ctx.globalAlpha = MIST_ALPHA;
+    ctx.fillStyle = COLOURS.mist;
+    ctx.fill(round, 'evenodd');
+    ctx.globalAlpha = 1;
+  }
+}
+
 export interface MapLayers {
+  /** Hides what hasn't been explored. */
+  mist?: MistLayer | null;
+  /** Roads closed to the rider. */
+  locked?: readonly string[];
+  /** What to write on closed roads, by road id. */
+  prices?: ReadonlyMap<string, string> | null;
   ridden?: Path2D | null;
   /** A course, with arrows along it. */
   course?: Pt[] | null;
@@ -203,13 +252,23 @@ export function drawMap(ctx: CanvasRenderingContext2D, w: number, h: number, dpr
   ctx.fill(m.tarns);
   ctx.lineWidth = Math.max(m.riverW, 2 * px);
   ctx.stroke(m.river);
+  layers.mist?.draw(ctx);
   const road = Math.max(8, 2.5 * px);
   ctx.strokeStyle = COLOURS.casing;
   ctx.lineWidth = road + 2 * px;
-  for (const p of m.roads.values()) ctx.stroke(p);
+  const shut = new Set(layers.locked);
+  for (const [id, p] of m.roads) if (!shut.has(id)) ctx.stroke(p);
   ctx.strokeStyle = COLOURS.road;
   ctx.lineWidth = road;
-  for (const p of m.roads.values()) ctx.stroke(p);
+  for (const [id, p] of m.roads) if (!shut.has(id)) ctx.stroke(p);
+  if (shut.size) {
+    // Closed roads: a dotted line, so you can see there's something there.
+    ctx.strokeStyle = COLOURS.locked;
+    ctx.lineWidth = 2 * px;
+    ctx.setLineDash([px, 6 * px]);
+    for (const id of shut) if (m.roads.has(id)) ctx.stroke(m.roads.get(id)!);
+    ctx.setLineDash([]);
+  }
   const over = (pts: Pt[] | null | undefined, colour: string, extraPx: number) => {
     if (!pts || pts.length < 2) return;
     const p = line(pts);
@@ -275,6 +334,25 @@ export function drawMap(ctx: CanvasRenderingContext2D, w: number, h: number, dpr
       ctx.lineWidth = 3.5;
       ctx.strokeText(text, tx, p.y);
       ctx.fillText(text, tx, p.y);
+    }
+  }
+  if (layers.prices) {
+    ctx.font = '600 12px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const [id, text] of layers.prices) {
+      const pts = roadById(m.world, id).pts;
+      const p = toScreen(v, pts[Math.floor(pts.length / 2)]!);
+      const wide = ctx.measureText(text).width + 12;
+      ctx.fillStyle = COLOURS.casing;
+      ctx.strokeStyle = COLOURS.locked;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(p.x - wide / 2, p.y - 10, wide, 20, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = COLOURS.text;
+      ctx.fillText(text, p.x, p.y + 0.5);
     }
   }
   // Bike shops: a white bike on a green tile.

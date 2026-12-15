@@ -10,7 +10,12 @@
  *
  * A free ride has no course: it starts at a place in the world (where you last
  * stopped) and goes straight on at each junction unless you choose.
+ *
+ * Roads can be locked (exploration.ts). The plan never takes a locked road by
+ * itself; picking one that can be afforded buys it as the rider enters it, and
+ * where every way on is locked the plan turns round.
  */
+import { roadKey, type RoadAccess, type Unlock } from './exploration.ts';
 import type { Route } from './route.ts';
 import { SHOP_NOTICE_M, SHOP_STOP_M, shopAlong, worldShops, type Shop, type ShopAhead } from './shops.ts';
 import { builtInWorld, courseDirection, coursesAlong, exits, innerRoad, legEnds, legToward, legHeading, legPoints, legsRoute, type Course, type Leg, type World } from './world.ts';
@@ -122,6 +127,8 @@ export interface NavLeg extends Leg {
   lengthM: number;
 }
 
+/** Where every way on is locked, turn round this far before the junction. */
+const TURN_BACK_M = 45;
 /** No turning round this close to a junction, where the road bends from one leg into the next. */
 const TURN_CLEAR_M = 85;
 /** Nor within this of the ride's start or the last turn. */
@@ -141,6 +148,10 @@ export interface JunctionOption {
   course: boolean;
   /** Courses that set off this way (at the village, and out through its ring road's gates). */
   starts?: string[];
+  /** The road is locked: what it costs, and whether the rider has enough. */
+  locked?: { price: number; afford: boolean };
+  /** Not a way on: turn round before the junction (offered when every road on is locked). */
+  turnBack?: boolean;
 }
 
 export interface Junction {
@@ -198,6 +209,8 @@ export interface NavSnapshot {
   junction: Junction | null;
   /** The bike shop coming up or alongside (added in 0.2; optional). */
   shop?: ShopAhead | null;
+  /** Roads closed to the rider, left out when none are (added in 0.2; optional). */
+  locked?: string[];
 }
 
 function legLength(world: World, leg: Leg): number {
@@ -238,30 +251,35 @@ export class WorldNav {
   private cached: Route | null = null;
   /** Bumped whenever the ride road changes. */
   version = 0;
+  /** Which roads are open; null when they all are. */
+  private readonly access: RoadAccess | null;
+  /** Roads bought on this ride, oldest first. */
+  readonly unlocks: Unlock[] = [];
 
-  constructor(world: World, course: Course | null, legs?: Leg[]) {
+  constructor(world: World, course: Course | null, legs?: Leg[], access: RoadAccess | null = null) {
     this.world = world;
+    this.access = access;
     this.course = course;
     this.legs = place(world, legs ?? []);
     if (!legs) this.extend(0);
   }
 
   /** A free ride in the built-in world, from a place or (without one) from its first course's start. */
-  static free(from?: WorldPlace | null): WorldNav {
+  static free(from?: WorldPlace | null, access: RoadAccess | null = null): WorldNav {
     const w = builtInWorld();
     const p = from ? normalisePlace(from) : null;
-    const nav = new WorldNav(w, null, [p ? { ...p.leg, fromM: p.alongM } : w.courses[0]!.legs[0]!]);
+    const nav = new WorldNav(w, null, [p ? { ...p.leg, fromM: p.alongM } : w.courses[0]!.legs[0]!], access);
     nav.update(0);
     return nav;
   }
 
   /** Navigation for a course of the built-in world, or null for any other route. */
-  static forRoute(route: Route): WorldNav | null {
+  static forRoute(route: Route, access: RoadAccess | null = null): WorldNav | null {
     const w = builtInWorld();
     if (route.world !== w.id) return null;
-    if (isFreeRide(route.id)) return WorldNav.free();
+    if (isFreeRide(route.id)) return WorldNav.free(null, access);
     const c = w.courses.find((x) => x.id === route.id);
-    return c ? new WorldNav(w, c) : null;
+    return c ? new WorldNav(w, c, undefined, access) : null;
   }
 
   /** The ride road as a Route (rebuilt only when it changes). */
@@ -311,12 +329,12 @@ export class WorldNav {
     return i < 0 ? null : this.course.legs[(i + 1) % n]!;
   }
 
-  /** Ways on from the end of a leg (no U-turns), left to right. */
+  /** Ways on from the end of a leg, left to right; then turning round, if every one of them is locked. */
   options(leg: Leg): JunctionOption[] {
     const { to } = legEnds(this.world, leg);
     const inH = legHeading(this.world, leg, true);
     const next = this.courseNext(leg);
-    return exits(this.world, to)
+    const ways: JunctionOption[] = exits(this.world, to)
       .filter((l) => l.road !== leg.road)
       .map((l) => {
         let turn = legHeading(this.world, l) - inH;
@@ -324,21 +342,51 @@ export class WorldNav {
         const road = this.world.roads.find((r) => r.id === l.road)!;
         const end = legToward(this.world, l).node;
         const starts = coursesAlong(this.world, l).map((c) => c.name);
-        return { leg: l, road: road.name, toward: end.name ?? end.id, turn, course: !!next && sameLeg(next, l), ...(starts.length ? { starts } : {}) };
+        return { leg: l, road: road.name, toward: end.name ?? end.id, turn, course: !!next && sameLeg(next, l), ...(starts.length ? { starts } : {}), ...this.lockOn(l.road) };
       })
       .sort((a, b) => a.turn - b.turn);
+    if (ways.length && ways.every((o) => o.locked)) {
+      const back = { road: leg.road, reverse: !leg.reverse };
+      const end = legToward(this.world, back).node;
+      ways.push({ leg: back, road: this.world.roads.find((r) => r.id === leg.road)!.name, toward: end.name ?? end.id, turn: Math.PI, course: false, turnBack: true });
+    }
+    return ways;
+  }
+
+  private lockOn(road: string): Pick<JunctionOption, 'locked'> {
+    const a = this.access;
+    return !a || a.isOpen(road) ? {} : { locked: { price: a.price(road), afford: a.canAfford(road) } };
   }
 
   /** What follows a leg when nobody chooses: the course if on it, else the straightest way. */
-  private defaultNext(leg: Leg): Leg {
-    const opts = this.options(leg);
+  private defaultNext(leg: Leg, sofar: readonly Leg[]): Pick<JunctionOption, 'leg' | 'turnBack'> {
+    // The rest of a road that's been picked (the far side of the ring road) will be open by then.
+    const opts = this.options(leg).filter((o) => !o.locked || this.onRoad(sofar, o.leg.road));
     const c = opts.find((o) => o.course);
-    if (c) return c.leg;
-    if (!opts.length) {
-      // A dead end: turn round.
-      return { road: leg.road, reverse: !leg.reverse };
+    if (c) return c;
+    // A dead end: turn round.
+    if (!opts.length) return { leg: { road: leg.road, reverse: !leg.reverse } };
+    return opts.reduce((a, b) => (Math.abs(b.turn) < Math.abs(a.turn) ? b : a));
+  }
+
+  /** Whether these legs include any part of a road. */
+  private onRoad(legs: readonly Leg[], road: string): boolean {
+    const key = roadKey(this.world, road);
+    return legs.some((l) => l.road === road || (key != null && roadKey(this.world, l.road) === key));
+  }
+
+  /** Go on from the last of these legs: onto another road, or back along the same one. */
+  private goOn(legs: Leg[], to: Pick<JunctionOption, 'leg' | 'turnBack'>): void {
+    const last = { ...plainLeg(legs.at(-1)!) };
+    delete last.toM;
+    legs[legs.length - 1] = last;
+    if (!to.turnBack) {
+      legs.push(to.leg);
+      return;
     }
-    return opts.reduce((a, b) => (Math.abs(b.turn) < Math.abs(a.turn) ? b : a)).leg;
+    const lengthM = legLength(this.world, last);
+    last.toM = Math.max((last.fromM ?? 0) + 1, lengthM - TURN_BACK_M);
+    legs.push({ ...to.leg, fromM: lengthM - last.toM });
   }
 
   /** Plan ahead from leg index k (keeping legs 0..k) until PLAN_AHEAD_M past d. */
@@ -347,7 +395,7 @@ export class WorldNav {
     if (!legs.length) legs.push((this.course ?? this.world.courses[0]!).legs[0]!);
     let placed = place(this.world, legs);
     while (placed.at(-1)!.startD + placed.at(-1)!.lengthM < d + PLAN_AHEAD_M) {
-      legs.push(this.defaultNext(legs.at(-1)!));
+      this.goOn(legs, this.defaultNext(legs.at(-1)!, legs));
       placed = place(this.world, legs);
     }
     this.setLegs(placed);
@@ -365,20 +413,38 @@ export class WorldNav {
   /** Keep the plan long enough. Returns true if the ride road changed. */
   update(d: number): boolean {
     const v = this.version;
+    this.buyTo(d);
     const last = this.legs.at(-1)!;
     if (last.startD + last.lengthM < d + PLAN_AHEAD_M) this.extend(d);
     return this.version !== v;
+  }
+
+  /** Pay for any locked road the rider has come onto. */
+  private buyTo(d: number): void {
+    if (!this.access) return;
+    for (const l of this.legs) {
+      if (l.startD > d) break;
+      const u = this.access.unlock(l.road);
+      if (u) this.unlocks.push(u);
+    }
+  }
+
+  /** Roads closed to the rider. One they've picked to unlock opens ahead of them. */
+  private locked(): string[] {
+    const a = this.access;
+    if (!a) return [];
+    return this.world.roads.filter((r) => !a.isOpen(r.id) && !this.onRoad(this.legs, r.id)).map((r) => r.id);
   }
 
   /** The next junction ahead of d, if within the notice distance and it has a real choice. */
   junction(d: number): Junction | null {
     const k = this.legAt(d);
     const leg = this.legs[k]!;
-    const atD = leg.startD + leg.lengthM;
+    const atD = leg.startD + legLength(this.world, leg) - leg.beginM;
     if (atD - d > JUNCTION_NOTICE_M) return null;
     const options = this.options(leg);
     if (options.length < 2) return null;
-    const next = this.legs[k + 1] ?? this.defaultNext(leg);
+    const next = this.legs[k + 1] ?? this.defaultNext(leg, this.legs).leg;
     const choice = Math.max(0, options.findIndex((o) => sameLeg(o.leg, next)));
     const node = legEnds(this.world, leg).to;
     const n = this.world.nodes.find((x) => x.id === node)!;
@@ -403,14 +469,17 @@ export class WorldNav {
     return null;
   }
 
-  /** Pick the way left (-1) or right (+1) of the current choice at the coming junction. Returns true if it changed. */
+  /** Pick the way left (-1) or right (+1) of the current choice at the coming junction, passing over roads the rider can't afford. Returns true if it changed. */
   choose(d: number, dir: -1 | 1): boolean {
     const j = this.junction(d);
     if (!j) return false;
-    const to = Math.max(0, Math.min(j.options.length - 1, j.choice + dir));
-    if (to === j.choice) return false;
+    let to = j.choice + dir;
+    while (j.options[to]?.locked && !j.options[to]!.locked!.afford) to += dir;
+    if (!j.options[to]) return false;
     const k = this.legAt(d);
-    this.legs = this.legs.slice(0, k + 1).concat(place(this.world, [j.options[to]!.leg]).map((l) => ({ ...l, startD: j.atD })));
+    const legs: Leg[] = this.legs.slice(0, k + 1);
+    this.goOn(legs, j.options[to]!);
+    this.legs = place(this.world, legs);
     this.extend(d, k + 2);
     this.cached = null;
     this.version++;
@@ -505,6 +574,7 @@ export class WorldNav {
   }
 
   snapshot(d: number): NavSnapshot {
+    const locked = this.locked();
     return {
       world: this.world.id,
       courseId: this.course?.id ?? null,
@@ -512,6 +582,7 @@ export class WorldNav {
       onCourse: this.courseDistance(d) != null,
       junction: this.junction(d),
       shop: this.shop(d),
+      ...(locked.length ? { locked } : {}),
     };
   }
 }

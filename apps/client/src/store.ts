@@ -55,6 +55,15 @@ import {
   shopPlace,
   worldShops,
   WorldNav,
+  isRoadOpen,
+  missingRoads,
+  ownRoutesOpen,
+  RoadAccess,
+  fmtCurrency,
+  roadById,
+  type ExplorationView,
+  type RideEarning,
+  type Unlock,
   type WorldPlace,
 } from '@neutron/core';
 import {
@@ -282,6 +291,8 @@ export interface FinishedRide {
   pbs?: PersonalBest[];
   /** XP, level, achievements and records this ride earned (from the server). */
   career?: CareerDelta;
+  /** Currency this ride earned (from the server). */
+  earned?: RideEarning;
   /** Suggested FTP after an FTP test (ramp or 20-minute). */
   ftpEstimate?: number | null;
   /** Highest heart rate held for a few seconds this ride (offered as max HR if it beats it). */
@@ -701,9 +712,84 @@ function keepPlace(p: WorldPlace): void {
 /** Where a free ride begins: the last place, or outside a bike shop (the first one if there's no last place), facing either way. */
 export function freeStart(from: string, turn: boolean): WorldPlace {
   const shops = worldShops(builtInWorld());
-  const shop = shops.find((s) => s.id === from);
-  const p = shop ? null : worldPlace.value;
+  const shop = shops.find((s) => s.id === from && roadOpen(s.road));
+  const last = worldPlace.value;
+  const p = shop || !last || !roadOpen(last.leg.road) ? null : last;
   return p ? (turn ? turnedRound(p) : p) : shopPlace(shop ?? shops[0]!, turn);
+}
+
+// ------------------------------------------------------------ exploring
+// Which roads are unlocked, and the currency to unlock more. The server keeps it; this device
+// remembers the last it heard, and holds on to roads bought while offline until they can be sent.
+const EXPLORE_KEY = 'neutron.exploration';
+const UNSENT_KEY = 'neutron.unlocks-unsent';
+function stored<T>(key: string): T | null {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? 'null') as T | null;
+  } catch {
+    return null;
+  }
+}
+/** Null until a server has said: then nothing is locked. */
+export const exploration = signal<ExplorationView | null>(stored(EXPLORE_KEY));
+/** The road just unlocked, for the ride screen to say so. */
+export const unlockedRoad = signal<{ name: string; price: number; at: number } | null>(null);
+
+function keepExploration(v: ExplorationView): void {
+  exploration.value = v;
+  localStorage.setItem(EXPLORE_KEY, JSON.stringify(v));
+}
+
+export const roadOpen = (road: string): boolean => !exploration.value || isRoadOpen(builtInWorld(), exploration.value, road);
+
+/** Why a route can't be ridden yet: roads still locked, or the rider's own route. Null when it can. */
+export function routeLock(id: string): { roads: string[] } | { own: true } | null {
+  const v = exploration.value;
+  if (!v) return null;
+  const r = routes.value.find((x) => x.id === id);
+  if (r && r.source !== 'synthetic') return ownRoutesOpen(v) ? null : { own: true };
+  const roads = missingRoads(builtInWorld(), v, id);
+  return roads.length ? { roads } : null;
+}
+
+let sendingUnlocks = false;
+/** Send roads bought while offline, then fetch where things stand. */
+export async function refreshExploration(): Promise<void> {
+  if (sendingUnlocks) return;
+  sendingUnlocks = true;
+  try {
+    const next = () => (stored<string[]>(UNSENT_KEY) ?? [])[0];
+    let v: ExplorationView;
+    do {
+      for (let road = next(); road; road = next()) {
+        if (!(await api.unlockRoad(road))) log(`${road} could not be unlocked: not enough left`);
+        localStorage.setItem(UNSENT_KEY, JSON.stringify((stored<string[]>(UNSENT_KEY) ?? []).filter((r) => r !== road)));
+      }
+      v = await api.exploration();
+    } while (next()); // bought another meanwhile: this answer is already old
+    keepExploration(v);
+  } catch {
+    /* offline: the last known, sent next time */
+  } finally {
+    sendingUnlocks = false;
+  }
+}
+
+/** A road was bought on the ride. A test ride's unlocks last only as long as the ride. */
+function roadBought(u: Unlock, test: boolean): void {
+  const name = roadById(builtInWorld(), u.road).name;
+  unlockedRoad.value = { name, price: test ? 0 : u.price, at: Date.now() };
+  log(`unlocked ${name}${test ? ' for this test ride' : ` for ${fmtCurrency(u.price)}`}`);
+  const v = exploration.value;
+  if (test || !v) return;
+  keepExploration({ ...v, unlocked: [...v.unlocked, u.road], spent: v.spent + u.price, balance: Math.max(0, v.balance - u.price) });
+  localStorage.setItem(UNSENT_KEY, JSON.stringify([...(stored<string[]>(UNSENT_KEY) ?? []), u.road]));
+  void refreshExploration();
+}
+
+/** Lock everything again, or open it all. */
+export async function setOpenAll(on: boolean): Promise<void> {
+  keepExploration(await api.setOpenAll(on));
 }
 
 /** The rider's career level, for what the bike shops have unlocked (the last known while offline). */
@@ -748,10 +834,15 @@ export async function loadGhostOffers(routeId: string): Promise<GhostOffer[]> {
 }
 
 let coach: StandUpCoach | null = null;
+/** How many of the ride's unlocks have been dealt with. */
+let boughtSoFar = 0;
 
 export async function prepareRide(setup: RideSetup): Promise<void> {
   const route = await loadRoute(setup.routeId);
   const free = isFreeRide(route.id);
+  if (routeLock(route.id)) throw new Error('this route is still locked');
+  const v = exploration.value;
+  const access = v ? new RoadAccess(builtInWorld(), v, testSource() != null) : null;
   const workout = setup.mode === 'workout' && setup.workoutId ? await loadWorkout(setup.workoutId) : undefined;
   const eng = new RideEngine({
     route,
@@ -763,7 +854,7 @@ export async function prepareRide(setup: RideSetup): Promise<void> {
     intensityPct: setup.intensityPct,
     hrCapBpm: setup.hrCapBpm,
     racingLine: activeSetup.value.ride.racingLine,
-    ...(free ? { nav: WorldNav.free(freeStart(setup.from ?? 'last', !!setup.turnRound)) } : {}),
+    nav: free ? WorldNav.free(freeStart(setup.from ?? 'last', !!setup.turnRound), access) : WorldNav.forRoute(route, access),
   });
   // Ghosts ride routes, not workouts or free rides.
   const g = setup.ghosts;
@@ -777,6 +868,8 @@ export async function prepareRide(setup: RideSetup): Promise<void> {
   standUpScore.value = { completed: 0, prompted: 0, streak: 0 };
   resetClock();
   ride.value = eng;
+  boughtSoFar = 0;
+  unlockedRoad.value = null;
   finished.value = null;
   throttle.reset();
   startLoop();
@@ -921,6 +1014,7 @@ function tickRide(): void {
   }
   eng.tick(now);
   lastRideTick = now;
+  while (eng.nav && boughtSoFar < eng.nav.unlocks.length) roadBought(eng.nav.unlocks[boughtSoFar++]!, !!eng.test);
   const sn = eng.snapshot(now);
   if (warp.value > 1) sn.warp = warp.value;
   snap.value = sn;
@@ -1038,7 +1132,8 @@ async function uploadPending(id: string, fit: Uint8Array): Promise<void> {
     await kv.del(`pending-sections:${id}`);
     if (routeId && ghostOffers.value?.routeId === routeId) ghostOffers.value = null; // a new best or last ride
     if (finished.value?.record.id === id)
-      finished.value = { ...finished.value, upload: 'ok', serverId: res.ride.id, pbs: res.pbs, career: res.career };
+      finished.value = { ...finished.value, upload: 'ok', serverId: res.ride.id, pbs: res.pbs, career: res.career, earned: res.earned };
+    void refreshExploration();
     log(`ride ${id} uploaded${res.duplicate ? ' (already on server)' : ''}`);
   } catch (e) {
     if (finished.value?.record.id === id)
@@ -1261,6 +1356,7 @@ export async function init(): Promise<void> {
     await refreshRoutes();
     await refreshWorkouts();
     await syncPlace();
+    await refreshExploration();
     // Retry any uploads that failed earlier.
     for (const k of await kv.keys()) {
       if (!k.startsWith('pending-upload:')) continue;

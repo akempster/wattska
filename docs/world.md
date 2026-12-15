@@ -125,7 +125,7 @@ direction has its own sections, bests and ghosts. The start screen shows one ent
 
 - Drawn from `World` and `worldWater` (the water alone, without working out the rest of the scenery) in `apps/client/src/views/map/`. `drawMap` draws in metres under one transform and takes layers: ridden roads, a course, the way ahead, the rider, a start, place names. Locked roads, fog and bike shops would be further layers.
 - `MiniMap` and `FullMap` are part of `RideScene`, so the ride and Watch screens both have them; `CourseMap` is on the start screen.
-- Roads ridden come from saved rides: `GET /api/world-ridden` lays each ride's sections back onto the roads (`riddenRoads` in core). A ride saved without sections is taken to have kept to its course from the start.
+- Roads ridden come from saved rides: `riddenRoads` in core lays each ride's sections back onto the roads, and `GET /api/exploration` sends them. A ride saved without sections is taken to have kept to its course from the start.
 - Sections only cover roads that are in a course. `World.tracks` lists ways round that aren't courses, so rides there are recorded too: the ring road, both ways. Free rides from before tracks existed have no ring road sections. A new road needs to be in a course or a track to count as ridden.
 
 ## Bike shops
@@ -134,6 +134,38 @@ direction has its own sections, bests and ghosts. The start screen shows one ent
 - The nav snapshot's `shop` is the one coming up (from 300 m) or alongside: `{id, name, inM, side}`. Stopping within 30 m of the door (`atShop`) opens the shop screen; riding on closes it.
 - A free ride can start outside one: `shopPlace(shop, away)`, 25 m before the door.
 - What shops stock, and the level each thing needs, is the `LOOKS` list in core `looks.ts`. The rider's picks are `look` in their profile. `riderLook(profile)` turns them into the colours and shapes a view draws. Levels are only checked on the shop screen.
+
+## Exploring: locked roads
+
+Most roads start locked, and riding earns a currency that opens them (core `exploration.ts`). It's called Gels on screen, and `currency` everywhere in code and saved data; the name is only in `CURRENCY`.
+
+**What's open**
+
+- From the start: Beech hill's three roads and the ring road. A course opens once all its roads are unlocked.
+- A road and its piece inside the ring road are one (`roadKey`).
+- The rider's own GPX routes open with the second region (NEU-17, not built). Workouts can be ridden on any open route.
+- **Settings → Exploring → Unlock everything** opens the lot, and switches back without losing anything.
+
+**Earning and paying**
+
+- The first time all the way round a course earns most (by length and climbing); its other direction earns half that. Every ride earns a little. `earnings()` works it out from the saved rides, so test rides and false starts never count.
+- Only rides started after `since` count: when the server first ran with exploring.
+- `roadPrice` goes by length, climbing and a hand-set `APPEAL`, and each road bought makes the next 15% dearer.
+- The balance is earned less spent, never below nothing (a deleted ride can leave less earned than spent).
+
+**On the road**
+
+- `RoadAccess` goes into `WorldNav`. The plan never takes a locked road by itself. Left / Right pass over a road that costs too much; picking one that doesn't shows its price, and it's bought as the rider enters it, so until then the choice can be changed.
+- Where every way on is locked the plan turns round 45 m before the junction.
+- A test ride can open any road, for that ride only, and pays nothing.
+- Roads bought offline are kept on the device and sent later.
+
+**Seeing it**
+
+- `ExploredGrid` is the world from above in 50 m squares, clear round ridden roads. The maps draw mist from it, and the 3D view looks each point up in it (`chase/mist.ts`, added to three.js's fog), with a mist bank on the horizon. The mist rolls back as you ride; a saved ride clears it for good, and further to each side.
+- `chase/barriers.ts` puts a barrier across both ends of each locked road. One you've picked is taken away.
+
+**Server:** `exploration.json` holds `{v, since, unlocked: [{road, cost, at}], openAll}`. `GET /api/exploration` adds what's earned, the balance and the roads ridden; `PUT` takes `{openAll}`; `POST /api/exploration/unlock` takes `{road}` and answers 409 if it costs too much. Uploading a ride answers with what it `earned`.
 
 ## Not done yet
 

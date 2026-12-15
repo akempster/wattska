@@ -1,6 +1,6 @@
 import { useSignal, type ReadonlySignal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
-import { atShop, unlockedBetween, worldShops, type RiderLook, type ShopAhead, climbAhead, courseDirection, describePlace, isReversed, roadById, builtInWorld, findClimbs, fmtDuration, fmtKm, guessFtp, isFreeRide, turnedRound, type CareerDelta, type Climb, type GhostState, type Junction, type HudTileId, type RideGhostChoice, type RideMode, type RideSnapshot, type Route, type StandUpPrompt, type ViewId, type Workout } from '@neutron/core';
+import { CURRENCY, fmtCurrency, priceOfAll, START_COURSE, atShop, unlockedBetween, worldShops, type RiderLook, type ShopAhead, climbAhead, courseDirection, describePlace, isReversed, roadById, builtInWorld, findClimbs, fmtDuration, fmtKm, guessFtp, isFreeRide, turnedRound, type CareerDelta, type Climb, type GhostState, type Junction, type HudTileId, type RideGhostChoice, type RideMode, type RideSnapshot, type Route, type StandUpPrompt, type ViewId, type Workout } from '@neutron/core';
 import { AchievementBadge, LevelBar, recordValue } from '../views/Career.tsx';
 import { api, downloadBytes, type PersonalBest } from '../api.ts';
 import { bluetoothAvailable } from '@neutron/devices';
@@ -48,6 +48,10 @@ import {
   freeStart,
   syncPlace,
   worldPlace,
+  exploration,
+  roadOpen,
+  routeLock,
+  unlockedRoad,
 } from '../store.ts';
 import { WorkoutChart } from '../views/Charts.tsx';
 import { Hud, shifting } from '../views/Hud.tsx';
@@ -200,7 +204,11 @@ function SetupPicker({ go }: { go: (page: string) => void }) {
 function Setup({ go }: { go: (page: string) => void }) {
   // Keyed on the setup id by the caller, so switching setups reloads these defaults.
   const def = activeSetup.value.ride;
+  // A setup may name a course that's still locked: offer the one that's open instead.
   const routeId = useSignal(def.routeId);
+  useEffect(() => {
+    if (routeId.value === def.routeId && routeLock(def.routeId)) routeId.value = START_COURSE;
+  }, [!!exploration.value]);
   const mode = useSignal<RideMode>(def.mode);
   const erg = useSignal(def.ergWatts);
   const workoutId = useSignal(def.workoutId);
@@ -212,6 +220,7 @@ function Setup({ go }: { go: (page: string) => void }) {
   const turn = useSignal(false);
   const err = useSignal<string | null>(null);
   const t = trainer.value;
+  const lock = routeLock(routeId.value);
   return (
     <div class="page">
       {recovery.value && (
@@ -256,6 +265,7 @@ function Setup({ go }: { go: (page: string) => void }) {
           >
             {routes.value.filter((r) => !isReversed(r.id)).map((r) => (
               <option key={r.id} value={r.id}>
+                {routeLock(r.id) ? '🔒 ' : ''}
                 {r.name} {r.source !== 'synthetic' ? `· ${fmtKm(r.lengthM, 1)} km · ${r.ascentM} m` : ''}
               </option>
             ))}
@@ -272,6 +282,7 @@ function Setup({ go }: { go: (page: string) => void }) {
           </label>
         )}
         {isFreeRide(routeId.value) && <FreeRideStart from={from} turn={turn} />}
+        <LockNote lock={lock} />
         <CourseMap routeId={routeId.value} place={freeStart(from.value, turn.value)} />
         {mode.value === 'erg' && (
           <label>
@@ -306,6 +317,7 @@ function Setup({ go }: { go: (page: string) => void }) {
         <div class="btns">
           <button
             class="primary big"
+            disabled={!!lock}
             onClick={async () => {
               err.value = null;
               try {
@@ -344,6 +356,31 @@ function Setup({ go }: { go: (page: string) => void }) {
           </button>
         </div>
       </section>
+    </div>
+  );
+}
+
+/** What's in the rider's pocket, and what a locked route still needs. */
+function LockNote({ lock }: { lock: ReturnType<typeof routeLock> }) {
+  const v = exploration.value;
+  if (!v || v.openAll) return null;
+  const w = builtInWorld();
+  if (!lock)
+    return (
+      <p class="hint">
+        You have <b>{fmtCurrency(v.balance)}</b> to unlock roads with.
+      </p>
+    );
+  if ('own' in lock)
+    return (
+      <div class="lock-note">
+        🔒 Your own routes open with the second region, which isn't built yet. <a href="#settings/exploring">Unlock everything</a> to ride them now.
+      </div>
+    );
+  return (
+    <div class="lock-note">
+      🔒 <b>Locked.</b> Still needs {lock.roads.map((r) => roadById(w, r).name).join(', ')}: {fmtCurrency(priceOfAll(w, v, lock.roads))} in all. You have {v.balance}.
+      <div class="hint">To unlock a road, ride up to it with enough {CURRENCY.many} and pick it with Left / Right.</div>
     </div>
   );
 }
@@ -424,6 +461,20 @@ function Finished() {
       )}
       {test && <TestRideMarkers key={f.record.id} r={f.record} app={BUILD.version} />}
       {f.career && <CareerGains d={f.career} />}
+      {f.earned && !exploration.value?.openAll && (
+        <div class="pbs">
+          <b>+{fmtCurrency(f.earned.total)}</b>
+          <span class="hint"> · you have {exploration.value ? fmtCurrency(exploration.value.balance) : '…'}</span>
+          <ul class="plain">
+            {f.earned.firsts.map((x) => (
+              <li key={x.course}>
+                First time round {x.name}: {x.amount}
+              </li>
+            ))}
+            <li>Distance and climbing: {f.earned.ride}</li>
+          </ul>
+        </div>
+      )}
       {f.ftpEstimate != null && (
         <div class="pbs">
           <b>FTP test result: estimated FTP {f.ftpEstimate} W</b>
@@ -571,11 +622,12 @@ function FreeRideStart({ from, turn }: { from: { value: string }; turn: { value:
   const p = worldPlace.value;
   const w = builtInWorld();
   const shops = worldShops(w);
-  const on = shops.some((s) => s.id === from.value) ? from.value : p ? 'last' : shops[0]!.id;
+  const here = p && roadOpen(p.leg.road) ? p : null;
+  const on = shops.some((s) => s.id === from.value && roadOpen(s.road)) ? from.value : here ? 'last' : shops[0]!.id;
   return (
     <fieldset class="ghosts">
       <legend>Start from</legend>
-      {p && (
+      {here && p && (
         <label class="check">
           <input type="radio" name="free-start" checked={on === 'last'} onChange={() => (from.value = 'last')} />
           <span>
@@ -588,8 +640,9 @@ function FreeRideStart({ from, turn }: { from: { value: string }; turn: { value:
       )}
       {shops.map((s) => (
         <label key={s.id} class="check">
-          <input type="radio" name="free-start" checked={on === s.id} onChange={() => (from.value = s.id)} />
+          <input type="radio" name="free-start" checked={on === s.id} disabled={!roadOpen(s.road)} onChange={() => (from.value = s.id)} />
           <span>
+            {roadOpen(s.road) ? '' : '🔒 '}
             {s.name}{' '}
             <span class="hint">
               ({w.nodes.find((n) => n.id === s.near)!.name}, on {roadById(w, s.road).name})
@@ -749,8 +802,13 @@ function JunctionCallout({ j, d, controls }: { j: Junction; d: number; controls:
       </div>
       <div class="ways">
         {j.options.map((o, i) => (
-          <span key={o.leg.road} class={`way${i === j.choice ? ' on' : ''}`}>
-            <span class="arrow">{arrow(o.turn)}</span> {o.road} <span class="to">to {o.toward}</span>
+          <span key={`${o.leg.road}${o.turnBack ?? ''}`} class={`way${i === j.choice ? ' on' : ''}${o.locked && !o.locked.afford ? ' shut' : ''}`}>
+            <span class="arrow">{o.locked && !o.locked.afford ? '🔒' : o.turnBack ? '⟲' : arrow(o.turn)}</span> {o.turnBack ? 'Turn round' : o.road} <span class="to">to {o.toward}</span>
+            {o.locked && (
+              <span class="price">
+                {o.locked.afford ? (i === j.choice ? `Unlocks for ${fmtCurrency(o.locked.price)}` : `🔒 ${fmtCurrency(o.locked.price)}`) : `${fmtCurrency(o.locked.price)} to unlock`}
+              </span>
+            )}
             {o.course && <span class="course" title="Your course">★</span>}
             {o.starts && !onCourse && <span class="starts">{o.starts.join(' · ')}</span>}
           </span>
@@ -844,6 +902,7 @@ export function RideScene({
       {s && <Hud s={s} ftp={ftpW ?? undefined} tiles={hud} gear={gearTile} />}
       <div class="ride-mid">
         <WorkoutPanel s={s} workout={workout} controls={controls} chart={view !== 'chase'} />
+        {controls && <UnlockNote />}
         {s?.nav?.junction && <JunctionCallout j={s.nav.junction} d={s.distanceM} controls={controls} />}
         {s?.nav?.shop && s.nav.shop.inM > -10 && <ShopCallout shop={s.nav.shop} controls={controls} />}
         {s?.finish && <FinishCallout f={s.finish} />}
@@ -989,6 +1048,26 @@ function Riding() {
 
 export function RidePage({ go }: { go: (page: string) => void }) {
   return ride.value ? <Riding /> : <Setup key={activeSetup.value.id} go={go} />;
+}
+
+/** "Coast road unlocked", for a few seconds after riding onto it. */
+const UNLOCK_SHOWN_MS = 6000;
+function UnlockNote() {
+  const u = unlockedRoad.value;
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!u) return;
+    const t = setTimeout(() => tick((n) => n + 1), UNLOCK_SHOWN_MS + 50);
+    return () => clearTimeout(t);
+  }, [u?.at]);
+  if (!u || Date.now() - u.at > UNLOCK_SHOWN_MS) return null;
+  return (
+    <div class="climb-callout unlock-note" role="status">
+      <span aria-hidden="true">🔓</span>
+      <b>{u.name} unlocked</b>
+      <span class="hint">{u.price ? `−${fmtCurrency(u.price)}` : 'for this test ride only'}</span>
+    </div>
+  );
 }
 
 /** Brief "▲ 15 · Click up" after each shift, so you learn which button does what. */

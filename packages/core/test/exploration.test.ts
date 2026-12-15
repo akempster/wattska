@@ -1,0 +1,180 @@
+import { describe, expect, it } from 'vitest';
+import {
+  builtInWorld,
+  earnings,
+  ExploredGrid,
+  explorationView,
+  firstReward,
+  isRoadOpen,
+  lockableRoads,
+  missingRoads,
+  newExploration,
+  normaliseExploration,
+  riddenRoads,
+  RideEngine,
+  DEFAULT_PROFILE,
+  freeRideRoute,
+  RoadAccess,
+  roadById,
+  roadPrice,
+  START_COURSE,
+  startingView,
+  WorldNav,
+  type ExplorationView,
+} from '../src/index.ts';
+
+const w = builtInWorld();
+const withBalance = (balance: number, unlocked: string[] = []): ExplorationView => ({ ...startingView(w), balance, earned: balance, unlocked });
+const lengthOf = (id: string) => w.courses.find((c) => c.id === id)!.legs.reduce((a, l) => a + roadById(w, l.road).lengthM, 0);
+const lap = (id: string, courseId: string, startedAt: number, part = 1) => {
+  const m = Math.round(lengthOf(courseId) * part);
+  return { id, startedAt, distanceM: m, ascentM: 100, sections: [{ courseId, fromM: 0, toM: m, courseFromM: 0 }] };
+};
+
+describe('what is open', () => {
+  it('starts with one course, both ways, and the ring road', () => {
+    const v = startingView(w);
+    expect(w.courses.filter((c) => !missingRoads(w, v, c.id).length).map((c) => c.id)).toEqual([START_COURSE, `${START_COURSE}-reverse`]);
+    for (const r of w.roads.filter((x) => x.ringOf)) expect(isRoadOpen(w, v, r.id)).toBe(true);
+    expect(lockableRoads(w)).toHaveLength(9);
+  });
+
+  it('opens a road with its piece inside the ring, and a course once all its roads are', () => {
+    const v = { openAll: false, unlocked: ['high-street', 'orchard-road'] };
+    expect(isRoadOpen(w, v, 'high-street-end')).toBe(true);
+    expect(missingRoads(w, v, 'valley-orchard')).toEqual(['mill-lane']);
+    v.unlocked.push('mill-lane');
+    expect(missingRoads(w, v, 'valley-orchard')).toEqual([]);
+    expect(missingRoads(w, { openAll: true, unlocked: [] }, 'valley-grand')).toEqual([]);
+  });
+
+  it('makes each road dearer than the last', () => {
+    for (const r of lockableRoads(w)) expect(roadPrice(w, r, 3)).toBeGreaterThan(roadPrice(w, r, 0));
+    expect(roadPrice(w, 'hairpins', 0)).toBeGreaterThan(2 * roadPrice(w, 'mill-lane', 0));
+  });
+
+  it('reads back saved state, dropping what makes no sense', () => {
+    const s = { ...newExploration(5), unlocked: [{ road: 'mill-lane', cost: 80, at: 9 }] };
+    expect(normaliseExploration(JSON.parse(JSON.stringify(s)), w)).toEqual(s);
+    expect(normaliseExploration({ ...s, unlocked: [...s.unlocked, ...s.unlocked, { road: 'nowhere', cost: 1, at: 1 }, null] }, w)).toEqual(s);
+    expect(normaliseExploration(null, w)).toBeNull();
+  });
+});
+
+describe('earning', () => {
+  it('pays for the first time round each way, then only a little', () => {
+    const e = earnings(w, [lap('c', START_COURSE, 30), lap('a', START_COURSE, 10), lap('b', `${START_COURSE}-reverse`, 20), lap('old', START_COURSE, 1)], 5);
+    expect(e.map((x) => x.id)).toEqual(['a', 'b', 'c']);
+    expect(e[0]!.total).toBe(e[0]!.ride + firstReward(w, w.courses.find((c) => c.id === START_COURSE)!));
+    expect(e[1]!.firsts[0]!.amount).toBeLessThan(e[0]!.firsts[0]!.amount);
+    expect(e[2]!.firsts).toEqual([]);
+    expect(e[2]!.total).toBeGreaterThan(0);
+  });
+
+  it('needs the whole course in one go', () => {
+    expect(earnings(w, [lap('a', START_COURSE, 10, 0.9)], 0)[0]!.firsts).toEqual([]);
+  });
+
+  it('buys the first road after a ride round the first course', () => {
+    const [e] = earnings(w, [lap('a', START_COURSE, 10)], 0);
+    expect(e!.total).toBeGreaterThan(Math.min(...lockableRoads(w).map((r) => roadPrice(w, r, 0))));
+  });
+
+  it('never goes below nothing when a ride is deleted', () => {
+    const s = { ...newExploration(0), unlocked: [{ road: 'mill-lane', cost: 80, at: 9 }] };
+    expect(explorationView(w, s, [], [])).toMatchObject({ balance: 0, spent: 80, unlocked: ['mill-lane'] });
+  });
+});
+
+describe('riding with locked roads', () => {
+  // Down Willow lane to Willows, where the coast road is locked and Beech hill open.
+  const toWillows = { v: 2 as const, world: w.id, leg: { road: 'willow-lane', reverse: true }, alongM: 3000, at: 0 };
+  const start = (balance: number, unlocked: string[] = []) => WorldNav.free(toWillows, new RoadAccess(w, withBalance(balance, unlocked)));
+  const roads = (n: WorldNav) => n.legList.map((l) => l.road);
+
+  it('never plans onto a locked road, and passes over one that costs too much', () => {
+    const n = start(0);
+    expect(roads(n).slice(0, 2)).toEqual(['willow-lane', 'beech-hill']);
+    const j = n.junction(700)!;
+    expect(j.options.find((o) => o.leg.road === 'coast-road')!.locked).toMatchObject({ afford: false });
+    expect(n.choose(700, -1) || n.choose(700, 1)).toBe(false);
+    expect(n.snapshot(700).locked).toContain('coast-road');
+  });
+
+  it('buys a road as it is entered, not when it is picked', () => {
+    const n = start(1000);
+    expect(n.choose(700, -1) || n.choose(700, 1)).toBe(true);
+    expect(roads(n)[1]).toBe('coast-road');
+    expect(n.snapshot(700).locked).not.toContain('coast-road'); // the barrier opens ahead
+    n.update(900);
+    expect(n.unlocks).toEqual([]);
+    n.update(940);
+    expect(n.unlocks).toEqual([{ road: 'coast-road', price: roadPrice(w, 'coast-road', 0) }]);
+    n.update(950);
+    expect(n.unlocks).toHaveLength(1);
+  });
+
+  it('opens both sides of the ring road when a road is picked', () => {
+    const toVillage = { ...toWillows, leg: { road: 'willow-lane-end', reverse: false }, alongM: 100 };
+    const n = WorldNav.free(toVillage, new RoadAccess(w, withBalance(90)));
+    expect(n.choose(0, 1)).toBe(true); // over High street, which costs too much
+    expect(roads(n).slice(1, 3)).toEqual(['mill-lane-end', 'mill-lane']);
+    expect(n.snapshot(0).locked).not.toContain('mill-lane');
+    expect(n.junction(0)!.options.find((o) => o.leg.road === 'mill-lane-end')!.locked).toMatchObject({ afford: true });
+    n.update(200);
+    expect(n.unlocks).toHaveLength(1);
+  });
+
+  it('turns round where every way on is locked', () => {
+    // Along the coast road to the harbour: the estuary road is the only way on.
+    const len = roadById(w, 'coast-road').lengthM;
+    const toHarbour = { ...toWillows, leg: { road: 'coast-road', reverse: !(roadById(w, 'coast-road').to === 'harbour') }, alongM: Math.round(len - 600) };
+    const n = WorldNav.free(toHarbour, new RoadAccess(w, withBalance(1000, ['coast-road'])));
+    const [a, b] = n.legList;
+    expect(b!.road).toBe('coast-road');
+    expect(b!.reverse).toBe(!a!.reverse);
+    const j = n.junction(400)!;
+    expect(j.options.at(-1)).toMatchObject({ turnBack: true });
+    expect(j.choice).toBe(j.options.length - 1);
+    expect(n.route().turns).toHaveLength(1);
+    // The way on can still be bought, and changed back.
+    expect(n.choose(400, -1)).toBe(true);
+    expect(roads(n)[1]).toBe('estuary-road');
+    expect(n.route().turns ?? []).toHaveLength(0);
+    expect(n.choose(400, 1)).toBe(true);
+    expect(roads(n)[1]).toBe('coast-road');
+    n.update(700);
+    expect(n.unlocks).toEqual([]);
+  });
+
+  it('lets a test ride open anything, and everything stays open without access rules', () => {
+    const free = WorldNav.free(toWillows, new RoadAccess(w, withBalance(0), true));
+    expect(free.choose(700, -1) || free.choose(700, 1)).toBe(true);
+    expect(WorldNav.free(toWillows).snapshot(700).locked).toBeUndefined();
+  });
+
+  it('rides the engine round and round on open roads only', () => {
+    const access = new RoadAccess(w, withBalance(0));
+    const eng = new RideEngine({ route: freeRideRoute(), profile: DEFAULT_PROFILE, nav: WorldNav.free({ ...toWillows, alongM: 0 }, access), test: 'sim' });
+    eng.start(0);
+    for (let d = 0; d < 60_000; d += 200) eng.seek(d);
+    for (const l of eng.nav!.legList) expect(access.isOpen(l.road), l.road).toBe(true);
+  });
+});
+
+describe('explored grid', () => {
+  it('is clear round ridden roads and misty elsewhere, and clears as you ride', () => {
+    const g = new ExploredGrid(w, riddenRoads(w, [lap('a', START_COURSE, 1)]));
+    const mid = (road: string) => {
+      const p = roadById(w, road).pts;
+      return p[Math.floor(p.length / 2)]!;
+    };
+    expect(g.seen(mid('beech-hill').x, mid('beech-hill').z)).toBe(1);
+    const far = mid('hairpins');
+    expect(g.seen(far.x, far.z)).toBe(0);
+    const before = g.version;
+    g.rideTo(50, () => far);
+    expect(g.seen(far.x, far.z)).toBe(1);
+    expect(g.version).toBeGreaterThan(before);
+  });
+});

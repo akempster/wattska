@@ -1,8 +1,8 @@
 import { useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
-import { fmtDuration, fmtKm, MIN_COUNTED_S, type TestRideSummary } from '@neutron/core';
+import { fmtDuration, fmtKm, MIN_COUNTED_S, ownRoutesOpen, type TestRideSummary } from '@neutron/core';
 import { api, type Bests, type CurveBest, type RideIndexEntry } from '../api.ts';
-import { refreshRoutes, refreshWorkouts, routes, workouts } from '../store.ts';
+import { exploration, refreshRoutes, refreshWorkouts, routes, workouts } from '../store.ts';
 import { PowerCurveChart } from '../views/Charts.tsx';
 import { markersText } from '../views/TestRide.tsx';
 
@@ -198,7 +198,8 @@ export function RidesPage() {
       <TestRidesCard />
       <section class="card">
         <h3>Routes</h3>
-        <p class="hint">Import a GPX file. Elevation comes from the file, smoothed; DEM correction arrives in a later milestone.</p>
+        <p class="hint">Import a GPX file. Elevation comes from the file, smoothed; DEM correction arrives in a later milestone.
+          {exploration.value && !ownRoutesOpen(exploration.value) && ' Your own routes can be ridden once the second region opens, or with everything unlocked in Settings.'}</p>
         <input
           type="file"
           accept=".gpx,application/gpx+xml"

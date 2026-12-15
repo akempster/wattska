@@ -4,6 +4,7 @@
  * in the vertex shader, so it costs nothing on the CPU.
  */
 import * as THREE from 'three';
+import { addMist } from './mist.ts';
 import { WIND_DIR } from './turbines.ts';
 
 /** A route must climb at least this much (m) for its top to get a flag. */
@@ -69,6 +70,7 @@ export function summitFlag(x: number, y: number, z: number, colour = '#c8372d'):
   const uniforms = { uTime: { value: 0 }, uWind: { value: 1 } };
   const clothMat = new THREE.MeshLambertMaterial({ color: colour, side: THREE.DoubleSide });
   clothMat.onBeforeCompile = (sh) => {
+    addMist(sh);
     sh.uniforms.uTime = uniforms.uTime;
     sh.uniforms.uWind = uniforms.uWind;
     sh.vertexShader = sh.vertexShader

@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
 
+// These ride courses that start locked (exploring has its own test).
+test.beforeEach(({ request }) => request.put('/api/exploration', { data: { openAll: true } }).then(() => undefined));
+
 /**
  * Structured workout with the simulated trainer: ERG targets, skip and intensity
  * controls from the keyboard (as a Bluetooth remote would send), then the ride

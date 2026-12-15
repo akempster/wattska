@@ -5,7 +5,15 @@ import { registerLive } from './live.ts';
 import { RidePublisher, type MqttOptions } from './mqtt.ts';
 import {
   builtInWorld,
-  riddenRoads,
+  earnings,
+  explorationView,
+  lockableRoads,
+  newExploration,
+  normaliseExploration,
+  roadPrice,
+  type EarningRide,
+  type Exploration,
+  type RideEarning,
   careerDelta,
   ghostFromRecords,
   thinGhost,
@@ -267,13 +275,55 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     return { place };
   });
 
-  /** Which of the world's roads have been ridden, for the map. Test rides aren't in the index. */
-  app.get('/api/world-ridden', async () =>
-    riddenRoads(
-      builtInWorld(),
-      (await loadRides()).map((r) => ({ routeId: r.routeId, sections: r.sections, distanceM: r.summary.totalDistanceM ?? 0 })),
-    ),
-  );
+  // ------------------------------------------------------------- exploring
+  // Which roads are unlocked (docs/world.md). Begins the first time this version runs: rides before that earn nothing.
+  const world = builtInWorld();
+  const EXPLORATION = 'exploration.json';
+  const begun = newExploration(Date.now());
+  const readExploration = async (): Promise<Exploration> => normaliseExploration(await store.readJson<unknown>(EXPLORATION, null), world) ?? begun;
+  // A damaged file is left alone to be looked at, and must not stop the server.
+  if ((await store.readJson<unknown>(EXPLORATION, null).catch(() => 'damaged')) == null) await store.writeJson(EXPLORATION, begun);
+  const earningRide = (r: RideIndexEntry): EarningRide => ({
+    id: r.id,
+    startedAt: Date.parse(r.summary.startTime ?? r.uploadedAt),
+    distanceM: r.summary.totalDistanceM ?? 0,
+    ascentM: r.summary.totalAscentM ?? 0,
+    sections: r.sections,
+  });
+  const exploring = async (s?: Exploration) =>
+    explorationView(
+      world,
+      s ?? (await readExploration()),
+      (await countedRides()).map(earningRide),
+      (await loadRides()).map((r) => ({ ...earningRide(r), routeId: r.routeId })),
+    );
+  app.get('/api/exploration', async () => exploring());
+  app.put('/api/exploration', async (req, reply) => {
+    const { openAll } = (req.body ?? {}) as { openAll?: unknown };
+    if (typeof openAll !== 'boolean') return reply.code(400).send({ error: 'openAll must be true or false' });
+    const next = { ...(await readExploration()), openAll };
+    await store.writeJson(EXPLORATION, next);
+    return exploring(next);
+  });
+  // One at a time: two devices can't spend the same currency.
+  let unlocking: Promise<unknown> = Promise.resolve();
+  app.post('/api/exploration/unlock', async (req, reply) => {
+    const { road } = (req.body ?? {}) as { road?: unknown };
+    if (typeof road !== 'string' || !lockableRoads(world).includes(road)) return reply.code(400).send({ error: 'not a road that can be unlocked' });
+    const buy = async () => {
+      const s = await readExploration();
+      const now = await exploring(s);
+      if (now.unlocked.includes(road)) return now; // sent twice
+      const cost = roadPrice(world, road, s.unlocked.length);
+      if (cost > now.balance) return null;
+      const next = { ...s, unlocked: [...s.unlocked, { road, cost, at: Date.now() }] };
+      await store.writeJson(EXPLORATION, next);
+      return exploring(next);
+    };
+    const bought = unlocking.then(buy, buy);
+    unlocking = bought.catch(() => {});
+    return (await bought) ?? reply.code(409).send({ error: 'not enough to unlock this road' });
+  });
 
   // ------------------------------------------------------------- rides
   const readRides = () => store.readJson<RideIndexEntry[]>('rides.json', []);
@@ -357,7 +407,8 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     rides.sort((a, b) => (b.summary.startTime ?? '').localeCompare(a.summary.startTime ?? ''));
     await store.writeJson('rides.json', rides);
     const career = careerDelta(before, computeCareer(rides.filter(counts).map(careerRide)), entry.id);
-    return reply.code(201).send({ ride: entry, duplicate: false, pbs, career });
+    const earned: RideEarning | undefined = earnings(world, rides.filter(counts).map(earningRide), (await readExploration()).since).find((e) => e.id === entry.id);
+    return reply.code(201).send({ ride: entry, duplicate: false, pbs, career, ...(earned ? { earned } : {}) });
   });
 
   app.get('/api/rides', async () => ({ rides: await loadRides() }));

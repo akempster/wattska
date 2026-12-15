@@ -1,0 +1,310 @@
+/**
+ * Exploring a world: most of its roads start locked, and are opened with a
+ * currency earned by riding (docs/world.md). What's unlocked is kept on the
+ * server; what's been earned is worked out from the saved rides, so it can't
+ * drift, and test rides never count.
+ */
+import type { CourseSection } from './nav.ts';
+import { riddenRoads, type Ridden } from './ridden.ts';
+import { roadById, type Course, type World } from './world.ts';
+
+/** What the currency is called. Only here: code and saved data say "currency", so it can be renamed. */
+export const CURRENCY = { one: 'Gel', many: 'Gels' } as const;
+export const fmtCurrency = (n: number): string => `${Math.round(n)} ${Math.round(n) === 1 ? CURRENCY.one : CURRENCY.many}`;
+
+/** Open from the start: one loop from the village. */
+const START_ROADS = ['willow-lane', 'beech-hill', 'old-drove'];
+/** The course they make. */
+export const START_COURSE = 'valley-beeches';
+
+/** How much a road is worth seeing, set by hand: sights and character that can't be worked out from its shape. */
+const APPEAL: Record<string, number> = { 'mill-lane': 0.9, 'estuary-road': 1, 'coast-road': 1.1, 'west-ramp': 1, 'east-ramp': 1, 'high-street': 0.9, 'orchard-road': 1, hairpins: 1.4, 'ridge-road': 1.2 };
+
+const INNER = /-end$/;
+/** What's unlocked together: a road and the piece of it inside the ring road are one. Null for ring roads, which are always open. */
+export function roadKey(world: World, road: string): string | null {
+  return roadById(world, road).ringOf ? null : road.replace(INNER, '');
+}
+
+/** Roads that can be unlocked, by key. */
+export const lockableRoads = (world: World): string[] => [...new Set(world.roads.map((r) => roadKey(world, r.id)))].filter((k): k is string => !!k && !START_ROADS.includes(k));
+
+/** Saved state of one rider's exploring. */
+export interface Exploration {
+  v: 1;
+  /** When exploring began (epoch ms): only rides started after it earn anything. */
+  since: number;
+  unlocked: { road: string; cost: number; at: number }[];
+  /** The rider turned locking off. */
+  openAll: boolean;
+}
+
+export const newExploration = (now: number): Exploration => ({ v: 1, since: now, unlocked: [], openAll: false });
+
+export function normaliseExploration(raw: unknown, world: World): Exploration | null {
+  const r = raw as Partial<Exploration> | null;
+  if (!r || typeof r !== 'object' || typeof r.since !== 'number' || !Number.isFinite(r.since)) return null;
+  const can = lockableRoads(world);
+  const seen = new Set<string>();
+  const unlocked = (Array.isArray(r.unlocked) ? r.unlocked : []).filter(
+    (u) => !!u && can.includes(u.road) && !seen.has(u.road) && !!seen.add(u.road) && Number.isFinite(u.cost) && u.cost >= 0 && Number.isFinite(u.at),
+  );
+  return { v: 1, since: r.since, unlocked: unlocked.map((u) => ({ road: u.road, cost: u.cost, at: u.at })), openAll: r.openAll === true };
+}
+
+// ------------------------------------------------------------- earning
+
+const climbOf = (pts: { ele: number }[]) => pts.slice(1).reduce((a, p, i) => a + Math.max(0, p.ele - pts[i]!.ele), 0);
+
+function courseSize(world: World, c: Course): { lengthM: number; climbM: number } {
+  let lengthM = 0;
+  let climbM = 0;
+  for (const l of c.legs) {
+    const r = roadById(world, l.road);
+    lengthM += r.lengthM;
+    climbM += climbOf(l.reverse ? [...r.pts].reverse() : r.pts);
+  }
+  return { lengthM, climbM };
+}
+
+/** For completing a course the first time; the other way round earns half that. */
+export function firstReward(world: World, c: Course): number {
+  const { lengthM, climbM } = courseSize(world, c);
+  const full = (lengthM / 1000) * 8 + climbM / 5;
+  return Math.round(c.id.endsWith('-reverse') ? full / 2 : full);
+}
+
+/** A little for every ride: distance and climbing. */
+export const rideReward = (distanceM: number, ascentM: number): number => Math.round((distanceM / 1000) * 2 + ascentM / 25);
+
+export interface EarningRide {
+  id: string;
+  startedAt: number;
+  distanceM: number;
+  ascentM: number;
+  sections?: CourseSection[];
+}
+
+export interface RideEarning {
+  id: string;
+  ride: number;
+  firsts: { course: string; name: string; amount: number }[];
+  total: number;
+}
+
+/** What each ride earned, oldest first. */
+export function earnings(world: World, rides: EarningRide[], since: number): RideEarning[] {
+  const done = new Set<string>();
+  const size = new Map(world.courses.map((c) => [c.id, courseSize(world, c).lengthM]));
+  return rides
+    .filter((r) => r.startedAt >= since)
+    .sort((a, b) => a.startedAt - b.startedAt)
+    .map((r) => {
+      const firsts: RideEarning['firsts'] = [];
+      for (const c of world.courses) {
+        if (done.has(c.id)) continue;
+        // All the way round in one go, from wherever on it you joined.
+        if (!r.sections?.some((s) => s.courseId === c.id && Math.min(s.toM, r.distanceM) - s.fromM >= size.get(c.id)! * 0.99)) continue;
+        done.add(c.id);
+        firsts.push({ course: c.id, name: c.name, amount: firstReward(world, c) });
+      }
+      const ride = rideReward(r.distanceM, r.ascentM);
+      return { id: r.id, ride, firsts, total: ride + firsts.reduce((a, f) => a + f.amount, 0) };
+    });
+}
+
+// ------------------------------------------------------------ spending
+
+/** Each road unlocked makes the next this much dearer. */
+const DEARER = 0.15;
+
+/** What a road costs after `bought` others: length, climbing and appeal. */
+export function roadPrice(world: World, key: string, bought: number): number {
+  const parts = world.roads.filter((r) => roadKey(world, r.id) === key);
+  const lengthM = parts.reduce((a, r) => a + r.lengthM, 0);
+  const climbM = parts.reduce((a, r) => a + Math.max(climbOf(r.pts), climbOf([...r.pts].reverse())), 0);
+  const base = ((lengthM / 1000) * 20 + climbM / 3.5) * (APPEAL[key] ?? 1);
+  return Math.round((base * (1 + DEARER * bought)) / 5) * 5;
+}
+
+/** Everything a client needs: sent by the server, and kept on the device for when it's offline. */
+export interface ExplorationView {
+  since: number;
+  openAll: boolean;
+  /** Keys of unlocked roads. */
+  unlocked: string[];
+  earned: number;
+  spent: number;
+  balance: number;
+  /** Roads explored: ridden since exploring began (ever, with everything unlocked). */
+  ridden: Ridden;
+}
+
+export function explorationView(world: World, s: Exploration, rides: EarningRide[], allRides: { routeId?: string; sections?: CourseSection[]; distanceM: number; startedAt: number }[]): ExplorationView {
+  const earned = earnings(world, rides, s.since).reduce((a, e) => a + e.total, 0);
+  const spent = s.unlocked.reduce((a, u) => a + u.cost, 0);
+  return {
+    since: s.since,
+    openAll: s.openAll,
+    unlocked: s.unlocked.map((u) => u.road),
+    earned,
+    spent,
+    // A deleted ride can leave less earned than spent.
+    balance: Math.max(0, earned - spent),
+    ridden: riddenRoads(world, s.openAll ? allRides : allRides.filter((r) => r.startedAt >= s.since)),
+  };
+}
+
+type Opened = Pick<ExplorationView, 'openAll' | 'unlocked'>;
+
+export function isRoadOpen(world: World, v: Opened, road: string): boolean {
+  if (v.openAll) return true;
+  const k = roadKey(world, road);
+  return k == null || START_ROADS.includes(k) || v.unlocked.includes(k);
+}
+
+/** Keys of the roads a course still needs, in the order ridden. Empty: it's open. */
+export function missingRoads(world: World, v: Opened, courseId: string): string[] {
+  const c = world.courses.find((x) => x.id === courseId);
+  if (!c) return [];
+  return [...new Set(c.legs.filter((l) => !isRoadOpen(world, v, l.road)).map((l) => roadKey(world, l.road)!))];
+}
+
+/** What unlocking these roads one after another comes to. */
+export const priceOfAll = (world: World, v: Opened, roads: string[]): number => roads.reduce((a, r, i) => a + roadPrice(world, r, v.unlocked.length + i), 0);
+
+/** The rider's own routes open with the second region, which isn't built yet (NEU-17). */
+export const ownRoutesOpen = (v: Pick<ExplorationView, 'openAll'>): boolean => v.openAll;
+
+/** A road bought during a ride. */
+export interface Unlock {
+  /** Its key (roadKey). */
+  road: string;
+  price: number;
+}
+
+/** Which roads a ride may take, what the others cost, and what's been bought on the way. */
+export class RoadAccess {
+  private readonly opened = new Set<string>();
+  private spent = 0;
+  private readonly world: World;
+  private readonly view: ExplorationView;
+  private readonly free: boolean;
+
+  /** `free`: a test ride, which can open any road and spends nothing. */
+  constructor(world: World, view: ExplorationView, free = false) {
+    this.world = world;
+    this.view = view;
+    this.free = free;
+  }
+
+  isOpen(road: string): boolean {
+    return isRoadOpen(this.world, this.view, road) || this.opened.has(roadKey(this.world, road)!);
+  }
+
+  price(road: string): number {
+    return roadPrice(this.world, roadKey(this.world, road)!, this.view.unlocked.length + this.opened.size);
+  }
+
+  canAfford(road: string): boolean {
+    return this.free || this.price(road) <= this.view.balance - this.spent;
+  }
+
+  /** Open a locked road, paying for it. Null if it was open already. */
+  unlock(road: string): Unlock | null {
+    if (this.isOpen(road)) return null;
+    const price = this.price(road);
+    const key = roadKey(this.world, road)!;
+    this.opened.add(key);
+    if (!this.free) this.spent += price;
+    return { road: key, price };
+  }
+}
+
+/** Before the server has ever answered: only the starting roads. */
+export const startingView = (world: World): ExplorationView => ({ since: 0, openAll: false, unlocked: [], earned: 0, spent: 0, balance: 0, ridden: riddenRoads(world, []) });
+
+// ---------------------------------------------------------- seen so far
+
+/** One square of the explored grid (m), how far riding clears the mist to each side, and over how much it thins out. */
+const CELL_M = 50;
+const CLEAR_M = 350;
+const EDGE_M = 350;
+/** Round a rider on their first time along a road it opens up only this much, and further once the ride is saved. */
+const RIDER_CLEAR_M = 90;
+const RIDER_EDGE_M = 260;
+/** Clear a spot this often along a road (m). */
+const STEP_M = 100;
+/** And this often under the rider, so it rolls back smoothly. */
+const RIDE_STEP_M = 25;
+
+/** How much of the world has been seen, as a grid from above: 0 is mist, 255 is clear. */
+export class ExploredGrid {
+  readonly x0: number;
+  readonly z0: number;
+  readonly cellM = CELL_M;
+  readonly w: number;
+  readonly h: number;
+  readonly cells: Uint8Array;
+  /** Goes up whenever something clears. */
+  version = 0;
+  private rideD = 0;
+
+  constructor(world: World, ridden: Ridden) {
+    const pad = CLEAR_M + EDGE_M + CELL_M;
+    const all = world.roads.flatMap((r) => r.pts);
+    this.x0 = Math.min(...all.map((p) => p.x)) - pad;
+    this.z0 = Math.min(...all.map((p) => p.z)) - pad;
+    this.w = Math.ceil((Math.max(...all.map((p) => p.x)) + pad - this.x0) / CELL_M);
+    this.h = Math.ceil((Math.max(...all.map((p) => p.z)) + pad - this.z0) / CELL_M);
+    this.cells = new Uint8Array(this.w * this.h);
+    for (const [road, parts] of Object.entries(ridden.roads)) {
+      const r = world.roads.find((x) => x.id === road);
+      if (!r) continue; // a newer server's road
+      let s = 0;
+      let next = -Infinity;
+      r.pts.forEach((p, i) => {
+        if (i) s += Math.hypot(p.x - r.pts[i - 1]!.x, p.z - r.pts[i - 1]!.z);
+        if (s < next || !parts.some(([a, b]) => s >= a - 1 && s <= b + 1)) return;
+        this.clear(p.x, p.z);
+        next = s + STEP_M;
+      });
+    }
+  }
+
+  /** The mist lifts round a point. */
+  clear(x: number, z: number, clearM = CLEAR_M, edgeM = EDGE_M): void {
+    const reach = clearM + edgeM;
+    const i0 = Math.max(0, Math.floor((x - reach - this.x0) / CELL_M));
+    const i1 = Math.min(this.w - 1, Math.ceil((x + reach - this.x0) / CELL_M));
+    const j0 = Math.max(0, Math.floor((z - reach - this.z0) / CELL_M));
+    const j1 = Math.min(this.h - 1, Math.ceil((z + reach - this.z0) / CELL_M));
+    let changed = false;
+    for (let j = j0; j <= j1; j++)
+      for (let i = i0; i <= i1; i++) {
+        const d = Math.hypot(this.x0 + (i + 0.5) * CELL_M - x, this.z0 + (j + 0.5) * CELL_M - z);
+        const v = Math.round(255 * Math.max(0, Math.min(1, (reach - d) / edgeM)));
+        const k = j * this.w + i;
+        if (v > this.cells[k]!) {
+          this.cells[k] = v;
+          changed = true;
+        }
+      }
+    if (changed) this.version++;
+  }
+
+  /** Clear along the ride so far. `at` gives the ground position at a ride distance. */
+  rideTo(d: number, at: (d: number) => { x: number; z: number }): void {
+    for (; this.rideD <= d; this.rideD += RIDE_STEP_M) {
+      const p = at(this.rideD);
+      this.clear(p.x, p.z, RIDER_CLEAR_M, RIDER_EDGE_M);
+    }
+  }
+
+  /** 0 (mist) to 1 (clear) at a point. */
+  seen(x: number, z: number): number {
+    const i = Math.floor((x - this.x0) / CELL_M);
+    const j = Math.floor((z - this.z0) / CELL_M);
+    return i < 0 || j < 0 || i >= this.w || j >= this.h ? 0 : this.cells[j * this.w + i]! / 255;
+  }
+}

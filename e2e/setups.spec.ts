@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
 
+// These ride courses that start locked (exploring has its own test).
+test.beforeEach(({ request }) => request.put('/api/exploration', { data: { openAll: true } }).then(() => undefined));
+
 /** A new setup is saved on the server, chosen on the Ride page and changes the ride screen. */
 test('setups: copy, trim the HUD, ride with it', async ({ page, request }) => {
   await page.goto('/#settings/setups');

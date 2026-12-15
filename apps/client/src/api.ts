@@ -1,4 +1,4 @@
-import type { GhostTrack, LiveFrame, RideRecord, TestRideSummary, BuildInfo, Career, CareerDelta, FitDetail, FitSummary, RiderProfile, Route, RouteSummary, Setup, Workout, WorkoutSummary, Ridden, WorldPlace } from '@neutron/core';
+import type { GhostTrack, LiveFrame, RideRecord, TestRideSummary, BuildInfo, Career, CareerDelta, FitDetail, FitSummary, RiderProfile, Route, RouteSummary, Setup, Workout, WorkoutSummary, ExplorationView, RideEarning, WorldPlace } from '@neutron/core';
 import { BUILD } from './build.ts';
 import type { Trace } from '@neutron/devices';
 
@@ -92,8 +92,15 @@ export const api = {
       method: 'POST',
       headers: { 'content-type': 'application/octet-stream' },
       body: fit as Uint8Array<ArrayBuffer>,
-    }).then((r) => json<{ ride: RideIndexEntry; duplicate: boolean; pbs: PersonalBest[]; career?: CareerDelta }>(r)),
-  worldRidden: () => call('/api/world-ridden', { cache: 'no-store' }).then((r) => json<Ridden>(r)),
+    }).then((r) => json<{ ride: RideIndexEntry; duplicate: boolean; pbs: PersonalBest[]; career?: CareerDelta; earned?: RideEarning }>(r)),
+  exploration: () => call('/api/exploration', { cache: 'no-store' }).then((r) => json<ExplorationView>(r)),
+  setOpenAll: (openAll: boolean) =>
+    call('/api/exploration', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ openAll }) }).then((r) => json<ExplorationView>(r)),
+  /** Null when the server turns it down (not enough to pay for it). */
+  unlockRoad: (road: string) =>
+    call('/api/exploration/unlock', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ road }) }).then((r) =>
+      r.status === 409 || r.status === 400 ? null : json<ExplorationView>(r),
+    ),
   getPlace: () => call('/api/world-state', { cache: 'no-store' }).then((r) => json<{ place: WorldPlace | null }>(r)),
   putPlace: (place: WorldPlace) =>
     call('/api/world-state', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(place) }).then((r) =>

@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { DEFAULT_PROFILE, encodeFit, encodeSections, RideEngine } from '@neutron/core';
+import { builtInWorld, courseRoute, DEFAULT_PROFILE, encodeFit, encodeSections, RideEngine } from '@neutron/core';
 import { buildApp } from '../src/app.ts';
 import { allRoutes } from '../../../packages/core/test/fixtures.ts';
 
@@ -25,6 +25,20 @@ function fakeRideFit(watts = 200, seconds = 150, startHour = 9, routeIndex = 1):
   for (let i = 0; i < seconds * 10; i++) {
     now += 100;
     eng.pushTelemetry({ powerW: watts, heartRateBpm: 130, cadenceRpm: 88 }, now);
+    eng.tick(now);
+  }
+  return encodeFit(eng.finish(now));
+}
+
+/** A few minutes' riding that ends `distanceM` along the road. */
+function longRideFit(startedAt: number, distanceM: number): Uint8Array {
+  const eng = new RideEngine({ route: allRoutes().find((r) => r.id === 'valley-beeches')!, profile: DEFAULT_PROFILE, test: 'sim' });
+  let now = startedAt;
+  eng.start(now);
+  for (let i = 0; i < 2000; i++) {
+    now += 100;
+    if (i === 1500) eng.seek(distanceM);
+    eng.pushTelemetry({ powerW: 200 }, now);
     eng.tick(now);
   }
   return encodeFit(eng.finish(now));
@@ -108,19 +122,43 @@ describe('server API', () => {
     expect(r.json().ok).toBe(true);
   });
 
-  it('says which of the world\'s roads saved rides covered', async () => {
-    const ridden = async () => (await app.inject({ method: 'GET', url: '/api/world-ridden' })).json();
-    expect(await ridden()).toMatchObject({ roads: {}, riddenM: 0 });
-    const headers = { 'content-type': 'application/octet-stream' };
-    const q = new URLSearchParams({ route: 'valley-river', sections: encodeSections([{ courseId: 'valley-river', fromM: 0, toM: 400, courseFromM: 1000 }]) });
-    const r = await app.inject({ method: 'POST', url: `/api/rides?${q}`, headers, payload: Buffer.from(fakeRideFit()) });
-    const m = await ridden();
-    expect(m.riddenM).toBeGreaterThan(0);
-    expect(m.riddenM).toBeLessThanOrEqual(400);
-    expect(Object.keys(m.roads)).toEqual(['mill-lane']);
-    // Deleting the ride takes it off the map.
-    await app.inject({ method: 'DELETE', url: `/api/rides/${r.json().ride.id}` });
-    expect(await ridden()).toMatchObject({ roads: {}, riddenM: 0 });
+  it('keeps what is unlocked, and works out the balance from saved rides', async () => {
+    const d = await mkdtemp(join(tmpdir(), 'neutron-x-'));
+    const app = await buildApp({ dataDir: d });
+    const view = async () => (await app.inject({ method: 'GET', url: '/api/exploration' })).json();
+    const unlock = (road: string) => app.inject({ method: 'POST', url: '/api/exploration/unlock', payload: { road } });
+    const upload = async (startedAt: number) => {
+      const headers = { 'content-type': 'application/octet-stream' };
+      const beeches = builtInWorld().courses.find((c) => c.id === 'valley-beeches')!;
+      const lengthM = courseRoute(builtInWorld(), beeches).lengthM;
+      const q = new URLSearchParams({ route: 'valley-beeches', sections: encodeSections([{ courseId: 'valley-beeches', fromM: 0, toM: lengthM, courseFromM: 0 }]) });
+      return (await app.inject({ method: 'POST', url: `/api/rides?${q}`, headers, payload: Buffer.from(longRideFit(startedAt, lengthM)) })).json();
+    };
+    expect(await view()).toMatchObject({ openAll: false, unlocked: [], earned: 0, balance: 0, ridden: { riddenM: 0 } });
+    expect((await unlock('mill-lane')).statusCode).toBe(409);
+    expect((await unlock('beech-hill')).statusCode).toBe(400); // open from the start
+
+    // A ride from before exploring began earns nothing, and clears nothing.
+    expect((await upload(Date.now() - 86_400_000)).earned).toBeUndefined();
+    expect(await view()).toMatchObject({ earned: 0, ridden: { riddenM: 0 } });
+
+    const r = await upload(Date.now() + 1000);
+    expect(r.earned.firsts).toMatchObject([{ course: 'valley-beeches' }]);
+    let v = await view();
+    expect(v.balance).toBe(r.earned.total);
+    expect(Object.keys(v.ridden.roads)).toContain('beech-hill');
+
+    v = (await unlock('mill-lane')).json();
+    expect(v.unlocked).toEqual(['mill-lane']);
+    expect(v.balance).toBe(v.earned - v.spent);
+    expect((await unlock('mill-lane')).json().spent).toBe(v.spent); // sent twice, paid once
+    expect((await unlock('hairpins')).statusCode).toBe(409);
+
+    v = (await app.inject({ method: 'PUT', url: '/api/exploration', payload: { openAll: true } })).json();
+    expect(v).toMatchObject({ openAll: true, unlocked: ['mill-lane'] });
+    expect((await app.inject({ method: 'PUT', url: '/api/exploration', payload: {} })).statusCode).toBe(400);
+    await app.close();
+    await rm(d, { recursive: true, force: true });
   });
 
   it('rejects junk FIT uploads', async () => {
