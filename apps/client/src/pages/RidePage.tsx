@@ -881,6 +881,15 @@ function Riding() {
           <>
             <button onClick={togglePause}>{s.state === 'paused' ? 'Resume' : 'Pause'}</button>
             <button onClick={() => controlAction('lap')}>Lap</button>
+            {s.turnRound && (
+              <button
+                disabled={s.turnRound !== 'ok'}
+                title={s.turnRound === 'junction' ? 'Too close to a junction' : s.turnRound === 'soon' ? 'Ride on a little first' : 'Head back the way you came'}
+                onClick={() => controlAction('turn-round')}
+              >
+                ⟲ {s.turnRound === 'junction' ? 'No turning at a junction' : 'Turn round'}
+              </button>
+            )}
             {s.mode !== 'workout' && (
               <div class="seg small">
                 <button class={s.mode === 'sim' ? 'on' : ''} onClick={() => setMode('sim')}>

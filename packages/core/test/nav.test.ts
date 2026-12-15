@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { builtInWorld, DEFAULT_PROFILE, describePlace, elevationAt, freeRideId, legPoints, navRoute, normalisePlace, courseDirection, isReversed, turnedRound, villageStart, RideEngine, routePath, WorldNav, type Route, type WorldPlace } from '../src/index.ts';
+import { builtInWorld, DEFAULT_PROFILE, gradeAt, pathPose, describePlace, elevationAt, freeRideId, legPoints, navRoute, normalisePlace, courseDirection, isReversed, turnedRound, villageStart, RideEngine, routePath, WorldNav, type Route, type WorldPlace } from '../src/index.ts';
 import { allRoutes } from './fixtures.ts';
 
 const world = builtInWorld();
@@ -264,7 +264,7 @@ describe('free ride', () => {
 
   it('goes straight on at a junction, and Left/Right still choose', () => {
     const nav = WorldNav.free(at('old-drove', 100));
-    const end = nav.legList[0]!.lengthM - 100;
+    const end = nav.legList[0]!.lengthM; // from 100 m along it
     nav.update(end - 50);
     const j = nav.junction(end - 50)!;
     expect(j.atD).toBeCloseTo(end, 3);
@@ -300,7 +300,7 @@ describe('free ride', () => {
     expect(s.fromM).toBe(0);
     const before = ['mill-lane', 'estuary-road', 'coast-road'].reduce((a, r) => a + new WorldNav(world, null, [{ road: r, reverse: false }]).legList[0]!.lengthM, 0);
     expect(s.courseFromM).toBeCloseTo(before + 3000, 0);
-    expect(first.startD).toBe(-3000);
+    expect(first).toMatchObject({ startD: 0, beginM: 3000 });
   });
 
   it('laps at the village line, with none behind the start', () => {
@@ -365,5 +365,135 @@ describe('the other way round', () => {
     expect(Math.abs(turnedRound(t).alongM - 1500)).toBeLessThanOrEqual(1);
     expect(villageStart().leg).toEqual({ road: 'mill-lane', reverse: false });
     expect(villageStart(true).leg).toEqual({ road: 'willow-lane', reverse: true });
+  });
+});
+
+describe('turning round', () => {
+  const D = 1503.7; // between two 10 m road points
+  const turned = (id = 'valley-pass', d = D) => {
+    const nav = new WorldNav(world, course(id));
+    nav.update(d);
+    const before = nav.route();
+    expect(nav.turnRound(d)).toBe(true);
+    return { nav, before, after: nav.route() };
+  };
+
+  it('goes back along the same road, at the same heights, with distance counting up', () => {
+    const { before, after } = turned();
+    const [pb, pa] = [routePath(before), routePath(after)];
+    for (const x of [0, 0.5, 3, 4.5, 8, 15, 40, 300, 1000]) {
+      const out = pathPose(before, pb, D - x);
+      const back = pathPose(after, pa, D + x + 0.1);
+      expect(Math.hypot(out.x - back.x, out.z - back.z), `${x} m back`).toBeLessThan(0.6);
+      expect(Math.cos(out.heading - back.heading), `${x} m back, heading`).toBeLessThan(-0.99);
+      expect(Math.abs(elevationAt(before, D - x) - elevationAt(after, D + x))).toBeLessThan(0.15);
+      // The road already ridden hasn't moved.
+      const same = pathPose(after, pa, D - x - 0.1);
+      expect(Math.hypot(out.x - same.x, out.z - same.z), `${x} m before`).toBeLessThan(0.6);
+      expect(Math.cos(out.heading - same.heading)).toBeGreaterThan(0.99);
+    }
+  });
+
+  it('turns an uphill into the same downhill, with nothing odd at the turn', () => {
+    const { before, after } = turned('valley-hairpins', 8000 + 3.7);
+    const d = 8003.7;
+    const up = gradeAt(before, d - 20, 20, 0);
+    expect(up).toBeGreaterThan(0.02);
+    expect(gradeAt(after, d + 20, 20, 0)).toBeCloseTo(-up, 2);
+    for (let x = 0; x < 30; x += 0.7) {
+      expect(gradeAt(after, d + x)).toBeLessThan(0);
+      expect(gradeAt(after, d + x)).toBeGreaterThan(-0.1);
+      expect(gradeAt(after, d - x - 0.1)).toBeGreaterThan(0);
+    }
+  });
+
+  it('files the stretch before it under the course, and the way back under courses going that way', () => {
+    const { nav } = turned();
+    nav.update(D + 500);
+    expect(nav.courseDistance(D - 10)).not.toBeNull();
+    expect(nav.courseDistance(D + 10)).toBeNull();
+    const secs = nav.sections(D + 500);
+    expect(secs.filter((s) => s.courseId === 'valley-pass')).toMatchObject([{ fromM: 0, courseFromM: 0 }]);
+    expect(secs.find((s) => s.courseId === 'valley-pass')!.toM).toBeCloseTo(D, 6);
+    const back = secs.find((s) => s.courseId === 'valley-pass-reverse')!;
+    expect(back.fromM).toBeCloseTo(D, 6);
+    expect(back.courseFromM).toBeGreaterThan(1); // joined part way, so never a ghost from the start
+    // Back at the village, the ways on are offered as usual.
+    expect(nav.junction(2 * D - 100)!.name).toBe('Village');
+  });
+
+  it('turns back again on the spot as if nothing happened, and can turn many times along the way', () => {
+    const { nav, before } = turned();
+    expect(nav.turnRound(D)).toBe(true);
+    expect(nav.route().turns).toBeUndefined();
+    expect(nav.route().points.slice(0, 300)).toEqual(before.points.slice(0, 300));
+    expect(nav.courseDistance(D + 100)).not.toBeNull();
+    let d = D;
+    const p0 = pathPose(before, routePath(before), D);
+    for (let i = 0; i < 6; i++) {
+      expect(nav.turnRound(d)).toBe(true);
+      d += 33.3;
+    }
+    expect(nav.route().turns).toHaveLength(6);
+    const p = pathPose(nav.route(), routePath(nav.route()), d);
+    expect(Math.hypot(p.x - p0.x, p.z - p0.z)).toBeLessThan(1.5);
+  });
+
+  it('says why it cannot turn: near a junction, or just after the start or a turn', () => {
+    const nav = new WorldNav(world, course('valley-pass'));
+    const end = nav.legList[0]!.lengthM;
+    nav.update(end);
+    expect(nav.canTurn(10)).toBe('soon');
+    expect(nav.canTurn(50)).toBe('junction');
+    expect(nav.canTurn(end - 50)).toBe('junction');
+    expect(nav.canTurn(end + 50)).toBe('junction');
+    expect(nav.canTurn(end + 200)).toBe('ok');
+    expect(nav.turnRound(end - 50)).toBe(false);
+    nav.turnRound(1000);
+    expect(nav.canTurn(1010)).toBe('soon');
+    expect(nav.canTurn(1030)).toBe('ok');
+  });
+
+  it('is the same road on a watch screen, and a free ride carries on from the way back', () => {
+    const { nav, after } = turned();
+    expect(navRoute(JSON.parse(JSON.stringify(nav.snapshot(D))))).toEqual(after);
+    const free = WorldNav.free({ world: world.id, leg: { road: 'coast-road', reverse: false }, alongM: 2000, at: 1 });
+    free.turnRound(500);
+    const place = free.placeAt(700, 2)!;
+    const len = new WorldNav(world, null, [place.leg]).legList[0]!.lengthM;
+    expect(place.leg).toEqual({ road: 'coast-road', reverse: true });
+    expect(place.alongM).toBe(Math.round(len - 2500 + 200));
+  });
+
+  it('only works when stopped, and sets off again from a standstill', () => {
+    const eng = new RideEngine({ route: route('valley-river'), profile: DEFAULT_PROFILE });
+    expect(eng.turnRound()).toBe(false);
+    eng.start(0);
+    let t = 0;
+    const ride = (toM: number) => {
+      while (eng.distanceM < toM) {
+        t += 100;
+        eng.pushTelemetry({ powerW: 250, cadenceRpm: 90 }, t);
+        eng.tick(t);
+      }
+    };
+    ride(600);
+    expect(eng.snapshot(t).turnRound).toBeUndefined();
+    expect(eng.turnRound()).toBe(false);
+    eng.pause(t);
+    expect(eng.snapshot(t).turnRound).toBe('ok');
+    const at = eng.distanceM;
+    expect(eng.turnRound()).toBe(true);
+    expect(eng.speedMs).toBe(0);
+    expect(eng.distanceM).toBe(at);
+    eng.resume(t);
+    ride(900);
+    const rec = eng.finish(t);
+    expect(rec.stats.distanceM).toBeGreaterThan(890);
+    expect(rec.sections!.map((x) => x.courseId)).toContain('valley-river-reverse');
+    // A plain route has nowhere to turn.
+    const gpx = new RideEngine({ route: route('flat'), profile: DEFAULT_PROFILE });
+    gpx.start(0);
+    expect(gpx.snapshot(0).turnRound).toBeUndefined();
   });
 });

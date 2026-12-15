@@ -1191,6 +1191,9 @@ function disposeTree(root: THREE.Object3D): void {
 const TUCK_SPEED_MS = 10.5;
 const TUCK_GRADE = -0.02;
 
+/** How long turning round takes to show. */
+const TURN_ROUND_S = 2.2;
+
 export interface ChaseFrame {
   d: number;
   dt: number;
@@ -1249,6 +1252,9 @@ export class ChaseScene {
   private lastD: number | null = null;
   /** Shown position across the road, eased towards the snapshot's (which may only arrive 4× a second). */
   private lateral: number | null = null;
+  /** Which way the road went last frame, and how much of a turn round is left to show (1 to 0). */
+  private lastRoad: number | null = null;
+  private turnLeft = 0;
   private camPos: THREE.Vector3 | null = null;
   private camLook = new THREE.Vector3();
   private disposables: { dispose(): void }[] = [];
@@ -1584,11 +1590,12 @@ export class ChaseScene {
   }
 
   /** Put a cyclist on the road at distance `d`, `side` metres right of centre. */
-  private place(c: Cyclist, d: number, side: number) {
+  private place(c: Cyclist, d: number, side: number, yaw = 0) {
     const p = pathPose(this.route, this.path, d);
+    p.heading += yaw;
     const rx = -Math.sin(p.heading);
     const rz = Math.cos(p.heading);
-    const grade = (elevationAt(this.route, d + 4) - elevationAt(this.route, d - 4)) / 8;
+    const grade = gradeAt(this.route, d, 8, 0) * Math.cos(yaw);
     c.group.position.set(p.x + rx * side, elevationAt(this.route, d) + LIFT, p.z + rz * side);
     c.group.rotation.set(0, -p.heading, Math.atan(grade));
     return p;
@@ -1641,7 +1648,15 @@ export class ChaseScene {
     this.tuck += (tuckWanted - this.tuck) * (1 - Math.exp(-f.dt * 2.5));
     this.rider.pose(this.crank, f.standing, f.d, this.tuck);
     this.lateral = this.lateral == null ? f.lateralM : this.lateral + (f.lateralM - this.lateral) * (1 - Math.exp(-f.dt * 6));
-    const p = this.place(this.rider, f.d, this.lateral);
+    // Turned round: the road's direction flips at once, so swing the rider (and the camera with them)
+    // round to it, across the road from the side they're on.
+    const road = pathPose(this.route, this.path, f.d).heading;
+    if (this.lastRoad != null && Math.cos(road - this.lastRoad) < -0.8) this.turnLeft = 1;
+    this.lastRoad = road;
+    this.turnLeft = Math.max(0, this.turnLeft - f.dt / TURN_ROUND_S);
+    const turning = this.turnLeft > 0;
+    const yaw = this.turnLeft * this.turnLeft * (3 - 2 * this.turnLeft) * Math.PI * (this.lateral > 0 ? 1 : -1);
+    const p = this.place(this.rider, f.d, this.lateral, yaw);
     const pos = this.rider.group.position;
 
     const seen = new Set<string>();
@@ -1681,14 +1696,16 @@ export class ChaseScene {
     const ground = this.ground.height(want.x, want.z).h;
     want.y = Math.max(want.y, ground + 1.5, elevationAt(this.route, f.d - 5.5) + 1.6);
     const ahead = pathPose(this.route, this.path, f.d + 12);
-    const look = new THREE.Vector3(ahead.x, elevationAt(this.route, f.d + 12) + 1.3, ahead.z);
+    const look = turning
+      ? new THREE.Vector3(pos.x + fx * 12, pos.y + 1.3, pos.z + fz * 12)
+      : new THREE.Vector3(ahead.x, elevationAt(this.route, f.d + 12) + 1.3, ahead.z);
     if (!this.camPos || this.camPos.distanceTo(want) > 60) {
       this.camPos = want.clone();
       this.camLook.copy(look);
     } else {
-      const k = 1 - Math.exp(-f.dt * 3.5);
+      const k = 1 - Math.exp(-f.dt * (turning ? 10 : 3.5)); // keep up round a turn, rather than cut through the rider
       this.camPos.lerp(want, k);
-      this.camLook.lerp(look, 1 - Math.exp(-f.dt * 5));
+      this.camLook.lerp(look, 1 - Math.exp(-f.dt * (turning ? 10 : 5)));
     }
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);

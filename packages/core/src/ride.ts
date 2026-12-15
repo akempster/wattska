@@ -11,7 +11,7 @@ import { clampGear, DEFAULT_GEAR, gearRatio, GEAR_COUNT, shiftedGrade } from './
 import { elevationAt, gradeAt, positionAt, type Route } from './route.ts';
 import { clampLane, DEFAULT_LANE, LANES, nearestLane, racingLine, racingLineAt, steerToward } from './lanes.ts';
 import { routePath } from './path.ts';
-import { WorldNav, type CourseSection, type WorldPlace } from './nav.ts';
+import { WorldNav, type CourseSection, type TurnRound, type WorldPlace } from './nav.ts';
 import type { GhostState, RideSnapshot } from './snapshot.ts';
 import { CORNER_R, courseRoute } from './world.ts';
 import { computeStats, type RideStats } from './stats.ts';
@@ -285,6 +285,21 @@ export class RideEngine {
       return changed;
     }
     return this.changeLane(dir);
+  }
+
+  /** Stopped on a world's road: could the rider turn round here? Null when moving, or where there's no turning. */
+  get turnRoundState(): TurnRound | null {
+    if (!this.nav || (this.state !== 'paused' && !(this.state === 'riding' && this.speedMs < 0.5))) return null;
+    return this.nav.canTurn(this.distanceM);
+  }
+
+  /** Turn round where the rider has stopped. Distance keeps counting up, back along the same road. */
+  turnRound(): boolean {
+    if (this.turnRoundState !== 'ok') return false;
+    this.nav!.turnRound(this.distanceM);
+    this.speedMs = 0; // paused at speed: set off again from a standstill
+    this.rerouted();
+    return true;
   }
 
   /** The ride road changed: pick it up. */
@@ -727,6 +742,7 @@ export class RideEngine {
       workout: this.workoutStatus(),
       ...(this.testSource ? { test: this.testSource, markers: this.markers.length } : {}),
       finish: this.finishStatus(),
+      ...(this.turnRoundState ? { turnRound: this.turnRoundState } : {}),
     };
   }
 

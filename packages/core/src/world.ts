@@ -8,7 +8,7 @@
  * ground positions, so everything that rides a Route rides a course.
  */
 import { seededRandom } from './path.ts';
-import type { Route, RoutePoint } from './route.ts';
+import type { Route, RoutePoint, RouteTurn } from './route.ts';
 
 export interface WorldNode {
   id: string;
@@ -40,6 +40,10 @@ export interface Road {
 export interface Leg {
   road: string;
   reverse: boolean;
+  /** Ridden from this far along it (m), when a ride began or turned round part way; else from its start. */
+  fromM?: number;
+  /** Ridden only this far along it: the rider turned round here, and the next leg is the same road back. */
+  toM?: number;
 }
 
 export interface Course {
@@ -502,20 +506,21 @@ function legPath(l: LegLine, before: Corner | null, after: Corner | null): { x: 
  * planned) changes only the road near it, not where the rider already is. Heights are the
  * road's where each point stands, so the road drawn and ridden agree.
  * A loop's start/finish isn't rounded, so it starts under the arch.
- * With `startM`, the route begins that far along the first leg (not for loops).
+ * Legs may be ridden in part (fromM, toM): from where a ride began, or to where it turned round.
  */
-export function legsRoute(world: World, legs: Leg[], id: string, name: string, loop: boolean, startM = 0): Route {
+export function legsRoute(world: World, legs: Leg[], id: string, name: string, loop: boolean): Route {
   const lines = legs.map((l) => legLine(world, l));
   const n = lines.length;
   // corners[i]: from leg i into leg i + 1.
-  const corners = lines.map((l, i) => (i + 1 < n ? cornerOf(l, lines[i + 1]!) : null));
+  const corners = lines.map((l, i) => (i + 1 < n && legs[i]!.toM == null ? cornerOf(l, lines[i + 1]!) : null));
   const paths = lines.map((l, i) => legPath(l, i > 0 ? corners[i - 1]! : null, corners[i]!));
   const starts: number[] = [];
   let total = 0;
-  for (const l of lines) {
+  const begins = legs.map((l) => l.fromM ?? 0);
+  lines.forEach((l, k) => {
     starts.push(total);
-    total += l.lengthM;
-  }
+    total += (legs[k]!.toM ?? l.lengthM) - begins[k]!;
+  });
   let i = 0;
   let j = 0;
   const at = (d: number): RoutePoint => {
@@ -524,7 +529,7 @@ export function legsRoute(world: World, legs: Leg[], id: string, name: string, l
       j = 0;
     }
     const l = lines[i]!;
-    const s = Math.min(l.lengthM, d - starts[i]!);
+    const s = Math.min(legs[i]!.toM ?? l.lengthM, begins[i]! + d - starts[i]!);
     const p = paths[i]!;
     // Placed by distance along the road (o), not stretched over the whole leg: a corner
     // only bends the road near it, so adding the next leg doesn't move the rider.
@@ -534,9 +539,20 @@ export function legsRoute(world: World, legs: Leg[], id: string, name: string, l
     return { d, ele: +pointAt(l, along).ele.toFixed(2), x: p.x[j]! + (p.x[j + 1]! - p.x[j]!) * f, z: p.z[j]! + (p.z[j + 1]! - p.z[j]!) * f };
   };
   // A loop's last point is its first again: leave it off so the route wraps.
-  const count = loop ? Math.max(2, Math.round(total / SPACING)) : Math.max(2, Math.floor((total - startM) / SPACING) + 1);
+  const count = loop ? Math.max(2, Math.round(total / SPACING)) : Math.max(2, Math.floor(total / SPACING) + 1);
   const points: RoutePoint[] = [];
-  for (let k = 0; k < count; k++) points.push({ ...at(k * SPACING + startM), d: k * SPACING });
+  for (let k = 0; k < count; k++) points.push(at(k * SPACING));
+  // Exactly where the rider turned round, which is hardly ever on a 10 m point.
+  const turns: RouteTurn[] = [];
+  legs.forEach((leg, k) => {
+    if (leg.toM == null) return;
+    i = k;
+    j = 0;
+    const d = starts[k]! + leg.toM - begins[k]!;
+    const before = at(d - 1);
+    const p = at(d - 1e-6);
+    turns.push({ d, ele: p.ele, x: p.x!, z: p.z!, heading: Math.atan2(p.z! - before.z!, p.x! - before.x!) });
+  });
   return {
     id,
     name,
@@ -547,6 +563,7 @@ export function legsRoute(world: World, legs: Leg[], id: string, name: string, l
     geo: false,
     source: 'synthetic',
     world: world.id,
+    ...(turns.length ? { turns } : {}),
   };
 }
 

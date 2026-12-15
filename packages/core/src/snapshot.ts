@@ -1,4 +1,4 @@
-import type { NavSnapshot } from './nav.ts';
+import type { NavSnapshot, TurnRound } from './nav.ts';
 
 /**
  * RideSnapshot — the one message every view consumes.
@@ -87,6 +87,8 @@ export interface RideSnapshot {
    * under way (1 = first), the last full lap's moving time and how long ago it ended.
    */
   finish?: { toM: number | null; lap: number; lastLapS: number | null; sinceLineS: number | null } | null;
+  /** Stopped in a connected world: whether the rider can turn round here, or why not (too near a junction, or the start or last turn). */
+  turnRound?: TurnRound;
   /** How much faster than real time the ride clock runs (simulator fast-forward; 1 or absent = real time). */
   warp?: number;
 }

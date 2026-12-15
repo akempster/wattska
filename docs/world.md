@@ -62,7 +62,18 @@ a seed taken from its position, so adding one never changes the others.
 Every course also exists the other way round, as a course of its own with the id `<course>-reverse`, so each
 direction has its own sections, bests and ghosts. The start screen shows one entry per course and a
 **Ride it in reverse** box (`courseDirection`, `isReversed`). A free ride can be turned round at its start
-(`turnedRound`, `villageStart`), not while riding.
+(`turnedRound`, `villageStart`).
+
+## Turning round
+
+- When stopped, `WorldNav.turnRound(d)` ends the leg being ridden there (`toM`) and adds the same road back
+  (`fromM`). Distance keeps counting up. Turning again before moving undoes it.
+- Road points are 10 m apart and a turn is hardly ever on one, so the `Route` lists its `turns` exactly.
+  `pathPose`, `elevationAt` and `gradeAt` never mix the two sides of a turn.
+- Not within 85 m of a junction, where the road bends from one leg to the next, nor within 25 m of the start or
+  the last turn. The snapshot's `turnRound` says whether it's possible, or why not.
+- It ends the section on the course. The way back counts as a section of any course going that way, joined
+  part way, so it never becomes a ghost.
 
 ## Free ride
 

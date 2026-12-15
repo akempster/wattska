@@ -1111,6 +1111,9 @@ export function controlAction(a: ControlAction, by = 'screen'): void {
       if (wasLine && !eng.racingLine) setRacingLine(false);
       break;
     }
+    case 'turn-round':
+      if (eng.turnRound()) log(`turned round at ${(eng.distanceM / 1000).toFixed(2)} km`);
+      break;
     case 'racing-line':
       setRacingLine(!eng.racingLine);
       break;

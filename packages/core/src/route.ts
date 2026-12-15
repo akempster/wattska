@@ -36,6 +36,31 @@ export interface Route {
    * (each time the course's first leg begins). A plain loop's line is at 0.
    */
   lapLinesM?: number[];
+  /** A ride road in a world: where the rider turned round and went back the way they came, in order. */
+  turns?: RouteTurn[];
+}
+
+/** A turn in the road: from `d` on, the route runs back along itself. Turns are at least two points apart. */
+export interface RouteTurn {
+  d: number;
+  ele: number;
+  x: number;
+  z: number;
+  /** Direction of travel on the way in (radians); on the way out it is the opposite. */
+  heading: number;
+}
+
+/** A view easing towards the turn never quite gets there: this close counts as turned. */
+const TURN_EPS_M = 0.05;
+
+/** The turns either side of distance d: the last one made and the next one coming. */
+export function turnsAround(route: Route, d: number): { last: RouteTurn | null; next: RouteTurn | null } {
+  let last: RouteTurn | null = null;
+  for (const t of route.turns ?? []) {
+    if (t.d > d + TURN_EPS_M) return { last, next: t };
+    last = t;
+  }
+  return { last, next: null };
 }
 
 export interface RouteSummary {
@@ -76,6 +101,14 @@ function sampleIndex(route: Route, d: number): [number, number, number] {
 }
 
 export function elevationAt(route: Route, d: number): number {
+  if (route.turns?.length) {
+    // Between a turn and the road point next to it, not across the turn.
+    const { last, next } = turnsAround(route, d);
+    const k = Math.floor(d / route.spacingM);
+    const a = last && last.d > k * route.spacingM ? last : route.points[k];
+    const b = next && next.d < (k + 1) * route.spacingM ? next : route.points[k + 1];
+    if (a && b && (a === last || b === next)) return a.ele + (b.ele - a.ele) * Math.max(0, Math.min(1, (d - a.d) / Math.max(1e-6, b.d - a.d)));
+  }
   const [i, j, f] = sampleIndex(route, d);
   const a = route.points[i]!.ele;
   const b = route.points[j]!.ele;
@@ -97,8 +130,18 @@ export function positionAt(route: Route, d: number): { lat: number; lon: number 
  */
 export function gradeAt(route: Route, d: number, windowM = 20, aheadM = 5): number {
   const c = d + aheadM;
-  const a = c - windowM / 2;
-  const b = c + windowM / 2;
+  let a = c - windowM / 2;
+  let b = c + windowM / 2;
+  if (route.turns?.length) {
+    // Uphill one way is downhill the other: keep to this side of a turn.
+    const { last, next } = turnsAround(route, d);
+    if ((last && a < last.d) || (next && b > next.d)) {
+      if (last) a = Math.max(a, last.d);
+      if (next) b = Math.min(b, next.d - 2 * TURN_EPS_M);
+      if (b - a < 1) a = b - 1;
+      return (elevationAt(route, b) - elevationAt(route, a)) / (b - a);
+    }
+  }
   if (!route.loop && (a < 0 || b > route.lengthM)) {
     const a2 = Math.max(0, Math.min(a, route.lengthM - windowM));
     const b2 = Math.min(route.lengthM, a2 + windowM);

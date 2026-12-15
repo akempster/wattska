@@ -15,6 +15,7 @@ export const CONTROL_ACTIONS = [
   { id: 'racing-line', label: 'Racing line on / off' },
   { id: 'turn-left', label: 'Left: turn left at a junction, else move a lane left' },
   { id: 'turn-right', label: 'Right: turn right at a junction, else move a lane right' },
+  { id: 'turn-round', label: 'Turn round (when stopped, in Neutron Valley)' },
   { id: 'mark', label: 'Drop a marker (test rides on the simulator)' },
   { id: 'none', label: 'Nothing' },
 ] as const;
@@ -69,6 +70,7 @@ export const DEFAULT_BINDINGS: Readonly<Bindings> = {
   'key:s': 'skip',
   'key:x': 'standup-skip',
   'key:m': 'mark',
+  'key:u': 'turn-round',
   // Standard-mapping gamepad
   'pad:0': 'pause', // A / cross
   'pad:1': 'lap', // B / circle

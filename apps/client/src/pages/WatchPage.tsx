@@ -70,7 +70,7 @@ export function WatchPage() {
   const f = frame.value?.f ?? null;
   // In a connected world the ride road is rebuilt from the legs the rider has taken.
   const nav = f?.snap.nav ?? null;
-  const navKey = nav ? `${nav.courseId}|${nav.startM ?? 0}|${nav.legs.map((l) => (l.reverse ? '-' : '+') + l.road).join(',')}` : '';
+  const navKey = nav ? `${nav.courseId}|${nav.legs.map((l) => `${l.reverse ? '-' : '+'}${l.road}:${l.fromM ?? ''}:${l.toM ?? ''}`).join(',')}` : '';
   const navRoad = useMemo(() => (nav ? navRoute(nav) : null), [navKey]);
   const routeId = nav ? undefined : f?.snap.routeId;
   const workoutId = f?.snap.workout?.id;

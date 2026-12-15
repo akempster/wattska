@@ -9,7 +9,7 @@
  * Coordinates: x east, z south (so a right-handed, y-up 3D scene can use them
  * directly), metres. One entry per route point.
  */
-import type { Route } from './route.ts';
+import { turnsAround, type Route } from './route.ts';
 
 export interface RoutePath {
   x: Float64Array;
@@ -130,6 +130,42 @@ function meanderPath(route: Route, rnd: () => number, x: Float64Array, z: Float6
 
 /** Where on the ground distance `d` is, and which way the road points there. */
 export function pathPose(route: Route, path: RoutePath, d: number): PathPose {
+  return (route.turns?.length ? poseByTurn(route, path, d) : null) ?? poseOnPath(route, path, d);
+}
+
+/** Close to where the rider turned round: the way in and the way out are kept apart. Null elsewhere. */
+function poseByTurn(route: Route, path: RoutePath, d: number): PathPose | null {
+  const { last, next } = turnsAround(route, d);
+  const sp = route.spacingM;
+  if (!(last && d - last.d < 2 * sp) && !(next && next.d - d < 2 * sp)) return null;
+  const from = last?.d ?? -Infinity;
+  const to = next?.d ?? Infinity;
+  const point = (k: number) => {
+    const kd = k * sp;
+    return k >= 0 && k < path.x.length && kd > from && kd < to ? { d: kd, x: path.x[k]!, z: path.z[k]! } : null;
+  };
+  type Knot = { d: number; x: number; z: number; heading: number };
+  const out = (t: NonNullable<typeof last>): Knot => ({ ...t, heading: t.heading + Math.PI });
+  const knot = (k: number): Knot | null => {
+    const p = point(k);
+    if (!p) return null;
+    const a = point(k - 1) ?? (last && last.d > p.d - sp ? last : p);
+    const b = point(k + 1) ?? (next && next.d < p.d + sp ? next : p);
+    return { ...p, heading: Math.atan2(b.z - a.z, b.x - a.x) };
+  };
+  const k = Math.floor(d / sp);
+  const a = knot(k) ?? (last ? out(last) : null);
+  const b = knot(k + 1) ?? next;
+  if (!a || !b) return null;
+  const f = Math.max(0, Math.min(1, (d - a.d) / Math.max(1e-6, b.d - a.d)));
+  return {
+    x: a.x + (b.x - a.x) * f,
+    z: a.z + (b.z - a.z) * f,
+    heading: a.heading + Math.atan2(Math.sin(b.heading - a.heading), Math.cos(b.heading - a.heading)) * f,
+  };
+}
+
+function poseOnPath(route: Route, path: RoutePath, d: number): PathPose {
   const n = route.points.length;
   const L = route.lengthM;
   const dd = route.loop ? ((d % L) + L) % L : Math.max(0, Math.min(L, d));
