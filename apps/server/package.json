@@ -9,6 +9,10 @@
   "dependencies": {
     "@fastify/static": "^11.0.0",
     "@neutron/core": "*",
-    "fastify": "^5.8.0"
+    "fastify": "^5.8.0",
+    "mqtt": "^5.17.0"
+  },
+  "devDependencies": {
+    "aedes": "^2.1.0"
   }
 }

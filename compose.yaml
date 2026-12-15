@@ -15,6 +15,13 @@ services:
     user: "${NEUTRON_UID:-1000}:${NEUTRON_GID:-1000}"
     environment:
       NEUTRON_LOG: "${NEUTRON_LOG:-1}"
+      # Home Assistant sensors over MQTT; off while the URL is empty (docs/home-assistant.md).
+      NEUTRON_MQTT_URL: "${NEUTRON_MQTT_URL:-}"
+      NEUTRON_MQTT_USER: "${NEUTRON_MQTT_USER:-}"
+      NEUTRON_MQTT_PASSWORD: "${NEUTRON_MQTT_PASSWORD:-}"
+      NEUTRON_MQTT_DISCOVERY_PREFIX: "${NEUTRON_MQTT_DISCOVERY_PREFIX:-homeassistant}"
+      NEUTRON_MQTT_TOPIC: "${NEUTRON_MQTT_TOPIC:-neutron}"
+      NEUTRON_MQTT_TEST_RIDES: "${NEUTRON_MQTT_TEST_RIDES:-0}"
     volumes:
       - "${NEUTRON_DATA:-./data}:/data"
     ports:

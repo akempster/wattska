@@ -2,7 +2,7 @@
 
 One image serves the web app and the API. It runs on any Linux host with Docker. Phones and laptops reach it over HTTPS on your LAN, because browsers allow Web Bluetooth only in a secure context.
 
-Contents: [What runs where](#what-runs-where) · [First deploy](#first-deploy) · [HTTPS](#https) · [Check the version](#check-the-version) · [Updates](#updates) · [Data and backups](#data-and-backups) · [Rollback](#rollback) · [Behind an existing reverse proxy](#behind-an-existing-reverse-proxy) · [Troubleshooting](#troubleshooting)
+Contents: [What runs where](#what-runs-where) · [First deploy](#first-deploy) · [HTTPS](#https) · [Check the version](#check-the-version) · [Updates](#updates) · [Data and backups](#data-and-backups) · [Rollback](#rollback) · [Behind an existing reverse proxy](#behind-an-existing-reverse-proxy) · [Home Assistant](#home-assistant) · [Troubleshooting](#troubleshooting)
 
 ## What runs where
 
@@ -179,6 +179,10 @@ details.
 - **Change the server:** long-press the app icon → *Change server*. The same dialog appears with *Retry* if the server
   can't be reached.
 - Both certificate options work. For (b), install the root certificate on the phone first, as for Chrome.
+
+## Home Assistant
+
+Optional: the live ride as Home Assistant sensors over MQTT. See [home-assistant.md](home-assistant.md).
 
 ## Troubleshooting
 

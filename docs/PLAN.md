@@ -257,7 +257,7 @@ forward after it. ✅ done · ◐ partly done · ☐ not started.
 ### Ideas (to research or decide)
 
 - Garmin Edge 1040 as the sensor hub, reporting to the server (NEU-6).
-- Home Assistant sensors for the ride: started, power and other live data (NEU-7). Fits with HA fan control.
+- Fan control in Home Assistant, from the ride's MQTT sensors ([home-assistant.md](home-assistant.md)).
 - A parent "garage" app (NEU-8).
 
 The working list of bugs and ideas lives in the home Vikunja, project **Neutron** (NEU).

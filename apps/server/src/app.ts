@@ -2,6 +2,7 @@ import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { existsSync } from 'node:fs';
 import { registerLive } from './live.ts';
+import { RidePublisher, type MqttOptions } from './mqtt.ts';
 import {
   careerDelta,
   ghostFromRecords,
@@ -147,6 +148,8 @@ export interface AppOptions {
   build?: BuildInfo;
   /** Rides shorter than this (s) are false starts (default MIN_COUNTED_S; the end-to-end tests ride shorter). */
   minCountedS?: number;
+  /** Publish the live ride to an MQTT broker for Home Assistant; absent = off. */
+  mqtt?: MqttOptions | null;
 }
 
 const CLIENT_HEADER = 'x-neutron-client';
@@ -196,10 +199,26 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     (_r, b, done) => done(null, b),
   );
 
-  app.get('/api/health', async () => ({ ok: true, version: build.version, build }));
+  // Home Assistant sensors over MQTT, when set up. Bad settings are logged; the app runs without it.
+  let publisher: RidePublisher | null = null;
+  if (opts.mqtt) {
+    try {
+      publisher = new RidePublisher(opts.mqtt, build.version, { info: (m) => app.log.info(m), warn: (m) => app.log.warn(m) });
+      app.addHook('onClose', () => publisher!.close());
+    } catch (e) {
+      app.log.error(`mqtt: not started: ${(e as Error).message}`);
+    }
+  }
+
+  app.get('/api/health', async () => ({
+    ok: true,
+    version: build.version,
+    build,
+    ...(opts.mqtt ? { mqtt: publisher?.connected ? 'connected' : 'disconnected' } : {}),
+  }));
 
   // ------------------------------------------------------------ live ride relay
-  registerLive(app);
+  registerLive(app, publisher ?? undefined);
 
   // ------------------------------------------------------------ profile
   app.get('/api/profile', async () => {

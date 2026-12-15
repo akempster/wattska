@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { buildInfo } from '../../../scripts/build-info.ts';
 import { buildApp } from './app.ts';
+import { mqttFromEnv } from './mqtt.ts';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 
@@ -10,6 +11,7 @@ const app = await buildApp({
   clientDist: process.env.NEUTRON_CLIENT_DIST ?? `${here}../../client/dist`,
   logger: process.env.NEUTRON_LOG !== '0',
   build,
+  mqtt: mqttFromEnv(process.env),
   // Shortest ride that counts (s); only the end-to-end tests change it.
   ...(process.env.NEUTRON_MIN_RIDE_S ? { minCountedS: Number(process.env.NEUTRON_MIN_RIDE_S) } : {}),
 });

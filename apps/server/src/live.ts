@@ -6,12 +6,18 @@ import { isLiveFrame, type LiveFrame } from '@neutron/core';
 const FRESH_MS = 60_000;
 const HEARTBEAT_MS = 15_000;
 
+/** Someone on the server who follows the live ride too (the MQTT publisher). */
+export interface LiveListener {
+  frame(f: LiveFrame): void;
+  end(): void;
+}
+
 /**
  * The live ride relay: the riding client posts frames, watch screens follow
  * them over Server-Sent Events. One rider, held in memory only; nothing is
  * stored (the saved ride is uploaded as a FIT file at the end as before).
  */
-export function registerLive(app: FastifyInstance): void {
+export function registerLive(app: FastifyInstance, listener?: LiveListener): void {
   let latest: { frame: LiveFrame; at: number } | null = null;
   const watchers = new Set<ServerResponse>();
 
@@ -25,6 +31,7 @@ export function registerLive(app: FastifyInstance): void {
     if (!isLiveFrame(req.body)) return reply.code(400).send({ error: 'not a live frame' });
     latest = { frame: req.body, at: Date.now() };
     broadcast('frame', latest.frame);
+    listener?.frame(latest.frame);
     return reply.code(204).send();
   });
 
@@ -34,6 +41,7 @@ export function registerLive(app: FastifyInstance): void {
     if (latest && (!ride || latest.frame.snap.rideId === ride)) {
       broadcast('end', { rideId: latest.frame.snap.rideId });
       latest = null;
+      listener?.end();
     }
     return reply.code(204).send();
   });
