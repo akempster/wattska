@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { builtInWorld, DEFAULT_PROFILE, navRoute, RideEngine, routePath, syntheticRoutes, WorldNav, type Route } from '../src/index.ts';
+import { builtInWorld, DEFAULT_PROFILE, describePlace, elevationAt, freeRideId, legPoints, navRoute, normalisePlace, RideEngine, routePath, syntheticRoutes, WorldNav, type Route, type WorldPlace } from '../src/index.ts';
 
 const world = builtInWorld();
 const course = (id: string) => world.courses.find((c) => c.id === id)!;
@@ -228,5 +228,102 @@ describe('start/finish line', () => {
   it('has no line on a point-to-point route', () => {
     const { eng, t } = ride('climb', 500, false);
     expect(eng.snapshot(t).finish).toBeNull();
+  });
+});
+
+describe('free ride', () => {
+  const at = (road: string, alongM: number, reverse = false): WorldPlace => ({ world: world.id, leg: { road, reverse }, alongM, at: 1000 });
+  const freeRoute = () => route(freeRideId(world));
+  const rideTo = (nav: WorldNav, toM: number, id?: string) => {
+    const eng = new RideEngine({ route: freeRoute(), profile: DEFAULT_PROFILE, nav, id });
+    eng.start(0);
+    let t = 0;
+    while (eng.distanceM < toM) {
+      t += 100;
+      eng.pushTelemetry({ powerW: 300, cadenceRpm: 90 }, t);
+      eng.tick(t);
+    }
+    return { eng, t };
+  };
+
+  it('starts where it is told, with ride distance from 0', () => {
+    for (const reverse of [false, true]) {
+      const nav = WorldNav.free(at('willow-lane', 2300, reverse));
+      const r = nav.route();
+      const pts = legPoints(world, { road: 'willow-lane', reverse });
+      let s = 0;
+      let i = 1;
+      for (; i < pts.length && s < 2300; i++) s += Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.z - pts[i - 1]!.z);
+      expect(r.points[0]!.d).toBe(0);
+      expect(Math.hypot(r.points[0]!.x! - pts[i - 1]!.x, r.points[0]!.z! - pts[i - 1]!.z)).toBeLessThan(12);
+      expect(r.lengthM).toBeGreaterThan(2900);
+      for (let k = 1; k < r.points.length; k++) expect(r.points[k]!.d - r.points[k - 1]!.d).toBeCloseTo(10, 6);
+    }
+  });
+
+  it('goes straight on at a junction, and Left/Right still choose', () => {
+    const nav = WorldNav.free(at('old-drove', 100));
+    const end = nav.legList[0]!.lengthM - 100;
+    nav.update(end - 50);
+    const j = nav.junction(end - 50)!;
+    expect(j.atD).toBeCloseTo(end, 3);
+    expect(j.options.every((o) => !o.course)).toBe(true);
+    const straightest = Math.min(...j.options.map((o) => Math.abs(o.turn)));
+    expect(Math.abs(j.options[j.choice]!.turn)).toBe(straightest);
+    const before = nav.legList[1]!.road;
+    expect(nav.choose(end - 50, j.choice === 0 ? 1 : -1)).toBe(true);
+    expect(nav.legList[1]!.road).not.toBe(before);
+    expect(nav.legList[1]!.startD).toBeCloseTo(end, 3);
+    expect(nav.courseDistance(10)).toBeNull();
+  });
+
+  it('carries on exactly where the last ride stopped', () => {
+    const { eng, t } = rideTo(WorldNav.free(at('willow-lane', 3000)), 2500, 'ride-a');
+    const rec = eng.finish(t);
+    expect(rec.routeId).toBe(freeRideId(world));
+    expect(rec.place).toMatchObject({ world: world.id, rideId: 'ride-a', at: t });
+    const next = WorldNav.free(rec.place).route();
+    expect(next.points[0]!.ele).toBeCloseTo(elevationAt(eng.route, eng.distanceM), 0);
+    const k = Math.round(eng.distanceM / 10);
+    expect(Math.hypot(next.points[0]!.x! - eng.route.points[k]!.x!, next.points[0]!.z! - eng.route.points[k]!.z!)).toBeLessThan(12);
+    // A course ride leaves the journey where it was.
+    const c = new RideEngine({ route: route('valley-river'), profile: DEFAULT_PROFILE });
+    c.start(0);
+    expect(c.finish(1000).place).toBeUndefined();
+  });
+
+  it('files the stretches that follow courses, from where they were joined', () => {
+    const nav = WorldNav.free(at('willow-lane', 3000));
+    const first = nav.legList[0]!;
+    const s = nav.sections(500).find((x) => x.courseId === 'valley-river')!;
+    expect(s.fromM).toBe(0);
+    const before = ['mill-lane', 'estuary-road', 'coast-road'].reduce((a, r) => a + new WorldNav(world, null, [{ road: r, reverse: false }]).legList[0]!.lengthM, 0);
+    expect(s.courseFromM).toBeCloseTo(before + 3000, 0);
+    expect(first.startD).toBe(-3000);
+  });
+
+  it('laps at the village line, with none behind the start', () => {
+    expect(WorldNav.free().route().lapLinesM![0]).toBe(0);
+    for (const l of WorldNav.free(at('mill-lane', 500)).route().lapLinesM!) expect(l).toBeGreaterThan(0);
+  });
+
+  it('is the same road on a watch screen', () => {
+    const nav = WorldNav.free(at('coast-road', 1234, true));
+    const snap = JSON.parse(JSON.stringify(nav.snapshot(0)));
+    expect(snap.courseId).toBeNull();
+    expect(navRoute(snap)!.points).toEqual(nav.route().points);
+  });
+
+  it('checks places, keeps them off the very end of a road, and describes them', () => {
+    expect(normalisePlace(null)).toBeNull();
+    expect(normalisePlace({ ...at('willow-lane', 1), world: 'elsewhere' })).toBeNull();
+    expect(normalisePlace(at('no-such-road', 1))).toBeNull();
+    expect(normalisePlace({ ...at('willow-lane', 1), alongM: NaN })).toBeNull();
+    const end = normalisePlace(at('willow-lane', 1e9))!;
+    const len = new WorldNav(world, null, [end.leg]).legList[0]!.lengthM;
+    expect(len - end.alongM).toBeGreaterThan(25);
+    expect(WorldNav.free(end).junction(0)).not.toBeNull();
+    expect(describePlace(at('willow-lane', 2300))).toBe('Willow lane, 2.3 km past Willows, heading for Village');
+    expect(describePlace(at('willow-lane', 2300, true))).toBe('Willow lane, 2.3 km past Village, heading for Willows');
   });
 });

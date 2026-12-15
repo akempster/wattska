@@ -484,8 +484,9 @@ function legPath(l: LegLine, before: Corner | null, after: Corner | null): { x: 
  * planned) changes only the road near it, not where the rider already is. Heights are the
  * road's where each point stands, so the road drawn and ridden agree.
  * A loop's start/finish isn't rounded, so it starts under the arch.
+ * With `startM`, the route begins that far along the first leg (not for loops).
  */
-export function legsRoute(world: World, legs: Leg[], id: string, name: string, loop: boolean): Route {
+export function legsRoute(world: World, legs: Leg[], id: string, name: string, loop: boolean, startM = 0): Route {
   const lines = legs.map((l) => legLine(world, l));
   const n = lines.length;
   // corners[i]: from leg i into leg i + 1.
@@ -515,9 +516,9 @@ export function legsRoute(world: World, legs: Leg[], id: string, name: string, l
     return { d, ele: +pointAt(l, along).ele.toFixed(2), x: p.x[j]! + (p.x[j + 1]! - p.x[j]!) * f, z: p.z[j]! + (p.z[j + 1]! - p.z[j]!) * f };
   };
   // A loop's last point is its first again: leave it off so the route wraps.
-  const count = loop ? Math.max(2, Math.round(total / SPACING)) : Math.max(2, Math.floor(total / SPACING) + 1);
+  const count = loop ? Math.max(2, Math.round(total / SPACING)) : Math.max(2, Math.floor((total - startM) / SPACING) + 1);
   const points: RoutePoint[] = [];
-  for (let k = 0; k < count; k++) points.push(at(k * SPACING));
+  for (let k = 0; k < count; k++) points.push({ ...at(k * SPACING + startM), d: k * SPACING });
   return {
     id,
     name,

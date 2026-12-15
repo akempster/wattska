@@ -1,6 +1,6 @@
 import { useSignal, type ReadonlySignal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
-import { climbAhead, findClimbs, fmtDuration, fmtKm, guessFtp, type CareerDelta, type Climb, type GhostState, type Junction, type HudTileId, type RideGhostChoice, type RideMode, type RideSnapshot, type Route, type StandUpPrompt, type ViewId, type Workout } from '@neutron/core';
+import { climbAhead, describePlace, findClimbs, fmtDuration, fmtKm, guessFtp, isFreeRide, type CareerDelta, type Climb, type GhostState, type Junction, type HudTileId, type RideGhostChoice, type RideMode, type RideSnapshot, type Route, type StandUpPrompt, type ViewId, type Workout } from '@neutron/core';
 import { AchievementBadge, LevelBar, recordValue } from '../views/Career.tsx';
 import { api, downloadBytes, type PersonalBest } from '../api.ts';
 import { bluetoothAvailable } from '@neutron/devices';
@@ -45,6 +45,8 @@ import {
   workouts,
   ghostOffers,
   loadGhostOffers,
+  syncPlace,
+  worldPlace,
 } from '../store.ts';
 import { WorkoutChart } from '../views/Charts.tsx';
 import { Hud, shifting } from '../views/Hud.tsx';
@@ -203,6 +205,7 @@ function Setup({ go }: { go: (page: string) => void }) {
   const hrCap = useSignal(def.hrCapBpm ? String(def.hrCapBpm) : '');
   const ghosts = useSignal<RideGhostChoice>(def.ghosts);
   const line = useSignal(def.racingLine);
+  const fresh = useSignal(false);
   const err = useSignal<string | null>(null);
   const t = trainer.value;
   return (
@@ -247,6 +250,7 @@ function Setup({ go }: { go: (page: string) => void }) {
             ))}
           </select>
         </label>
+        {isFreeRide(routeId.value) && <FreeRideStart fresh={fresh} />}
         {mode.value === 'erg' && (
           <label>
             ERG target (W)
@@ -266,7 +270,7 @@ function Setup({ go }: { go: (page: string) => void }) {
             />
           </label>
         )}
-        {mode.value === 'sim' && <GhostPicker routeId={routeId.value} choice={ghosts} />}
+        {mode.value === 'sim' && !isFreeRide(routeId.value) && <GhostPicker routeId={routeId.value} choice={ghosts} />}
         {mode.value === 'sim' && (
           <label class="check">
             <input type="checkbox" checked={line.value} onChange={(e) => (line.value = (e.target as HTMLInputElement).checked)} />
@@ -306,6 +310,7 @@ function Setup({ go }: { go: (page: string) => void }) {
                   intensityPct: intensity.value,
                   hrCapBpm: Number.isFinite(cap) && cap >= 80 ? cap : undefined,
                   ghosts: ghosts.value,
+                  freshStart: fresh.value,
                 });
               } catch (e) {
                 err.value = `Could not start: ${(e as Error).message}`;
@@ -532,6 +537,35 @@ function StandUpOverlay({
       </div>
       {controls && <button onClick={() => controlAction('standup-skip')}>Skip</button>}
     </div>
+  );
+}
+
+/** Free ride: carry on from where the last one stopped, or start again at the village. */
+function FreeRideStart({ fresh }: { fresh: { value: boolean } }) {
+  useEffect(() => {
+    void syncPlace(); // another device may have ridden on
+  }, []);
+  const p = worldPlace.value;
+  return (
+    <fieldset class="ghosts">
+      <legend>Start from</legend>
+      {p && (
+        <label class="check">
+          <input type="radio" name="free-start" checked={!fresh.value} onChange={() => (fresh.value = false)} />
+          <span>
+            Where you stopped{' '}
+            <span class="hint">
+              ({describePlace(p)} · {new Date(p.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })})
+            </span>
+          </span>
+        </label>
+      )}
+      <label class="check">
+        <input type="radio" name="free-start" checked={fresh.value || !p} onChange={() => (fresh.value = true)} />
+        The village
+      </label>
+      <p class="hint">No set course: straight on at each junction unless you choose with Left / Right. The next free ride carries on from where you stop.</p>
+    </fieldset>
   );
 }
 

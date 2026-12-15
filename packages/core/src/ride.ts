@@ -11,7 +11,7 @@ import { clampGear, DEFAULT_GEAR, gearRatio, GEAR_COUNT, shiftedGrade } from './
 import { elevationAt, gradeAt, positionAt, type Route } from './route.ts';
 import { clampLane, DEFAULT_LANE, LANES, nearestLane, racingLine, racingLineAt, steerToward } from './lanes.ts';
 import { routePath } from './path.ts';
-import { WorldNav, type CourseSection } from './nav.ts';
+import { WorldNav, type CourseSection, type WorldPlace } from './nav.ts';
 import type { GhostState, RideSnapshot } from './snapshot.ts';
 import { CORNER_R, courseRoute } from './world.ts';
 import { computeStats, type RideStats } from './stats.ts';
@@ -93,6 +93,8 @@ export interface RideRecord {
   standUp?: { prompted: number; completed: number };
   /** In a connected world: the stretches that followed a course (docs/world.md). */
   sections?: CourseSection[];
+  /** On a free ride: where it stopped, so the next one can carry on from there. */
+  place?: WorldPlace;
   /** A test ride (simulator or replay): kept apart from real rides, never in stats or career. */
   test?: TestSource;
   /** Markers dropped during a test ride. */
@@ -376,7 +378,7 @@ export class RideEngine {
   /** A steady-power bot on this route with the rider's own physics. */
   paceBot(powerW: number): GhostTrack {
     // In a world the bot rides the course, lap after lap, whatever way you go.
-    const r = this.nav ? courseRoute(this.nav.world, this.nav.course) : this.route;
+    const r = this.nav?.course ? courseRoute(this.nav.world, this.nav.course) : this.route;
     const maxM = r.loop ? Math.max(r.lengthM, 100_000) : r.lengthM;
     return paceBot(r, powerW, this.phys, maxM);
   }
@@ -759,12 +761,14 @@ export class RideEngine {
       laps,
       events,
       stats: computeStats(this.samples, this.startedAt, now),
-      ...this.extras(),
+      ...this.extras(now),
     };
   }
 
-  private extras(): Pick<RideRecord, 'workout' | 'standUp' | 'sections' | 'test' | 'markers'> {
+  private extras(now: number): Pick<RideRecord, 'workout' | 'standUp' | 'sections' | 'place' | 'test' | 'markers'> {
+    const place = this.nav && !this.nav.course ? this.nav.placeAt(this.distanceM, now, this.id) : null;
     return {
+      ...(place ? { place } : {}),
       ...(this.testSource ? { test: this.testSource, markers: this.markers.map((m) => ({ ...m })) } : {}),
       sections: this.nav
         ? this.nav.sections(this.distanceM).map((s) => ({
@@ -799,7 +803,7 @@ export class RideEngine {
       laps: this.laps,
       events: this.events,
       stats: computeStats(this.samples, this.startedAt, now),
-      ...this.extras(),
+      ...this.extras(now),
     };
   }
 }

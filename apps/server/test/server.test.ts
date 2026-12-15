@@ -197,6 +197,29 @@ describe('workouts API', () => {
   });
 });
 
+describe('free ride place', () => {
+  const put = (payload: unknown) => app.inject({ method: 'PUT', url: '/api/world-state', payload: payload as object });
+  const get = async () => (await app.inject({ method: 'GET', url: '/api/world-state' })).json().place;
+  const place = (alongM: number, at: number) => ({ world: 'neutron-valley', leg: { road: 'willow-lane', reverse: false }, alongM, at, rideId: 'r1' });
+
+  it('keeps the newest place and turns down anything else', async () => {
+    expect(await get()).toBeNull();
+    expect((await put({ world: 'x' })).statusCode).toBe(400);
+    expect((await put(place(2000, 5000))).json().place).toEqual(place(2000, 5000));
+    // An older ride sent late doesn't move it back.
+    expect((await put(place(100, 4000))).json().place.alongM).toBe(2000);
+    expect((await get()).alongM).toBe(2000);
+    // A clock running ahead is brought back to now.
+    await put(place(3000, Date.now() + 1e9));
+    expect((await get()).at).toBeLessThanOrEqual(Date.now());
+    expect((await get()).alongM).toBe(3000);
+  });
+
+  it('has no ghosts', async () => {
+    expect((await app.inject('/api/ghosts?route=free-neutron-valley')).json()).toEqual({ ghosts: [] });
+  });
+});
+
 describe('ghosts', () => {
   const headers = { 'content-type': 'application/octet-stream' };
   it('serves the best and the last ride on a route', async () => {

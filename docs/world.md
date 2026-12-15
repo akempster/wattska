@@ -57,6 +57,20 @@ a seed taken from its position, so adding one never changes the others.
   way round, each ghost starts level with you, on its own time from that point. Only sections that start at a
   course's start line become ghosts, so a ghost always has the course from the start.
 
+## Free ride
+
+- Filed under `free-neutron-valley`, with no course: `WorldNav.free(place)`. Straight on is the default at
+  every junction, and no ghosts ride along.
+- **The place** (`WorldPlace`: road, direction, metres along it, when, ride id) is where a free ride stopped.
+  Ride distance 0 is that point, so the first leg starts at a negative ride distance (`startM`).
+- It's part of the ride record (`place`), so a ride recovered after a crash still has it. It becomes the saved
+  place only when the ride is saved: not for a discarded ride or a test ride. Course rides don't touch it.
+- Kept on the device and on the server (`GET`/`PUT /api/world-state`, `world-state.json` in the data folder).
+  The newest wins, so a ride saved offline is sent later, and an older one sent late changes nothing.
+- The start/finish line is at the village, wherever a course's first road begins.
+- Sections are filed as on any valley ride, so a whole course ridden from its start line during a free ride
+  counts for that course's bests and ghosts.
+
 ## Records
 
 - The ride index gains `sections: { courseId, fromM, toM, courseFromM }[]` (ride distance → course
@@ -79,6 +93,7 @@ a seed taken from its position, so adding one never changes the others.
 
 - Junctions where your own GPX routes cross.
 - The start/finish arch only stands at the ride's start, not at the village on later laps.
+- Bike shops where you change how the rider and bike look (NEU-14, part 2).
 - A map of the valley showing where you are and the way ahead.
 - Ghosts of other courses you join mid-ride (only the starting course's ghosts ride with you).
 

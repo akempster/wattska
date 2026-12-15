@@ -10,6 +10,7 @@ import {
   encodeFit,
   estimateCdA,
   gradeAt,
+  isFreeRide,
   normalizedPower,
   normaliseProfile,
   parseGpx,
@@ -231,7 +232,7 @@ describe('FIT', () => {
 
 describe('sample routes', () => {
   it('are loops that close, with sensible grades, enough for an hour of riding', () => {
-    const routes = syntheticRoutes();
+    const routes = syntheticRoutes().filter((r) => !isFreeRide(r.id)); // a free ride has no loop to close
     expect(routes.length).toBeGreaterThanOrEqual(8);
     for (const r of routes) {
       const first = r.points[0]!.ele;

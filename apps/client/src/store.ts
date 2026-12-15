@@ -47,6 +47,10 @@ import {
   type TrainerCommand,
   type TrainerFeel,
   type RideGhostChoice,
+  isFreeRide,
+  normalisePlace,
+  WorldNav,
+  type WorldPlace,
 } from '@neutron/core';
 import {
   BleCadence,
@@ -662,6 +666,38 @@ export interface RideSetup {
   intensityPct?: number;
   hrCapBpm?: number;
   ghosts?: RideGhostChoice;
+  /** Free ride: start at the village rather than where the last one stopped. */
+  freshStart?: boolean;
+}
+
+// ------------------------------------------------------------ free ride
+// Where the last free ride stopped. Kept on this device and on the server, newest
+// wins, so any device can carry on and an offline ride is sent later.
+const PLACE_KEY = 'neutron.world-place';
+function localPlace(): WorldPlace | null {
+  try {
+    return normalisePlace(JSON.parse(localStorage.getItem(PLACE_KEY) ?? 'null'));
+  } catch {
+    return null;
+  }
+}
+export const worldPlace = signal<WorldPlace | null>(localPlace());
+
+function keepPlace(p: WorldPlace): void {
+  worldPlace.value = p;
+  localStorage.setItem(PLACE_KEY, JSON.stringify(p));
+}
+
+/** Bring this device and the server to the newest place. */
+export async function syncPlace(): Promise<void> {
+  try {
+    const server = (await api.getPlace()).place;
+    const mine = worldPlace.value;
+    if (server && (!mine || server.at >= mine.at)) keepPlace(server);
+    else if (mine) keepPlace((await api.putPlace(mine)).place);
+  } catch {
+    /* offline: this device's own place, sent next time */
+  }
 }
 
 /** Ghosts on offer for the route being set up (from the server). */
@@ -682,6 +718,7 @@ let coach: StandUpCoach | null = null;
 
 export async function prepareRide(setup: RideSetup): Promise<void> {
   const route = await loadRoute(setup.routeId);
+  const free = isFreeRide(route.id);
   const workout = setup.mode === 'workout' && setup.workoutId ? await loadWorkout(setup.workoutId) : undefined;
   const eng = new RideEngine({
     route,
@@ -693,10 +730,11 @@ export async function prepareRide(setup: RideSetup): Promise<void> {
     intensityPct: setup.intensityPct,
     hrCapBpm: setup.hrCapBpm,
     racingLine: activeSetup.value.ride.racingLine,
+    ...(free ? { nav: WorldNav.free(setup.freshStart ? null : worldPlace.value) } : {}),
   });
-  // Ghosts ride routes, not workouts.
+  // Ghosts ride routes, not workouts or free rides.
   const g = setup.ghosts;
-  if (g && setup.mode !== 'workout' && setup.mode !== 'erg') {
+  if (g && !free && setup.mode !== 'workout' && setup.mode !== 'erg') {
     const offers = g.best || g.last ? await loadGhostOffers(route.id) : [];
     eng.ghosts = offers.filter((o) => (o.kind === 'pr' && g.best) || (o.kind === 'self' && g.last));
     if (g.botW >= 50) eng.ghosts.push(eng.paceBot(g.botW));
@@ -945,6 +983,11 @@ async function saveRecord(record: RideRecord): Promise<void> {
   if (!record.workout) await kv.set(`pending-route:${record.id}`, record.routeId);
   if (!record.workout && record.sections?.length) await kv.set(`pending-sections:${record.id}`, encodeSections(record.sections));
   finished.value = fin;
+  // The journey moves on only with a saved ride: not a discarded one, nor a test ride.
+  if (record.place && record.place.at >= (worldPlace.value?.at ?? 0)) {
+    keepPlace(record.place);
+    void syncPlace();
+  }
   await kv.set(`pending-upload:${record.id}`, fit);
   await uploadPending(record.id, fit);
 }
@@ -1177,6 +1220,7 @@ export async function init(): Promise<void> {
     await syncSetups();
     await refreshRoutes();
     await refreshWorkouts();
+    await syncPlace();
     // Retry any uploads that failed earlier.
     for (const k of await kv.keys()) {
       if (!k.startsWith('pending-upload:')) continue;

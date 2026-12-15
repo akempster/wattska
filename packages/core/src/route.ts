@@ -2,6 +2,7 @@
  * Routes: a distance-indexed elevation profile, optionally with lat/long.
  * Points are resampled to a fixed spacing so look-ups are O(1).
  */
+import { freeRideRoute } from './nav.ts';
 import { worldCourseRoutes } from './world.ts';
 
 export interface RoutePoint {
@@ -288,7 +289,7 @@ function segmented(id: string, name: string, pieces: [number, number][], closeM:
 
 /** The built-in routes: the classic standalone loops, then the connected world's courses. */
 export function syntheticRoutes(): Route[] {
-  return [...classicRoutes(), ...worldCourseRoutes()];
+  return [...classicRoutes(), ...worldCourseRoutes(), freeRideRoute()];
 }
 
 function classicRoutes(): Route[] {

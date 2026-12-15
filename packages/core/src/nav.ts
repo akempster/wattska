@@ -7,9 +7,64 @@
  * along it only ever grows. The way ahead follows the course you started
  * on, or goes straight on once you've left it; a choice at the next
  * junction re-plans everything after it.
+ *
+ * A free ride has no course: it starts at a place in the world (where you last
+ * stopped) and goes straight on at each junction unless you choose.
  */
 import type { Route } from './route.ts';
 import { builtInWorld, exits, legEnds, legHeading, legPoints, legsRoute, type Course, type Leg, type World } from './world.ts';
+
+/** Where a free ride stopped, so the next one can carry on from there. */
+export interface WorldPlace {
+  world: string;
+  /** The road, and which way along it. */
+  leg: Leg;
+  /** Metres along the leg, in the direction ridden. */
+  alongM: number;
+  /** When it was left there (epoch ms): the newest wins between devices. */
+  at: number;
+  rideId?: string;
+}
+
+/** A place this close to the end of its road is moved back, so the junction's choice is still ahead. */
+const PLACE_END_M = 30;
+
+/** Check and tidy a stored or received place. Null if it isn't one, or its road is no longer in the world. */
+export function normalisePlace(raw: unknown): WorldPlace | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const p = raw as Partial<WorldPlace>;
+  const w = builtInWorld();
+  const road = w.roads.find((r) => r.id === p.leg?.road);
+  if (p.world !== w.id || !road || typeof p.leg!.reverse !== 'boolean') return null;
+  if (typeof p.alongM !== 'number' || !Number.isFinite(p.alongM) || typeof p.at !== 'number' || !Number.isFinite(p.at)) return null;
+  const leg = { road: road.id, reverse: p.leg!.reverse };
+  return {
+    world: w.id,
+    leg,
+    alongM: Math.round(Math.max(0, Math.min(p.alongM, legLength(w, leg) - PLACE_END_M))),
+    at: Math.max(0, p.at),
+    ...(typeof p.rideId === 'string' && p.rideId.length <= 100 ? { rideId: p.rideId } : {}),
+  };
+}
+
+/** "Willow lane, 2.3 km past Willows, heading for Village". */
+export function describePlace(p: WorldPlace): string {
+  const w = builtInWorld();
+  const ends = legEnds(w, p.leg);
+  const name = (id: string) => w.nodes.find((n) => n.id === id)?.name ?? id;
+  const road = w.roads.find((r) => r.id === p.leg.road)!.name;
+  return `${road}, ${(p.alongM / 1000).toFixed(1)} km past ${name(ends.from)}, heading for ${name(ends.to)}`;
+}
+
+const FREE_PREFIX = 'free-';
+/** The route id free rides in a world are filed under. */
+export const freeRideId = (world: World) => `${FREE_PREFIX}${world.id}`;
+export const isFreeRide = (routeId: string) => routeId === freeRideId(builtInWorld());
+
+/** Free ride in the built-in world as a Route to pick from the list: from the village, until a place is given to WorldNav.free. */
+export function freeRideRoute(): Route {
+  return WorldNav.free().route();
+}
 
 /** Keep at least this much road planned ahead of the rider. */
 const PLAN_AHEAD_M = 3000;
@@ -79,7 +134,10 @@ export function parseSections(raw: unknown): CourseSection[] {
 /** Sent with each snapshot so other screens can rebuild the ride road. */
 export interface NavSnapshot {
   world: string;
-  courseId: string;
+  /** The course you started on; null on a free ride. */
+  courseId: string | null;
+  /** How far along the first leg the ride began (0 when left out). */
+  startM?: number;
   /** Every leg of the ride road (ridden and planned), in order. */
   legs: Leg[];
   /** On the starting course right now. */
@@ -97,9 +155,9 @@ function legLength(world: World, leg: Leg): number {
 
 const sameLeg = (a: Leg, b: Leg) => a.road === b.road && a.reverse === b.reverse;
 
-/** Lay legs end to end from ride distance 0. */
-function place(world: World, legs: Leg[]): NavLeg[] {
-  let d = 0;
+/** Lay legs end to end, with ride distance 0 `startM` along the first. */
+function place(world: World, legs: Leg[], startM = 0): NavLeg[] {
+  let d = 0 - startM; // not -startM: that would make 0 a -0
   return legs.map((l) => {
     const lengthM = legLength(world, l);
     const out = { road: l.road, reverse: l.reverse, startD: d, lengthM };
@@ -110,23 +168,37 @@ function place(world: World, legs: Leg[]): NavLeg[] {
 
 export class WorldNav {
   readonly world: World;
-  readonly course: Course;
+  /** The course you started on, or null on a free ride. */
+  readonly course: Course | null;
+  /** How far along the first leg the ride began (m). */
+  readonly startM: number;
   private legs: NavLeg[];
   private cached: Route | null = null;
   /** Bumped whenever the ride road changes. */
   version = 0;
 
-  constructor(world: World, course: Course, legs?: Leg[]) {
+  constructor(world: World, course: Course | null, legs?: Leg[], startM = 0) {
     this.world = world;
     this.course = course;
-    this.legs = place(world, legs ?? []);
+    this.startM = startM;
+    this.legs = place(world, legs ?? [], startM);
     if (!legs) this.extend(0);
+  }
+
+  /** A free ride in the built-in world, from a place or (without one) from its first course's start. */
+  static free(from?: WorldPlace | null): WorldNav {
+    const w = builtInWorld();
+    const p = from ? normalisePlace(from) : null;
+    const nav = new WorldNav(w, null, [p?.leg ?? w.courses[0]!.legs[0]!], p?.alongM ?? 0);
+    nav.update(0);
+    return nav;
   }
 
   /** Navigation for a course of the built-in world, or null for any other route. */
   static forRoute(route: Route): WorldNav | null {
     const w = builtInWorld();
     if (route.world !== w.id) return null;
+    if (isFreeRide(route.id)) return WorldNav.free();
     const c = w.courses.find((x) => x.id === route.id);
     return c ? new WorldNav(w, c) : null;
   }
@@ -134,11 +206,13 @@ export class WorldNav {
   /** The ride road as a Route (rebuilt only when it changes). */
   route(): Route {
     if (!this.cached) {
-      const name = `${this.world.name}: ${this.course.name}`;
-      const first = this.course.legs[0]!;
+      const c = this.course;
+      const name = `${this.world.name}: ${c?.name ?? 'Free ride'}`;
+      // The line is where the course begins; on a free ride, where any course does.
+      const firsts = (c ? [c] : this.world.courses).map((x) => x.legs[0]!);
       this.cached = {
-        ...legsRoute(this.world, this.legs, this.course.id, name, false),
-        lapLinesM: this.legs.filter((l) => l.road === first.road && !!l.reverse === !!first.reverse).map((l) => l.startD),
+        ...legsRoute(this.world, this.legs, c?.id ?? freeRideId(this.world), name, false, this.startM),
+        lapLinesM: this.legs.filter((l) => l.startD >= 0 && firsts.some((f) => sameLeg(f, l))).map((l) => l.startD),
       };
     }
     return this.cached;
@@ -169,6 +243,7 @@ export class WorldNav {
 
   /** The course's leg after this one, if this leg is part of the course. */
   private courseNext(leg: Leg): Leg | null {
+    if (!this.course) return null;
     const n = this.course.legs.length;
     const i = this.course.legs.findIndex((l) => sameLeg(l, leg));
     return i < 0 ? null : this.course.legs[(i + 1) % n]!;
@@ -206,11 +281,11 @@ export class WorldNav {
   /** Plan ahead from leg index k (keeping legs 0..k) until PLAN_AHEAD_M past d. */
   private extend(d: number, keep = this.legs.length): void {
     const legs: Leg[] = this.legs.slice(0, keep);
-    if (!legs.length) legs.push(this.course.legs[0]!);
-    let placed = place(this.world, legs);
+    if (!legs.length) legs.push((this.course ?? this.world.courses[0]!).legs[0]!);
+    let placed = place(this.world, legs, this.startM);
     while (placed.at(-1)!.startD + placed.at(-1)!.lengthM < d + PLAN_AHEAD_M) {
       legs.push(this.defaultNext(legs.at(-1)!));
-      placed = place(this.world, legs);
+      placed = place(this.world, legs, this.startM);
     }
     this.setLegs(placed);
   }
@@ -290,7 +365,9 @@ export class WorldNav {
         if (cur) out.push(cur);
         cur = null;
         if (i >= 0) {
-          cur = { courseId: c.id, fromM: l.startD, toM: Math.min(upToD, l.startD + l.lengthM), courseFromM: offsets[i]! };
+          // A ride that began part way along its first leg joined the course there.
+          const fromM = Math.max(0, l.startD);
+          cur = { courseId: c.id, fromM, toM: Math.min(upToD, l.startD + l.lengthM), courseFromM: offsets[i]! + (fromM - l.startD) };
           expect = (i + 1) % n;
         }
       }
@@ -299,8 +376,15 @@ export class WorldNav {
     return out.sort((a, b) => a.fromM - b.fromM || b.toM - b.fromM - (a.toM - a.fromM));
   }
 
-  /** Course distance on the starting course at ride distance d, or null when off it. */
+  /** Where in the world ride distance d is, for carrying on from there another day. */
+  placeAt(d: number, at: number, rideId?: string): WorldPlace | null {
+    const l = this.legs[this.legAt(d)]!;
+    return normalisePlace({ world: this.world.id, leg: { road: l.road, reverse: l.reverse }, alongM: d - l.startD, at, rideId });
+  }
+
+  /** Course distance on the starting course at ride distance d, or null when off it (always, on a free ride). */
   courseDistance(d: number): { courseD: number; sectionFromM: number } | null {
+    if (!this.course) return null;
     for (const s of this.sections(d + 1e-6, [this.course]))
       if (s.fromM <= d && d <= s.toM + 1e-6) return { courseD: s.courseFromM + (d - s.fromM), sectionFromM: s.fromM };
     return null;
@@ -309,7 +393,8 @@ export class WorldNav {
   snapshot(d: number): NavSnapshot {
     return {
       world: this.world.id,
-      courseId: this.course.id,
+      courseId: this.course?.id ?? null,
+      ...(this.startM ? { startM: this.startM } : {}),
       legs: this.legs.map((l) => ({ road: l.road, reverse: l.reverse })),
       onCourse: this.courseDistance(d) != null,
       junction: this.junction(d),
@@ -321,10 +406,10 @@ export class WorldNav {
 export function navRoute(nav: NavSnapshot): Route | null {
   const w = builtInWorld();
   if (nav.world !== w.id || !nav.legs.length) return null;
-  const c = w.courses.find((x) => x.id === nav.courseId);
-  if (!c) return null;
+  const c = nav.courseId == null ? null : w.courses.find((x) => x.id === nav.courseId);
+  if (c === undefined) return null;
   try {
-    return new WorldNav(w, c, nav.legs).route();
+    return new WorldNav(w, c, nav.legs, nav.startM ?? 0).route();
   } catch {
     return null;
   }

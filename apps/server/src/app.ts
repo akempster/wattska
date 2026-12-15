@@ -8,6 +8,9 @@ import {
   ghostFromRecords,
   thinGhost,
   parseSections,
+  isFreeRide,
+  normalisePlace,
+  type WorldPlace,
   type CourseSection,
   type RideRecord,
   type TestRideSummary,
@@ -247,6 +250,21 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     return { setups, isDefault: false };
   });
 
+  // ------------------------------------------------------------- free ride
+  // Where the last free ride stopped (docs/world.md). The newest place wins, whatever order devices send them in.
+  const readPlace = async (): Promise<WorldPlace | null> => normalisePlace(await store.readJson<unknown>('world-state.json', null));
+  app.get('/api/world-state', async () => ({ place: await readPlace() }));
+  app.put('/api/world-state', { bodyLimit: 8 * 1024 }, async (req, reply) => {
+    const place = normalisePlace(req.body);
+    if (!place) return reply.code(400).send({ error: 'not a place in the world' });
+    // A device whose clock runs ahead mustn't block later rides.
+    place.at = Math.min(place.at, Date.now());
+    const stored = await readPlace();
+    if (stored && stored.at > place.at) return { place: stored };
+    await store.writeJson('world-state.json', place);
+    return { place };
+  });
+
   // ------------------------------------------------------------- rides
   const readRides = () => store.readJson<RideIndexEntry[]>('rides.json', []);
   const profileFtp = async () => normaliseProfile((await store.readJson<unknown>('profile.json', null)) as never).ftpW;
@@ -370,6 +388,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   app.get('/api/ghosts', async (req, reply) => {
     const { route } = req.query as { route?: string };
     if (typeof route !== 'string' || !ID_RE.test(route)) return reply.code(400).send({ error: 'route needed' });
+    if (isFreeRide(route)) return { ghosts: [] }; // no two go the same way
     const rides = await loadRides();
     const routeLen = synthetic.find((r) => r.id === route)?.lengthM ?? (await store.readJson<Route | null>(`routes/${route}.json`, null))?.lengthM ?? 0;
     /** A candidate ghost: part of a ride (ride distance fromM..toM). */

@@ -92,3 +92,29 @@ test('device page sends manual ERG to the simulator', async ({ page }) => {
   await expect(page.getByText('Last command: ERG 150 W')).toBeVisible();
   await expect(page.locator('.live-grid b').first()).toHaveText('150', { timeout: 5_000 });
 });
+
+test('a free ride carries on from where the last one stopped', async ({ page, request }) => {
+  const at = Date.now() - 60_000;
+  const start = { world: 'neutron-valley', leg: { road: 'willow-lane', reverse: false }, alongM: 2300, at };
+  expect((await request.put('/api/world-state', { data: start })).ok()).toBe(true);
+  await page.addInitScript(() => localStorage.setItem('neutron.e2e.simAsReal', '1'));
+  await page.goto('/#ride');
+  await page.getByRole('button', { name: 'Use simulator' }).click();
+  await page.getByRole('combobox').first().selectOption('free-neutron-valley');
+  await expect(page.getByText('Willow lane, 2.3 km past Willows')).toBeVisible();
+
+  const ride = async (button: string) => {
+    await page.getByRole('button', { name: 'Go to start line' }).click();
+    await page.getByRole('button', { name: 'Start' }).click();
+    await page.waitForTimeout(13_000);
+    await page.getByRole('button', { name: 'End' }).click();
+    await page.getByRole('button', { name: button }).click();
+  };
+  await ride('Save & end');
+  await expect(page.getByText('Server: saved ✓')).toBeVisible({ timeout: 10_000 });
+  const { place } = await (await request.get('/api/world-state')).json();
+  expect(place.leg).toEqual(start.leg);
+  expect(place.alongM).toBeGreaterThan(2310);
+  expect(place.alongM).toBeLessThan(2500);
+  expect(place.at).toBeGreaterThan(at);
+});
