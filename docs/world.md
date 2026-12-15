@@ -57,6 +57,13 @@ a seed taken from its position, so adding one never changes the others.
   way round, each ghost starts level with you, on its own time from that point. Only sections that start at a
   course's start line become ghosts, so a ghost always has the course from the start.
 
+## Courses in reverse
+
+Every course also exists the other way round, as a course of its own with the id `<course>-reverse`, so each
+direction has its own sections, bests and ghosts. The start screen shows one entry per course and a
+**Ride it in reverse** box (`courseDirection`, `isReversed`). A free ride can be turned round at its start
+(`turnedRound`, `villageStart`), not while riding.
+
 ## Free ride
 
 - Filed under `free-neutron-valley`, with no course: `WorldNav.free(place)`. Straight on is the default at

@@ -49,6 +49,8 @@ import {
   type RideGhostChoice,
   isFreeRide,
   normalisePlace,
+  turnedRound,
+  villageStart,
   WorldNav,
   type WorldPlace,
 } from '@neutron/core';
@@ -668,6 +670,8 @@ export interface RideSetup {
   ghosts?: RideGhostChoice;
   /** Free ride: start at the village rather than where the last one stopped. */
   freshStart?: boolean;
+  /** Free ride: set off the other way. (A course the other way round is a route of its own.) */
+  turnRound?: boolean;
 }
 
 // ------------------------------------------------------------ free ride
@@ -686,6 +690,12 @@ export const worldPlace = signal<WorldPlace | null>(localPlace());
 function keepPlace(p: WorldPlace): void {
   worldPlace.value = p;
   localStorage.setItem(PLACE_KEY, JSON.stringify(p));
+}
+
+/** Where a free ride begins: the last place, or the village, facing either way. */
+export function freeStart(fresh: boolean, turn: boolean): WorldPlace {
+  const p = fresh ? null : worldPlace.value;
+  return p ? (turn ? turnedRound(p) : p) : villageStart(turn);
 }
 
 /** Bring this device and the server to the newest place. */
@@ -730,7 +740,7 @@ export async function prepareRide(setup: RideSetup): Promise<void> {
     intensityPct: setup.intensityPct,
     hrCapBpm: setup.hrCapBpm,
     racingLine: activeSetup.value.ride.racingLine,
-    ...(free ? { nav: WorldNav.free(setup.freshStart ? null : worldPlace.value) } : {}),
+    ...(free ? { nav: WorldNav.free(freeStart(!!setup.freshStart, !!setup.turnRound)) } : {}),
   });
   // Ghosts ride routes, not workouts or free rides.
   const g = setup.ghosts;

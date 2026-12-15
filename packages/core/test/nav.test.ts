@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { builtInWorld, DEFAULT_PROFILE, describePlace, elevationAt, freeRideId, legPoints, navRoute, normalisePlace, RideEngine, routePath, syntheticRoutes, WorldNav, type Route, type WorldPlace } from '../src/index.ts';
+import { builtInWorld, DEFAULT_PROFILE, describePlace, elevationAt, freeRideId, legPoints, navRoute, normalisePlace, courseDirection, isReversed, turnedRound, villageStart, RideEngine, routePath, syntheticRoutes, WorldNav, type Route, type WorldPlace } from '../src/index.ts';
 
 const world = builtInWorld();
 const course = (id: string) => world.courses.find((c) => c.id === id)!;
@@ -325,5 +325,44 @@ describe('free ride', () => {
     expect(WorldNav.free(end).junction(0)).not.toBeNull();
     expect(describePlace(at('willow-lane', 2300))).toBe('Willow lane, 2.3 km past Willows, heading for Village');
     expect(describePlace(at('willow-lane', 2300, true))).toBe('Willow lane, 2.3 km past Village, heading for Willows');
+  });
+});
+
+describe('the other way round', () => {
+  it('has every course in reverse, as a course of its own', () => {
+    const fwd = world.courses.filter((c) => !isReversed(c.id));
+    expect(world.courses.length).toBe(fwd.length * 2);
+    for (const c of fwd) {
+      const back = courseDirection(c.id, true)!;
+      expect(isReversed(back)).toBe(true);
+      expect(courseDirection(back, false)).toBe(c.id);
+      const [a, b] = [route(c.id), route(back)];
+      expect(b.lengthM).toBe(a.lengthM);
+      // The same road backwards: a point d from the start is d from the end.
+      for (const d of [1000, 4000, 8000]) expect(Math.abs(elevationAt(b, d) - elevationAt(a, a.lengthM - d))).toBeLessThan(2);
+    }
+    expect(courseDirection('flat', true)).toBeNull();
+    expect(courseDirection(freeRideId(world), true)).toBeNull();
+    expect(isReversed('my-gpx-reverse')).toBe(false);
+  });
+
+  it('follows a reversed course and files it under that course, not the forward one', () => {
+    const nav = WorldNav.forRoute(route('valley-river-reverse'))!;
+    nav.update(3000);
+    expect(nav.legList.slice(0, 2)).toMatchObject([{ road: 'willow-lane', reverse: true }, { road: 'coast-road', reverse: true }]);
+    const ids = nav.sections(3000).map((s) => s.courseId);
+    expect(ids).toContain('valley-river-reverse');
+    expect(ids).not.toContain('valley-river');
+  });
+
+  it('turns a saved place round on the spot', () => {
+    const p = { world: world.id, leg: { road: 'willow-lane', reverse: false }, alongM: 1500, at: 5 };
+    const t = turnedRound(p);
+    expect(t.leg).toEqual({ road: 'willow-lane', reverse: true });
+    const [a, b] = [WorldNav.free(p).route().points[0]!, WorldNav.free(t).route().points[0]!];
+    expect(Math.hypot(a.x! - b.x!, a.z! - b.z!)).toBeLessThan(2);
+    expect(Math.abs(turnedRound(t).alongM - 1500)).toBeLessThanOrEqual(1);
+    expect(villageStart().leg).toEqual({ road: 'mill-lane', reverse: false });
+    expect(villageStart(true).leg).toEqual({ road: 'willow-lane', reverse: true });
   });
 });

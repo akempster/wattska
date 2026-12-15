@@ -1,6 +1,6 @@
 import { useSignal, type ReadonlySignal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
-import { climbAhead, describePlace, findClimbs, fmtDuration, fmtKm, guessFtp, isFreeRide, type CareerDelta, type Climb, type GhostState, type Junction, type HudTileId, type RideGhostChoice, type RideMode, type RideSnapshot, type Route, type StandUpPrompt, type ViewId, type Workout } from '@neutron/core';
+import { climbAhead, courseDirection, describePlace, isReversed, roadById, builtInWorld, findClimbs, fmtDuration, fmtKm, guessFtp, isFreeRide, turnedRound, type CareerDelta, type Climb, type GhostState, type Junction, type HudTileId, type RideGhostChoice, type RideMode, type RideSnapshot, type Route, type StandUpPrompt, type ViewId, type Workout } from '@neutron/core';
 import { AchievementBadge, LevelBar, recordValue } from '../views/Career.tsx';
 import { api, downloadBytes, type PersonalBest } from '../api.ts';
 import { bluetoothAvailable } from '@neutron/devices';
@@ -45,6 +45,7 @@ import {
   workouts,
   ghostOffers,
   loadGhostOffers,
+  freeStart,
   syncPlace,
   worldPlace,
 } from '../store.ts';
@@ -206,6 +207,7 @@ function Setup({ go }: { go: (page: string) => void }) {
   const ghosts = useSignal<RideGhostChoice>(def.ghosts);
   const line = useSignal(def.racingLine);
   const fresh = useSignal(false);
+  const turn = useSignal(false);
   const err = useSignal<string | null>(null);
   const t = trainer.value;
   return (
@@ -242,15 +244,32 @@ function Setup({ go }: { go: (page: string) => void }) {
         {mode.value === 'workout' && <WorkoutPicker workoutId={workoutId} intensity={intensity} hrCap={hrCap} />}
         <label>
           {mode.value === 'sim' ? 'Route' : 'Scenery (route shown while you ride)'}
-          <select value={routeId.value} onChange={(e) => (routeId.value = (e.target as HTMLSelectElement).value)}>
-            {routes.value.map((r) => (
+          <select
+            value={courseDirection(routeId.value, false) ?? routeId.value}
+            onChange={(e) => {
+              const id = (e.target as HTMLSelectElement).value;
+              // Keep the direction when going from one course to another.
+              routeId.value = courseDirection(id, isReversed(routeId.value)) ?? id;
+            }}
+          >
+            {routes.value.filter((r) => !isReversed(r.id)).map((r) => (
               <option key={r.id} value={r.id}>
                 {r.name} {r.source !== 'synthetic' ? `· ${fmtKm(r.lengthM, 1)} km · ${r.ascentM} m` : ''}
               </option>
             ))}
           </select>
         </label>
-        {isFreeRide(routeId.value) && <FreeRideStart fresh={fresh} />}
+        {courseDirection(routeId.value, true) && (
+          <label class="check">
+            <input
+              type="checkbox"
+              checked={isReversed(routeId.value)}
+              onChange={(e) => (routeId.value = courseDirection(routeId.value, (e.target as HTMLInputElement).checked)!)}
+            />
+            Ride it in reverse <span class="hint">(with its own bests and ghosts)</span>
+          </label>
+        )}
+        {isFreeRide(routeId.value) && <FreeRideStart fresh={fresh} turn={turn} />}
         {mode.value === 'erg' && (
           <label>
             ERG target (W)
@@ -311,6 +330,7 @@ function Setup({ go }: { go: (page: string) => void }) {
                   hrCapBpm: Number.isFinite(cap) && cap >= 80 ? cap : undefined,
                   ghosts: ghosts.value,
                   freshStart: fresh.value,
+                  turnRound: turn.value,
                 });
               } catch (e) {
                 err.value = `Could not start: ${(e as Error).message}`;
@@ -541,7 +561,7 @@ function StandUpOverlay({
 }
 
 /** Free ride: carry on from where the last one stopped, or start again at the village. */
-function FreeRideStart({ fresh }: { fresh: { value: boolean } }) {
+function FreeRideStart({ fresh, turn }: { fresh: { value: boolean }; turn: { value: boolean } }) {
   useEffect(() => {
     void syncPlace(); // another device may have ridden on
   }, []);
@@ -555,14 +575,20 @@ function FreeRideStart({ fresh }: { fresh: { value: boolean } }) {
           <span>
             Where you stopped{' '}
             <span class="hint">
-              ({describePlace(p)} · {new Date(p.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })})
+              ({describePlace(turn.value ? turnedRound(p) : p)} · {new Date(p.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })})
             </span>
           </span>
         </label>
       )}
       <label class="check">
         <input type="radio" name="free-start" checked={fresh.value || !p} onChange={() => (fresh.value = true)} />
-        The village
+        <span>
+          The village <span class="hint">(along {roadById(builtInWorld(), freeStart(true, turn.value).leg.road).name})</span>
+        </span>
+      </label>
+      <label class="check">
+        <input type="checkbox" checked={turn.value} onChange={(e) => (turn.value = (e.target as HTMLInputElement).checked)} />
+        Set off the other way
       </label>
       <p class="hint">No set course: straight on at each junction unless you choose with Left / Right. The next free ride carries on from where you stop.</p>
     </fieldset>

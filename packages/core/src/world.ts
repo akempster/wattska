@@ -276,7 +276,25 @@ function neutronValley(): World {
       legs: [leg('mill-lane'), leg('estuary-road'), leg('coast-road'), leg('beech-hill', true), leg('west-ramp'), leg('east-ramp'), leg('high-street', true)],
     },
   ];
-  return { id: 'neutron-valley', name: 'Neutron Valley', nodes, roads, courses };
+  // Every course can be ridden the other way round too, as a course of its own (a climb one way is a descent the other).
+  return { id: 'neutron-valley', name: 'Neutron Valley', nodes, roads, courses: [...courses, ...courses.map(reversed)] };
+}
+
+const REVERSED = '-reverse';
+const reversed = (c: Course): Course => ({
+  id: c.id + REVERSED,
+  name: `${c.name}, reversed`,
+  legs: [...c.legs].reverse().map((l) => ({ road: l.road, reverse: !l.reverse })),
+});
+
+/** Is this the id of a course ridden the other way round? */
+export const isReversed = (routeId: string) => routeId.endsWith(REVERSED) && builtInWorld().courses.some((c) => c.id === routeId);
+
+/** The same course in the direction asked for. Null for routes that only go one way. */
+export function courseDirection(routeId: string, reverse: boolean): string | null {
+  const base = isReversed(routeId) ? routeId.slice(0, -REVERSED.length) : routeId;
+  if (!builtInWorld().courses.some((c) => c.id === base)) return null;
+  return reverse ? base + REVERSED : base;
 }
 
 let valley: World | null = null;

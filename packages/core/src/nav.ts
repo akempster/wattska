@@ -12,7 +12,7 @@
  * stopped) and goes straight on at each junction unless you choose.
  */
 import type { Route } from './route.ts';
-import { builtInWorld, exits, legEnds, legHeading, legPoints, legsRoute, type Course, type Leg, type World } from './world.ts';
+import { builtInWorld, courseDirection, exits, legEnds, legHeading, legPoints, legsRoute, type Course, type Leg, type World } from './world.ts';
 
 /** Where a free ride stopped, so the next one can carry on from there. */
 export interface WorldPlace {
@@ -45,6 +45,19 @@ export function normalisePlace(raw: unknown): WorldPlace | null {
     at: Math.max(0, p.at),
     ...(typeof p.rideId === 'string' && p.rideId.length <= 100 ? { rideId: p.rideId } : {}),
   };
+}
+
+/** The same spot, facing the other way. */
+export function turnedRound(p: WorldPlace): WorldPlace {
+  const leg = { road: p.leg.road, reverse: !p.leg.reverse };
+  return normalisePlace({ ...p, leg, alongM: legLength(builtInWorld(), leg) - p.alongM }) ?? p;
+}
+
+/** Where a free ride starts afresh: leaving the village on the first course, or on it the other way round. */
+export function villageStart(reverse = false): WorldPlace {
+  const w = builtInWorld();
+  const id = courseDirection(w.courses[0]!.id, reverse);
+  return { world: w.id, leg: w.courses.find((c) => c.id === id)!.legs[0]!, alongM: 0, at: 0 };
 }
 
 /** "Willow lane, 2.3 km past Willows, heading for Village". */
