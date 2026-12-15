@@ -11,7 +11,9 @@ import {
   gradeAt,
   exits,
   findClimbs,
+  coursesAlong,
   junctionCurves,
+  legEnds,
   pathPose,
   routePath,
   seededRandom,
@@ -147,6 +149,8 @@ export interface RoadLine {
   banks?: boolean;
   /** Metres of asphalt and banks left off at the start and end (where a bend's curve takes over). */
   trimRoad?: [number, number];
+  /** Metres of banks alone left off at each end: inside a crossroads the kerbs have their own. */
+  trimBanks?: [number, number];
 }
 
 /** The filled corner of a junction: asphalt from the node out to the kerb, which curves from one road onto the next. */
@@ -193,6 +197,7 @@ export function worldRoads(world: World): { lines: RoadLine[]; mouths: JunctionM
   const giveWays: GiveWay[] = [];
   const kerbArcs: RoadLine[] = [];
   const roadTrim = new Map(world.roads.map((r) => [r.id, [0, 0] as [number, number]]));
+  const bankTrim = new Map(world.roads.map((r) => [r.id, [0, 0] as [number, number]]));
   const line = (pts: { x: number; z: number; ele: number }[], m?: Marks, banks = true): RoadLine => ({
     x: pts.map((p) => p.x),
     z: pts.map((p) => p.z),
@@ -223,6 +228,12 @@ export function worldRoads(world: World): { lines: RoadLine[]; mouths: JunctionM
     };
     const here = curves.filter((c) => c.node === n.id);
     const same = (a: Leg, b: Leg) => a.road === b.road && a.reverse === b.reverse;
+    // A ring road crosses lanes on a slope, so one road's verges would stick up through the other.
+    if (n.gateTo)
+      for (const w of ways) {
+        const corners = here.filter((c) => c.turn > 0.5 && (same(c.ways[0], w) || same(c.ways[1], w)));
+        if (corners.length) bankTrim.get(w.road)![w.reverse ? 1 : 0] = Math.min(...corners.map((c) => c.cut));
+      }
     for (const c of here) {
       const a = out(c.ways[0]);
       const b = out(c.ways[1]);
@@ -295,7 +306,10 @@ export function worldRoads(world: World): { lines: RoadLine[]; mouths: JunctionM
     if (ways.length >= 3)
       for (const w of ways) {
         const mine = here.filter((c) => same(c.ways[0], w) || same(c.ways[1], w));
-        if (!mine.length || mine.some((c) => c.turn < 0.5)) continue;
+        // Roads that run straight on have priority (dead straight ones have no curve between them);
+        // a ring road always gives way to the roads it crosses.
+        const straightOn = mine.length < ways.length - 1 || mine.some((c) => c.turn < 0.5);
+        if (!mine.length || (straightOn && !world.roads.find((r) => r.id === w.road)!.ringOf)) continue;
         const at = Math.max(...mine.map((c) => c.cut)) + 1;
         trim(w, 2, at);
         const p = pts(w);
@@ -320,7 +334,8 @@ export function worldRoads(world: World): { lines: RoadLine[]; mouths: JunctionM
   const roadLines = world.roads.map((r) => {
     const l = line(r.pts, marks.get(r.id));
     const t = roadTrim.get(r.id)!;
-    return t[0] || t[1] ? { ...l, trimRoad: t } : l;
+    const b = bankTrim.get(r.id)!;
+    return { ...l, ...(t[0] || t[1] ? { trimRoad: t } : {}), ...(b[0] || b[1] ? { trimBanks: b } : {}) };
   });
   return { lines: [...roadLines, ...lines], mouths, giveWays, kerbArcs };
 }
@@ -881,9 +896,10 @@ function roadMeshes(lines: RoadLine[], mouths: JunctionMouth[] = [], giveWays: G
   for (const l of lines) {
     const body = l.trimRoad ? subLine(l, l.trimRoad[0], l.trimRoad[1]) : l;
     if (!body) continue;
-    if (l.banks !== false) {
+    const banked = l.trimBanks ? subLine(body, l.trimBanks[0], l.trimBanks[1]) : body;
+    if (l.banks !== false && banked) {
       const overWater = bridges.length ? (x: number, z: number) => bridges.some((b) => Math.hypot(x - b.x, z - b.z) < b.r) : undefined;
-      const bank = new THREE.Mesh(verges(body, overWater), bankM);
+      const bank = new THREE.Mesh(verges(banked, overWater), bankM);
       bank.receiveShadow = true;
       group.add(bank);
     }
@@ -1013,11 +1029,21 @@ function junctions(world: World, g: Ground): THREE.Object3D {
     post.castShadow = true;
     const label = textSprite(n.name ?? n.id, '#0d1117', '#f5f5f5');
     label.position.set(best.x, y + 3.6, best.z);
-    const roads = ways.map((w) => world.roads.find((r) => r.id === w.road)!.name).join(' · ');
+    const roads = [...new Set(ways.map((w) => world.roads.find((r) => r.id === w.road)!.name))].join(' · ');
     const sub = textSprite(roads, '#f5f5f5', 'rgba(35,95,55,0.9)');
     sub.scale.multiplyScalar(0.7);
     sub.position.set(best.x, y + 2.9, best.z);
     group.add(post, label, sub);
+    if (n.gateTo) {
+      // At a gate of the ring road: the courses that set off this way, one to a line.
+      const names = ways.filter((w) => !world.roads.find((r) => r.id === w.road)!.ringOf && legEnds(world, w).to !== n.gateTo).flatMap((w) => coursesAlong(world, w).map((c) => c.name));
+      names.forEach((name, i) => {
+        const s = textSprite(name, '#0d1117', 'rgba(240,180,41,0.92)');
+        s.scale.multiplyScalar(0.6);
+        s.position.set(best.x, y + 4.5 + (names.length - 1 - i) * 0.55, best.z);
+        group.add(s);
+      });
+    }
   }
   return group;
 }
@@ -1113,6 +1139,10 @@ function chequerTexture(): THREE.Texture {
 }
 
 /** Roadside furniture: km boards, a start/finish arch, flags at climb summits. */
+/** Posts and flags show from this far ahead (m): less than a lap of a ring road, so the next lap's don't show on this one. */
+const POST_AHEAD_M = 1200;
+const POST_BEHIND_M = 100;
+
 function furniture(route: Route, path: RoutePath): THREE.Object3D {
   const group = new THREE.Group();
   const postMat = new THREE.MeshLambertMaterial({ color: '#dddddd' });
@@ -1128,6 +1158,7 @@ function furniture(route: Route, path: RoutePath): THREE.Object3D {
     post.position.set(p.x, p.y + 1.1, p.z);
     const label = textSprite(`${km} km`, '#0d1117', '#f5f5f5');
     label.position.set(p.x, p.y + 2.6, p.z);
+    post.userData.atD = label.userData.atD = km * 1000;
     group.add(post, label);
   }
   // Start / finish arch.
@@ -1165,6 +1196,7 @@ function furniture(route: Route, path: RoutePath): THREE.Object3D {
     flag.rotation.y = -p.heading;
     const label = textSprite(`${Math.round(c.avgGrade * 1000) / 10} % · ${(c.lengthM / 1000).toFixed(1)} km`, '#ffd8d3');
     label.position.set(p.x, p.y + 4.6, p.z);
+    for (const o of [pole, flag, label]) o.userData.atD = c.endM;
     group.add(pole, flag, label);
   }
   return group;
@@ -1658,6 +1690,12 @@ export class ChaseScene {
     const yaw = this.turnLeft * this.turnLeft * (3 - 2 * this.turnLeft) * Math.PI * (this.lateral > 0 ? 1 : -1);
     const p = this.place(this.rider, f.d, this.lateral, yaw);
     const pos = this.rider.group.position;
+
+    if (this.route.world)
+      for (const o of this.furniture.children) {
+        const ahead = (o.userData.atD as number | undefined ?? f.d) - f.d;
+        o.visible = ahead < POST_AHEAD_M && ahead > -POST_BEHIND_M;
+      }
 
     const seen = new Set<string>();
     f.ghosts.forEach((g, i) => {

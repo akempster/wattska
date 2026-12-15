@@ -728,6 +728,8 @@ function FinishCallout({ f }: { f: NonNullable<RideSnapshot['finish']> }) {
 function JunctionCallout({ j, d, controls }: { j: Junction; d: number; controls: boolean }) {
   const arrow = (turn: number) => (turn < -2.2 ? '↰' : turn < -0.35 ? '←' : turn > 2.2 ? '↱' : turn > 0.35 ? '→' : '↑');
   const toGo = Math.max(0, j.atD - d);
+  // The courses each way leads to: only while you're picking one, not while you're following one.
+  const onCourse = j.options.some((o) => o.course);
   return (
     <div class="junction-callout">
       <div class="where">
@@ -739,6 +741,7 @@ function JunctionCallout({ j, d, controls }: { j: Junction; d: number; controls:
           <span key={o.leg.road} class={`way${i === j.choice ? ' on' : ''}`}>
             <span class="arrow">{arrow(o.turn)}</span> {o.road} <span class="to">to {o.toward}</span>
             {o.course && <span class="course" title="Your course">★</span>}
+            {o.starts && !onCourse && <span class="starts">{o.starts.join(' · ')}</span>}
           </span>
         ))}
       </div>

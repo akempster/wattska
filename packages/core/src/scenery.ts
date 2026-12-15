@@ -7,7 +7,7 @@
  * Coordinates as in world.ts: metres, x east, z south.
  */
 import { seededRandom } from './path.ts';
-import { junctionCurves, roadById, type World } from './world.ts';
+import { innerRoad, junctionCurves, roadById, type World } from './world.ts';
 
 export interface Water {
   /** Sea surface height (m). */
@@ -287,9 +287,11 @@ function valleyScenery(world: World): Scenery {
 
   // Village: houses along the first stretch of every road out, facing the road, and a church.
   for (const r of world.roads) {
-    for (const reverse of [false, true]) {
-      if ((reverse ? r.to : r.from) !== 'village') continue;
-      const pts = reverse ? [...r.pts].reverse() : r.pts;
+    const near = innerRoad(world, r.id);
+    if (!near) continue;
+    {
+      // Out from the village, on past the ring road.
+      const pts = near.from === 'village' ? [...near.pts, ...r.pts.slice(1)] : [...r.pts.slice(0, -1), ...near.pts].reverse();
       for (let i = 3; i < Math.min(pts.length - 1, 46); i += 2) {
         const p = pts[i]!;
         const q = pts[i + 1]!;

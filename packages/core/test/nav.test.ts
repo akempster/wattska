@@ -1,17 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { builtInWorld, DEFAULT_PROFILE, gradeAt, pathPose, describePlace, elevationAt, freeRideId, legPoints, navRoute, normalisePlace, courseDirection, isReversed, turnedRound, villageStart, RideEngine, routePath, WorldNav, type Route, type WorldPlace } from '../src/index.ts';
+import { builtInWorld, coursesAlong, legEnds, DEFAULT_PROFILE, gradeAt, pathPose, describePlace, elevationAt, freeRideId, legPoints, navRoute, normalisePlace, courseDirection, isReversed, turnedRound, villageStart, RideEngine, routePath, WorldNav, type Route, type WorldPlace } from '../src/index.ts';
 import { allRoutes } from './fixtures.ts';
 
 const world = builtInWorld();
 const course = (id: string) => world.courses.find((c) => c.id === id)!;
 const route = (id: string): Route => allRoutes().find((r) => r.id === id)!;
 
+/** Ride distance where the ride road reaches the end of a road. */
+const endOf = (nav: WorldNav, road: string) => {
+  const l = nav.legList.find((x) => x.road === road)!;
+  return l.startD + l.lengthM;
+};
+
 describe('world navigation', () => {
   it('plans the course ahead and keeps planning as you ride', () => {
     const nav = new WorldNav(world, course('valley-river'));
-    expect(nav.legList[0]!.road).toBe('mill-lane');
+    expect(nav.legList[0]!.road).toBe('mill-lane-end'); // out to the ring road's gate
     nav.update(3000);
-    expect(nav.legList.map((l) => l.road).slice(0, 2)).toEqual(['mill-lane', 'estuary-road']);
+    expect(nav.legList.map((l) => l.road).slice(0, 3)).toEqual(['mill-lane-end', 'mill-lane', 'estuary-road']);
     const r0 = nav.route();
     expect(r0.lengthM).toBeGreaterThan(3000);
     expect(nav.update(r0.lengthM - 1000)).toBe(true);
@@ -19,38 +25,38 @@ describe('world navigation', () => {
     // Laps wrap round: the plan carries on with the course's first leg.
     nav.update(25_000);
     const roads = nav.legList.map((l) => l.road);
-    expect(roads.slice(0, 5)).toEqual(['mill-lane', 'estuary-road', 'coast-road', 'willow-lane', 'mill-lane']);
+    expect(roads.slice(0, 7)).toEqual(['mill-lane-end', 'mill-lane', 'estuary-road', 'coast-road', 'willow-lane', 'willow-lane-end', 'mill-lane-end']);
   });
 
   it('offers the ways on at a junction, left to right, with the course marked', () => {
     const nav = new WorldNav(world, course('valley-pass'));
-    const first = nav.legList[0]!; // Old drove to Beeches
-    const before = first.lengthM - 100;
+    const end = endOf(nav, 'old-drove'); // at Beeches
+    const before = end - 100;
     const j = nav.junction(before)!;
     expect(j.name).toBe('Beeches');
     expect(j.options.length).toBe(2); // West ramp, Beech hill (no U-turn)
     for (let i = 1; i < j.options.length; i++) expect(j.options[i]!.turn).toBeGreaterThan(j.options[i - 1]!.turn);
     expect(j.options[j.choice]!.course).toBe(true);
-    expect(nav.junction(first.lengthM - 1000)).toBeNull();
+    expect(nav.junction(end - 1000)).toBeNull();
   });
 
   it('re-plans after a different choice, and tracks course sections', () => {
     const nav = new WorldNav(world, course('valley-pass'));
-    const first = nav.legList[0]!;
-    const d = first.lengthM - 100;
+    const end = endOf(nav, 'old-drove');
+    const d = end - 100;
     const j = nav.junction(d)!;
     const other = j.choice === 0 ? 1 : -1;
     expect(nav.choose(d, other as 1 | -1)).toBe(true);
-    expect(nav.legList[1]!.road).toBe('beech-hill');
+    expect(nav.legList[2]!.road).toBe('beech-hill');
     expect(nav.junction(d)!.options[nav.junction(d)!.choice]!.course).toBe(false);
     // Ride on past the junction: the starting course's section ends there.
-    const past = first.lengthM + 500;
+    const past = end + 500;
     expect(nav.courseDistance(d)).not.toBeNull();
     expect(nav.courseDistance(past)).toBeNull();
     const secs = nav.sections(past);
     const pass = secs.filter((s) => s.courseId === 'valley-pass');
     expect(pass).toHaveLength(1);
-    expect(pass[0]!.toM).toBeCloseTo(first.lengthM, 0);
+    expect(pass[0]!.toM).toBeCloseTo(end, 0);
     // Old drove then Beech hill is the start of the Beech hill course too.
     const beech = secs.find((s) => s.courseId === 'valley-beeches')!;
     expect(beech.fromM).toBe(0);
@@ -96,9 +102,9 @@ describe('riding a course in the world', () => {
     const eng = new RideEngine({ route: route('valley-pass'), profile: DEFAULT_PROFILE });
     eng.ghosts = [eng.paceBot(150)];
     eng.start(0);
-    const first = eng.nav!.legList[0]!;
+    const end = endOf(eng.nav!, 'old-drove');
     let t = 0;
-    while (eng.distanceM < first.lengthM - 200) {
+    while (eng.distanceM < end - 200) {
       t++;
       eng.pushTelemetry({ powerW: 300, cadenceRpm: 90 }, t * 100);
       eng.tick(t * 100);
@@ -114,10 +120,10 @@ describe('riding a course in the world', () => {
     }
     expect(eng.lane).toBe(lane); // the junction choice didn't move lanes
     const s = eng.snapshot(t * 100);
-    expect(s.nav!.legs[1]!.road).toBe('beech-hill');
+    expect(s.nav!.legs[2]!.road).toBe('beech-hill');
     expect(s.nav!.onCourse).toBe(false);
     expect(s.ghosts).toHaveLength(0);
-    expect(s.distanceM).toBeGreaterThan(first.lengthM);
+    expect(s.distanceM).toBeGreaterThan(end);
   });
 
   it('takes a junction turn wide, through the inside at the apex, and wide again', () => {
@@ -233,7 +239,7 @@ describe('start/finish line', () => {
 });
 
 describe('free ride', () => {
-  const at = (road: string, alongM: number, reverse = false): WorldPlace => ({ world: world.id, leg: { road, reverse }, alongM, at: 1000 });
+  const at = (road: string, alongM: number, reverse = false): WorldPlace => ({ v: 2, world: world.id, leg: { road, reverse }, alongM, at: 1000 });
   const freeRoute = () => route(freeRideId(world));
   const rideTo = (nav: WorldNav, toM: number, id?: string) => {
     const eng = new RideEngine({ route: freeRoute(), profile: DEFAULT_PROFILE, nav, id });
@@ -298,7 +304,7 @@ describe('free ride', () => {
     const first = nav.legList[0]!;
     const s = nav.sections(500).find((x) => x.courseId === 'valley-river')!;
     expect(s.fromM).toBe(0);
-    const before = ['mill-lane', 'estuary-road', 'coast-road'].reduce((a, r) => a + new WorldNav(world, null, [{ road: r, reverse: false }]).legList[0]!.lengthM, 0);
+    const before = ['mill-lane-end', 'mill-lane', 'estuary-road', 'coast-road'].reduce((a, r) => a + new WorldNav(world, null, [{ road: r, reverse: false }]).legList[0]!.lengthM, 0);
     expect(s.courseFromM).toBeCloseTo(before + 3000, 0);
     expect(first).toMatchObject({ startD: 0, beginM: 3000 });
   });
@@ -325,7 +331,9 @@ describe('free ride', () => {
     expect(len - end.alongM).toBeGreaterThan(25);
     expect(WorldNav.free(end).junction(0)).not.toBeNull();
     expect(describePlace(at('willow-lane', 2300))).toBe('Willow lane, 2.3 km past Willows, heading for Village');
-    expect(describePlace(at('willow-lane', 2300, true))).toBe('Willow lane, 2.3 km past Village, heading for Willows');
+    expect(describePlace(at('willow-lane', 2050, true))).toBe('Willow lane, 2.3 km past Village, heading for Willows');
+    expect(describePlace(at('mill-lane-end', 100))).toBe('Mill lane, 0.1 km past Village, heading for Mill bridge');
+    expect(describePlace(at('village-ring-1', 100))).toMatch(/^Ring road, 0\.1 km past \w+ gate, heading for \w+ gate$/);
   });
 });
 
@@ -350,21 +358,21 @@ describe('the other way round', () => {
   it('follows a reversed course and files it under that course, not the forward one', () => {
     const nav = WorldNav.forRoute(route('valley-river-reverse'))!;
     nav.update(3000);
-    expect(nav.legList.slice(0, 2)).toMatchObject([{ road: 'willow-lane', reverse: true }, { road: 'coast-road', reverse: true }]);
+    expect(nav.legList.slice(0, 2)).toMatchObject([{ road: 'willow-lane-end', reverse: true }, { road: 'willow-lane', reverse: true }]);
     const ids = nav.sections(3000).map((s) => s.courseId);
     expect(ids).toContain('valley-river-reverse');
     expect(ids).not.toContain('valley-river');
   });
 
   it('turns a saved place round on the spot', () => {
-    const p = { world: world.id, leg: { road: 'willow-lane', reverse: false }, alongM: 1500, at: 5 };
+    const p: WorldPlace = { v: 2, world: world.id, leg: { road: 'willow-lane', reverse: false }, alongM: 1500, at: 5 };
     const t = turnedRound(p);
     expect(t.leg).toEqual({ road: 'willow-lane', reverse: true });
     const [a, b] = [WorldNav.free(p).route().points[0]!, WorldNav.free(t).route().points[0]!];
     expect(Math.hypot(a.x! - b.x!, a.z! - b.z!)).toBeLessThan(2);
     expect(Math.abs(turnedRound(t).alongM - 1500)).toBeLessThanOrEqual(1);
-    expect(villageStart().leg).toEqual({ road: 'mill-lane', reverse: false });
-    expect(villageStart(true).leg).toEqual({ road: 'willow-lane', reverse: true });
+    expect(villageStart().leg).toEqual({ road: 'mill-lane-end', reverse: false });
+    expect(villageStart(true).leg).toEqual({ road: 'willow-lane-end', reverse: true });
   });
 });
 
@@ -495,5 +503,86 @@ describe('turning round', () => {
     const gpx = new RideEngine({ route: route('flat'), profile: DEFAULT_PROFILE });
     gpx.start(0);
     expect(gpx.snapshot(0).turnRound).toBeUndefined();
+  });
+});
+
+describe('the ring road', () => {
+  const ring = world.roads.filter((r) => r.ringOf === 'village');
+  const gateOf = (road: string) => world.nodes.find((n) => n.id === `${road}-gate`)!;
+  const onto = (road: string) => world.roads.find((r) => r.id === road)!;
+
+  it('goes all the way round, meeting each road into the village once', () => {
+    expect(ring).toHaveLength(4);
+    ring.forEach((r, i) => expect(r.to).toBe(ring[(i + 1) % 4]!.from));
+    const around = ring.reduce((a, r) => a + r.lengthM, 0);
+    expect(around).toBeGreaterThan(1400);
+    expect(around).toBeLessThan(1700);
+    for (const r of ['mill-lane', 'willow-lane', 'old-drove', 'high-street']) expect(new WorldNav(world, null).options({ road: `${r}-end`, reverse: onto(`${r}-end`).to === 'village' })).toHaveLength(3);
+  });
+
+  it('can be ridden round to any road, or back out the way you came', () => {
+    // In along Willow lane, then onto the ring at its gate.
+    const nav = WorldNav.free({ v: 2, world: world.id, leg: { road: 'willow-lane', reverse: false }, alongM: 3000, at: 1 });
+    let d = nav.legList[0]!.lengthM - 50;
+    expect(nav.junction(d)!.name).toBe('Willow gate');
+    // Straight on is into the village; left or right is the ring.
+    expect(nav.junction(d)!.options.map((o) => o.road)).toEqual(['Ring road', 'Willow lane', 'Ring road']);
+    expect(nav.junction(d)!.options[1]!.toward).toBe('Village');
+    nav.choose(d, 1);
+    const names: string[] = [];
+    for (let i = 1; i <= 4; i++) {
+      nav.update(d + 2000);
+      const l = nav.legList[i]!;
+      expect(world.roads.find((r) => r.id === l.road)!.ringOf).toBe('village');
+      d = l.startD + l.lengthM - 50;
+      const j = nav.junction(d)!;
+      names.push(j.name);
+      // Round again unless you choose.
+      expect(j.options[j.choice]!.road).toBe('Ring road');
+    }
+    expect(new Set(names).size).toBe(4);
+    expect(names[3]).toBe('Willow gate');
+    // Out again on Willow lane, the way it was ridden in.
+    const out = nav.junction(d)!.options.findIndex((o) => o.toward === 'Willows');
+    const dir = out < nav.junction(d)!.choice ? -1 : 1;
+    while (nav.junction(d)!.choice !== out) nav.choose(d, dir);
+    expect(nav.legList[5]).toMatchObject({ road: 'willow-lane', reverse: true });
+  });
+
+  it('says which courses set off through each gate', () => {
+    const nav = new WorldNav(world, null);
+    const leg = ring.map((r) => ({ road: r.id, reverse: false })).find((l) => legEnds(world, l).to === 'high-street-gate')!;
+    const opts = nav.options(leg);
+    const out = opts.find((o) => o.toward === 'Orchard')!;
+    expect(out.starts).toEqual(expect.arrayContaining(['Orchard circuit', 'The hairpins', 'Over the pass, reversed']));
+    expect(out.starts).toHaveLength(5);
+    expect(opts.filter((o) => o !== out).every((o) => !o.starts)).toBe(true);
+    // Every course sets off somewhere.
+    const all = ['mill-lane', 'willow-lane', 'old-drove', 'high-street'].flatMap((r) => coursesAlong(world, { road: r, reverse: onto(r).to === gateOf(r).id }));
+    expect(new Set(all.map((c) => c.id)).size).toBe(world.courses.length);
+  });
+
+  it('keeps a course whole past the gates, and one joined at a gate never counts from the start line', () => {
+    const nav = new WorldNav(world, course('valley-river'));
+    nav.update(6000);
+    expect(nav.sections(6000).filter((s) => s.courseId === 'valley-river')).toMatchObject([{ fromM: 0, toM: 6000, courseFromM: 0 }]);
+    const joined = WorldNav.free({ v: 2, world: world.id, leg: { road: 'mill-lane', reverse: false }, alongM: 0, at: 1 });
+    expect(joined.sections(1000).find((s) => s.courseId === 'valley-river')!.courseFromM).toBeCloseTo(250, 0);
+  });
+
+  it('finds a place saved before the ring road on the piece of road it is now on', () => {
+    const inner = onto('willow-lane-end').lengthM;
+    const len = onto('willow-lane').lengthM + inner;
+    for (const reverse of [false, true])
+      for (const alongM of [100, 1000, len - 100]) {
+        const p = normalisePlace({ world: world.id, leg: { road: 'willow-lane', reverse }, alongM, at: 1 })!;
+        // Metres from the village along the lane, before and after.
+        const before = reverse ? alongM : len - alongM;
+        const piece = onto(p.leg.road).lengthM;
+        const after = p.leg.road === 'willow-lane-end' ? (reverse ? p.alongM : piece - p.alongM) : inner + (reverse ? p.alongM : piece - p.alongM);
+        expect(Math.abs(after - before), `${alongM} ${reverse}`).toBeLessThan(3);
+        expect(p.leg.reverse).toBe(reverse);
+        expect(normalisePlace(p)).toEqual(p); // once only
+      }
   });
 });

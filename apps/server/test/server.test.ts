@@ -201,7 +201,7 @@ describe('workouts API', () => {
 describe('free ride place', () => {
   const put = (payload: unknown) => app.inject({ method: 'PUT', url: '/api/world-state', payload: payload as object });
   const get = async () => (await app.inject({ method: 'GET', url: '/api/world-state' })).json().place;
-  const place = (alongM: number, at: number) => ({ world: 'neutron-valley', leg: { road: 'willow-lane', reverse: false }, alongM, at, rideId: 'r1' });
+  const place = (alongM: number, at: number) => ({ v: 2, world: 'neutron-valley', leg: { road: 'willow-lane', reverse: false }, alongM, at, rideId: 'r1' });
 
   it('keeps the newest place and turns down anything else', async () => {
     expect(await get()).toBeNull();

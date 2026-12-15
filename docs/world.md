@@ -64,6 +64,20 @@ direction has its own sections, bests and ghosts. The start screen shows one ent
 **Ride it in reverse** box (`courseDirection`, `isReversed`). A free ride can be turned round at its start
 (`turnedRound`, `villageStart`).
 
+## The village ring road
+
+- `addRing` puts a ring road round a place: it cuts each road into it at a **gate**, on one of the road's own
+  points, and joins the gates in a circle. It's written for any place, so other regions' hubs can use it.
+- The outer piece of a cut road keeps its id and the inner piece is `<road>-end`. Course legs are expanded to
+  both, so every course has the same points and distances as before the cut.
+- A gate is an ordinary junction. Straight on is the default, so on the ring you go round again. `legToward`
+  looks past a gate when naming where a road goes, and `coursesAlong` lists the courses that set off through it.
+- A course joined at a gate starts 250 m into it, so it isn't a best or a ghost. For that, ride in to the village
+  and out under the arch.
+- Saved places have `v: 2`. One without it was saved along the whole road, and `normalisePlace` moves it to
+  the right piece.
+- The ring always gives way. Kilometre posts only show up to 1.2 km ahead, less than a lap.
+
 ## Turning round
 
 - When stopped, `WorldNav.turnRound(d)` ends the leg being ridden there (`toM`) and adds the same road back
@@ -80,7 +94,7 @@ direction has its own sections, bests and ghosts. The start screen shows one ent
 - Filed under `free-neutron-valley`, with no course: `WorldNav.free(place)`. Straight on is the default at
   every junction, and no ghosts ride along.
 - **The place** (`WorldPlace`: road, direction, metres along it, when, ride id) is where a free ride stopped.
-  Ride distance 0 is that point, so the first leg starts at a negative ride distance (`startM`).
+  Ride distance 0 is that point (the first leg's `fromM`).
 - It's part of the ride record (`place`), so a ride recovered after a crash still has it. It becomes the saved
   place only when the ride is saved: not for a discarded ride or a test ride. Course rides don't touch it.
 - Kept on the device and on the server (`GET`/`PUT /api/world-state`, `world-state.json` in the data folder).

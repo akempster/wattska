@@ -17,6 +17,8 @@ export interface WorldNode {
   ele: number;
   /** Shown on signposts. */
   name?: string;
+  /** Where a ring road crosses a road into this place (a node id). */
+  gateTo?: string;
 }
 
 export interface RoadPoint {
@@ -35,6 +37,8 @@ export interface Road {
   lengthM: number;
   /** Where its hairpin bends turn (the corners the zigzag is rounded from), if it has any. */
   hairpins?: { x: number; z: number }[];
+  /** Part of the ring road round this place (a node id). */
+  ringOf?: string;
 }
 
 export interface Leg {
@@ -218,6 +222,86 @@ function buildRoad(spec: RoadSpec, a: WorldNode, b: WorldNode, seed: number): Ro
   return { id: spec.id, name: spec.name, from: a.id, to: b.id, pts, lengthM: L, ...(bends ? { hairpins: bends } : {}) };
 }
 
+// ------------------------------------------------------------------ ring roads
+
+/** Added to a road's id for the piece of it inside a ring road. */
+const INNER = '-end';
+/** The piece of a road inside a ring road, if one cuts it. */
+export const innerRoad = (world: World, road: string): Road | null => world.roads.find((r) => r.id === road + INNER) ?? null;
+
+/**
+ * A ring road round a place, `points` road points (about 10 m each) out along every road into it.
+ * Each of those roads is cut in two at its gate, exactly on one of its own points, so anything
+ * ridden along both pieces is the same road and the same distance as before: the outer piece
+ * keeps the road's id, the inner one gets its id + INNER. Returns what to swap in, and the legs
+ * to use in place of one along an uncut road.
+ */
+function addRing(world: { nodes: WorldNode[]; roads: Road[] }, place: string, points: number, gates: Record<string, string>): { nodes: WorldNode[]; roads: Road[]; expand: (l: Leg) => Leg[] } {
+  const hub = world.nodes.find((n) => n.id === place)!;
+  const newNodes: WorldNode[] = [];
+  const inner: Road[] = [];
+  const roads = world.roads.map((r): Road => {
+    const name = gates[r.id];
+    if (!name) return r;
+    const out = r.from === place;
+    const k = out ? points : r.pts.length - 1 - points;
+    const gate: WorldNode = { id: `${r.id}-gate`, ...r.pts[k]!, name, gateTo: place };
+    newNodes.push(gate);
+    const [a, b] = [r.pts.slice(0, k + 1), r.pts.slice(k)];
+    const near = out ? a : b;
+    let nearM = 0;
+    for (let i = 1; i < near.length; i++) nearM += Math.hypot(near[i]!.x - near[i - 1]!.x, near[i]!.z - near[i - 1]!.z);
+    inner.push({ id: r.id + INNER, name: r.name, from: out ? place : gate.id, to: out ? gate.id : place, pts: near, lengthM: nearM });
+    return { ...r, from: out ? gate.id : r.from, to: out ? r.to : gate.id, pts: out ? b : a, lengthM: r.lengthM - nearM };
+  });
+  // Round from gate to gate, clockwise on the map (z is south), as near a circle as the gates are.
+  const round = newNodes.map((n) => ({ n, a: Math.atan2(n.z - hub.z, n.x - hub.x), r: Math.hypot(n.x - hub.x, n.z - hub.z) })).sort((p, q) => p.a - q.a);
+  const ring = round.map((g, i): Road => {
+    const h = round[(i + 1) % round.length]!;
+    const sweep = (h.a - g.a + Math.PI * 2) % (Math.PI * 2);
+    const n = Math.max(2, Math.round((sweep * (g.r + h.r)) / 2 / SPACING));
+    const pts = Array.from({ length: n + 1 }, (_, k): RoadPoint => {
+      const t = k / n;
+      const r = g.r + (h.r - g.r) * t;
+      // Heights ease from one gate to the next, so the ring meets each road level.
+      return { x: hub.x + Math.cos(g.a + sweep * t) * r, z: hub.z + Math.sin(g.a + sweep * t) * r, ele: g.n.ele + (h.n.ele - g.n.ele) * t * t * (3 - 2 * t) };
+    });
+    pts[0] = { x: g.n.x, z: g.n.z, ele: g.n.ele };
+    pts[n] = { x: h.n.x, z: h.n.z, ele: h.n.ele };
+    let lengthM = 0;
+    for (let k = 1; k <= n; k++) lengthM += Math.hypot(pts[k]!.x - pts[k - 1]!.x, pts[k]!.z - pts[k - 1]!.z);
+    return { id: `${place}-ring-${i + 1}`, name: 'Ring road', from: g.n.id, to: h.n.id, pts, lengthM, ringOf: place };
+  });
+  const expand = (l: Leg): Leg[] => {
+    const i = inner.find((r) => r.id === l.road + INNER);
+    if (!i) return [l];
+    const near = { road: i.id, reverse: l.reverse };
+    const innerFirst = (i.from === place) !== l.reverse;
+    return innerFirst ? [near, l] : [l, near];
+  };
+  return { nodes: [...world.nodes, ...newNodes], roads: [...roads, ...inner, ...ring], expand };
+}
+
+/**
+ * Where a leg is heading, looking past a ring road's gate to the far end of the road
+ * (a lane goes to the village, not to its gate), and how much further that is.
+ */
+export function legToward(world: World, leg: Leg): { node: WorldNode; beyondM: number } {
+  const node = world.nodes.find((n) => n.id === legEnds(world, leg).to)!;
+  const road = roadById(world, leg.road);
+  if (!node.gateTo || road.ringOf) return { node, beyondM: 0 };
+  const on = exits(world, node.id).find((l) => l.road !== leg.road && roadById(world, l.road).name === road.name);
+  if (!on) return { node, beyondM: 0 };
+  return { node: world.nodes.find((n) => n.id === legEnds(world, on).to)!, beyondM: roadById(world, on.road).lengthM };
+}
+
+/** The courses that set off along a leg: out of the place they start at, or out through a gate of its ring road. */
+export function coursesAlong(world: World, leg: Leg): Course[] {
+  const same = (a?: Leg) => a?.road === leg.road && a.reverse === leg.reverse;
+  const gate = world.nodes.find((n) => n.id === legEnds(world, leg).from)?.gateTo;
+  return world.courses.filter((c) => same(c.legs[0]) || (gate && legEnds(world, c.legs[0]!).from === gate && same(c.legs[1])));
+}
+
 // --------------------------------------------------------- the Neutron Valley
 
 /**
@@ -263,8 +347,10 @@ function neutronValley(): World {
   }
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const roads = specs.map((s, i) => buildRoad(s, byId.get(s.from)!, byId.get(s.to)!, 0x9e3779b1 ^ (i * 7919)));
+  // A ring road round the village, so any road can be picked (or the last one ridden back) without stopping.
+  const ring = addRing({ nodes, roads }, 'village', 25, { 'mill-lane': 'Mill gate', 'willow-lane': 'Willow gate', 'old-drove': 'Beech gate', 'high-street': 'Orchard gate' });
   const leg = (road: string, reverse = false): Leg => ({ road, reverse });
-  const courses: Course[] = [
+  const uncut: Course[] = [
     { id: 'valley-river', name: 'River and coast', legs: [leg('mill-lane'), leg('estuary-road'), leg('coast-road'), leg('willow-lane')] },
     { id: 'valley-pass', name: 'Over the pass', legs: [leg('old-drove'), leg('west-ramp'), leg('east-ramp'), leg('high-street', true)] },
     { id: 'valley-orchard', name: 'Orchard circuit', legs: [leg('high-street'), leg('orchard-road'), leg('mill-lane', true)] },
@@ -280,8 +366,9 @@ function neutronValley(): World {
       legs: [leg('mill-lane'), leg('estuary-road'), leg('coast-road'), leg('beech-hill', true), leg('west-ramp'), leg('east-ramp'), leg('high-street', true)],
     },
   ];
+  const courses = uncut.map((c) => ({ ...c, legs: c.legs.flatMap(ring.expand) }));
   // Every course can be ridden the other way round too, as a course of its own (a climb one way is a descent the other).
-  return { id: 'neutron-valley', name: 'Neutron Valley', nodes, roads, courses: [...courses, ...courses.map(reversed)] };
+  return { id: 'neutron-valley', name: 'Neutron Valley', nodes: ring.nodes, roads: ring.roads, courses: [...courses, ...courses.map(reversed)] };
 }
 
 const REVERSED = '-reverse';

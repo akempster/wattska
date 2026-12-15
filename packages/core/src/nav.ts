@@ -12,10 +12,12 @@
  * stopped) and goes straight on at each junction unless you choose.
  */
 import type { Route } from './route.ts';
-import { builtInWorld, courseDirection, exits, legEnds, legHeading, legPoints, legsRoute, type Course, type Leg, type World } from './world.ts';
+import { builtInWorld, courseDirection, coursesAlong, exits, innerRoad, legEnds, legToward, legHeading, legPoints, legsRoute, type Course, type Leg, type World } from './world.ts';
 
 /** Where a free ride stopped, so the next one can carry on from there. */
 export interface WorldPlace {
+  /** Missing on places saved before the village had a ring road, which cut the roads into it in two. */
+  v?: 2;
   world: string;
   /** The road, and which way along it. */
   leg: Leg;
@@ -37,36 +39,51 @@ export function normalisePlace(raw: unknown): WorldPlace | null {
   const road = w.roads.find((r) => r.id === p.leg?.road);
   if (p.world !== w.id || !road || typeof p.leg!.reverse !== 'boolean') return null;
   if (typeof p.alongM !== 'number' || !Number.isFinite(p.alongM) || typeof p.at !== 'number' || !Number.isFinite(p.at)) return null;
-  const leg = { road: road.id, reverse: p.leg!.reverse };
+  let leg: Leg = { road: road.id, reverse: p.leg!.reverse };
+  let alongM = p.alongM;
+  const inner = innerRoad(w, road.id);
+  if (p.v !== 2 && inner) {
+    // Saved along the whole road: find which piece of it that is now.
+    const near = { road: inner.id, reverse: leg.reverse };
+    const innerFirst = (inner.to === road.from) !== leg.reverse;
+    const [first, second] = innerFirst ? [near, leg] : [leg, near];
+    const firstM = legLength(w, first);
+    leg = alongM < firstM ? first : second;
+    if (leg === second) alongM -= firstM;
+  }
   return {
+    v: 2,
     world: w.id,
     leg,
-    alongM: Math.round(Math.max(0, Math.min(p.alongM, legLength(w, leg) - PLACE_END_M))),
+    alongM: Math.round(Math.max(0, Math.min(alongM, legLength(w, leg) - PLACE_END_M))),
     at: Math.max(0, p.at),
     ...(typeof p.rideId === 'string' && p.rideId.length <= 100 ? { rideId: p.rideId } : {}),
   };
 }
 
 /** The same spot, facing the other way. */
-export function turnedRound(p: WorldPlace): WorldPlace {
+export function turnedRound(place: WorldPlace): WorldPlace {
+  const p = normalisePlace(place) ?? place;
   const leg = { road: p.leg.road, reverse: !p.leg.reverse };
-  return normalisePlace({ ...p, leg, alongM: legLength(builtInWorld(), leg) - p.alongM }) ?? p;
+  return normalisePlace({ ...p, v: 2, leg, alongM: legLength(builtInWorld(), leg) - p.alongM }) ?? p;
 }
 
 /** Where a free ride starts afresh: leaving the village on the first course, or on it the other way round. */
 export function villageStart(reverse = false): WorldPlace {
   const w = builtInWorld();
   const id = courseDirection(w.courses[0]!.id, reverse);
-  return { world: w.id, leg: w.courses.find((c) => c.id === id)!.legs[0]!, alongM: 0, at: 0 };
+  return { v: 2, world: w.id, leg: w.courses.find((c) => c.id === id)!.legs[0]!, alongM: 0, at: 0 };
 }
 
 /** "Willow lane, 2.3 km past Willows, heading for Village". */
-export function describePlace(p: WorldPlace): string {
+export function describePlace(place: WorldPlace): string {
+  const p = normalisePlace(place) ?? place;
   const w = builtInWorld();
-  const ends = legEnds(w, p.leg);
-  const name = (id: string) => w.nodes.find((n) => n.id === id)?.name ?? id;
+  // Both ends looked at past any gate: along the whole lane, not the piece of it this side of the ring road.
+  const to = legToward(w, p.leg);
+  const from = legToward(w, { road: p.leg.road, reverse: !p.leg.reverse });
   const road = w.roads.find((r) => r.id === p.leg.road)!.name;
-  return `${road}, ${(p.alongM / 1000).toFixed(1)} km past ${name(ends.from)}, heading for ${name(ends.to)}`;
+  return `${road}, ${((p.alongM + from.beyondM) / 1000).toFixed(1)} km past ${from.node.name ?? from.node.id}, heading for ${to.node.name ?? to.node.id}`;
 }
 
 const FREE_PREFIX = 'free-';
@@ -110,6 +127,8 @@ export interface JunctionOption {
   turn: number;
   /** True if it carries on along the course. */
   course: boolean;
+  /** Courses that set off this way (at the village, and out through its ring road's gates). */
+  starts?: string[];
 }
 
 export interface Junction {
@@ -289,8 +308,9 @@ export class WorldNav {
         let turn = legHeading(this.world, l) - inH;
         turn = Math.atan2(Math.sin(turn), Math.cos(turn));
         const road = this.world.roads.find((r) => r.id === l.road)!;
-        const end = this.world.nodes.find((n) => n.id === legEnds(this.world, l).to)!;
-        return { leg: l, road: road.name, toward: end.name ?? end.id, turn, course: !!next && sameLeg(next, l) };
+        const end = legToward(this.world, l).node;
+        const starts = coursesAlong(this.world, l).map((c) => c.name);
+        return { leg: l, road: road.name, toward: end.name ?? end.id, turn, course: !!next && sameLeg(next, l), ...(starts.length ? { starts } : {}) };
       })
       .sort((a, b) => a.turn - b.turn);
   }
@@ -441,7 +461,7 @@ export class WorldNav {
   /** Where in the world ride distance d is, for carrying on from there another day. */
   placeAt(d: number, at: number, rideId?: string): WorldPlace | null {
     const l = this.legs[this.legAt(d)]!;
-    return normalisePlace({ world: this.world.id, leg: { road: l.road, reverse: l.reverse }, alongM: l.beginM + d - l.startD, at, rideId });
+    return normalisePlace({ v: 2, world: this.world.id, leg: { road: l.road, reverse: l.reverse }, alongM: l.beginM + d - l.startD, at, rideId });
   }
 
   /** Course distance on the starting course at ride distance d, or null when off it (always, on a free ride). */

@@ -1100,6 +1100,16 @@ fieldset.ghosts input.watts {
   font-size: 12px;
   opacity: 0.85;
 }
+.junction-callout .starts {
+  display: block;
+  max-width: 220px;
+  font-size: 12px;
+  font-weight: 400;
+  color: #f0b429;
+}
+.junction-callout .way.on .starts {
+  color: #fff;
+}
 .junction-callout .course {
   margin-left: 4px;
   color: #f0b429;
