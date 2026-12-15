@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildRoute, pathPose, routePath, syntheticRoutes, type Route } from '../src/index.ts';
+import { buildRoute, pathPose, routePath, type Route } from '../src/index.ts';
+import { allRoutes } from './fixtures.ts';
 
 const lengthOf = (route: Route) => {
   const p = routePath(route);
@@ -10,7 +11,7 @@ const lengthOf = (route: Route) => {
 
 describe('route path', () => {
   it('lays out every synthetic route at its own length, the same way each time', () => {
-    for (const r of syntheticRoutes()) {
+    for (const r of allRoutes()) {
       const { p, s } = lengthOf(r);
       const last = r.points.at(-1)!.d;
       // World courses cut their junction corners, so their ground path is a little shorter.
@@ -27,7 +28,7 @@ describe('route path', () => {
   });
 
   it('different routes get different shapes', () => {
-    const [a, b] = syntheticRoutes();
+    const [a, b] = allRoutes();
     expect(routePath(a!).x[100]).not.toBeCloseTo(routePath(b!).x[100]!);
   });
 
@@ -49,7 +50,7 @@ describe('route path', () => {
   });
 
   it('wraps poses on loops', () => {
-    const r = syntheticRoutes().find((x) => x.loop)!;
+    const r = allRoutes().find((x) => x.loop)!;
     const p = routePath(r);
     const a = pathPose(r, p, 1234);
     const b = pathPose(r, p, 1234 + r.lengthM * 2);

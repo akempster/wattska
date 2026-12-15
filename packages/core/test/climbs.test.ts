@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { climbAhead, findClimbs, syntheticRoutes } from '../src/index.ts';
+import { climbAhead, findClimbs } from '../src/index.ts';
+import { allRoutes } from './fixtures.ts';
 
-const route = (id: string) => syntheticRoutes().find((r) => r.id === id)!;
+const route = (id: string) => allRoutes().find((r) => r.id === id)!;
 
 describe('climbs', () => {
   it('finds the 6 km climb at about 5 %', () => {

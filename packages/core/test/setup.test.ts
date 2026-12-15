@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETUP, HUD_TILES, normaliseSetup, normaliseSetups, setupIdFromName } from '../src/index.ts';
+import { DEFAULT_SETUP, HUD_TILES, normaliseSetup, normaliseSetups, setupIdFromName, syntheticRoutes } from '../src/index.ts';
 
 describe('setups', () => {
+  it('moves a setup off a built-in route that is gone, and leaves others alone', () => {
+    const routeOf = (routeId: string) => normaliseSetups([{ ...DEFAULT_SETUP, ride: { ...DEFAULT_SETUP.ride, routeId } }])[0]!.ride.routeId;
+    expect(routeOf('rolling')).toBe('valley-river');
+    expect(syntheticRoutes().some((r) => r.id === DEFAULT_SETUP.ride.routeId)).toBe(true);
+    for (const id of ['valley-pass', 'valley-hairpins-reverse', 'free-neutron-valley', 'r-0123456789ab']) expect(routeOf(id)).toBe(id);
+  });
+
   it('fills in defaults and clamps bad values', () => {
     const s = normaliseSetup({
       id: 'erg-phone',

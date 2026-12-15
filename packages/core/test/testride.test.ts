@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PROFILE, RideEngine, syntheticRoutes } from '../src/index.ts';
+import { DEFAULT_PROFILE, RideEngine } from '../src/index.ts';
+import { allRoutes } from './fixtures.ts';
 
-const route = syntheticRoutes().find((r) => r.id === 'rolling')!;
+const route = allRoutes().find((r) => r.id === 'rolling')!;
 
 /** Pedal at 200 W from `fromS` to `toS` seconds, ticking at 10 Hz. */
 function pedal(eng: RideEngine, fromS: number, toS: number): void {

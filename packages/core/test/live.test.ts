@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PROFILE, extrapolateSnapshot, isLiveFrame, RideEngine, syntheticRoutes, type LiveFrame } from '../src/index.ts';
+import { DEFAULT_PROFILE, extrapolateSnapshot, isLiveFrame, RideEngine, type LiveFrame } from '../src/index.ts';
+import { allRoutes } from './fixtures.ts';
 
 function frame(): LiveFrame {
-  const eng = new RideEngine({ route: syntheticRoutes()[0]!, profile: DEFAULT_PROFILE });
+  const eng = new RideEngine({ route: allRoutes()[0]!, profile: DEFAULT_PROFILE });
   let now = 1_000_000;
   eng.start(now);
   for (let i = 0; i < 100; i++) {

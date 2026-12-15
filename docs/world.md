@@ -12,8 +12,8 @@ whole valley, with side roads branching off and signposts at junctions.
 Decisions taken:
 - **Records count per course section.** A ride is saved once, split into sections, one per stretch where
   you followed a course. Each section can set a best on its course and becomes a "last ride" ghost there.
-- **The eight classic routes stay as they are** (standalone, no junctions), so existing rides, bests and
-  ghosts keep working. The valley's courses are new, with new ids (`valley:<name>`).
+- **The eight classic standalone routes were kept at first, and removed on 15 Dec 2026.** Rides on them keep their
+  name, data and stats; setups that used one fall back to River and coast.
 - **GPX/FIT routes stay standalone.** Junctions where your own routes cross can come later.
 
 ## Model (`packages/core/src/world.ts`)
@@ -81,7 +81,7 @@ direction has its own sections, bests and ghosts. The start screen shows one ent
 ## Records
 
 - The ride index gains `sections: { courseId, fromM, toM, courseFromM }[]` (ride distance → course
-  distance). A ride on a classic or GPX route has one section, the same as today.
+  distance). A ride on a GPX route has one section, the same as today.
 - `/api/ghosts?route=` builds a course's ghosts from the matching sections only, mapped to course distance.
   A best still needs most of the course, as now.
 - FIT files are unchanged: one activity, continuous distance. Sections live in the index.

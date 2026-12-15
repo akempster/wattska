@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { builtInWorld, courseRoute, exits, gradeAt, junctionCurves, legEnds, roadById, routePath, syntheticRoutes } from '../src/index.ts';
+import { builtInWorld, courseRoute, exits, gradeAt, junctionCurves, legEnds, roadById, routePath } from '../src/index.ts';
+import { allRoutes } from './fixtures.ts';
 
 const world = builtInWorld();
 
@@ -116,8 +117,7 @@ describe('Neutron Valley', () => {
   });
 
   it('lists the courses with the built-in routes', () => {
-    const ids = syntheticRoutes().map((r) => r.id);
-    expect(ids).toContain('rolling');
+    const ids = allRoutes().map((r) => r.id);
     for (const c of world.courses) expect(ids).toContain(c.id);
   });
 });

@@ -7,9 +7,9 @@ import {
   encodeFit,
   parseSemver,
   RideEngine,
-  syntheticRoutes,
   versionFromGit,
 } from '../src/index.ts';
+import { allRoutes } from './fixtures.ts';
 
 describe('semver', () => {
   it('parses versions with pre-release and build metadata', () => {
@@ -66,7 +66,7 @@ describe('versionFromGit', () => {
 
 describe('FIT creator info', () => {
   it('records the app version that wrote the file', () => {
-    const eng = new RideEngine({ route: syntheticRoutes()[0]!, profile: DEFAULT_PROFILE });
+    const eng = new RideEngine({ route: allRoutes()[0]!, profile: DEFAULT_PROFILE });
     let now = Date.UTC(2026, 11, 4, 9);
     eng.start(now);
     for (let i = 0; i < 200; i++) {

@@ -11,10 +11,10 @@ import {
   RideEngine,
   StandUpCoach,
   stepTarget,
-  syntheticRoutes,
   workoutAt,
   workoutDuration,
 } from '../src/index.ts';
+import { allRoutes } from './fixtures.ts';
 
 const ZWO = `<workout_file>
   <author>someone</author>
@@ -55,7 +55,7 @@ describe('workouts', () => {
 
   it('drives ERG targets through the ride engine, with laps per step', () => {
     const w = BUILTIN_WORKOUTS.find((x) => x.id === 'sweetspot-3x10')!;
-    const eng = new RideEngine({ route: syntheticRoutes()[0]!, profile: { ...DEFAULT_PROFILE, ftpW: 250 }, workout: w });
+    const eng = new RideEngine({ route: allRoutes()[0]!, profile: { ...DEFAULT_PROFILE, ftpW: 250 }, workout: w });
     expect(eng.mode).toBe('workout');
     let now = Date.UTC(2026, 11, 5);
     eng.start(now);
@@ -81,7 +81,7 @@ describe('workouts', () => {
 
   it('eases off when heart rate is over the cap', () => {
     const w = BUILTIN_WORKOUTS.find((x) => x.id === 'endurance-45')!;
-    const eng = new RideEngine({ route: syntheticRoutes()[0]!, profile: { ...DEFAULT_PROFILE, ftpW: 200 }, workout: w, hrCapBpm: 120 });
+    const eng = new RideEngine({ route: allRoutes()[0]!, profile: { ...DEFAULT_PROFILE, ftpW: 200 }, workout: w, hrCapBpm: 120 });
     let now = 0;
     eng.start(now);
     for (let i = 0; i < 600; i++) {
@@ -97,7 +97,7 @@ describe('workouts', () => {
 
   it('uses free-ride steps as simulation', () => {
     const w = parseZwo(ZWO, 'z');
-    const eng = new RideEngine({ route: syntheticRoutes()[0]!, profile: DEFAULT_PROFILE, workout: w });
+    const eng = new RideEngine({ route: allRoutes()[0]!, profile: DEFAULT_PROFILE, workout: w });
     eng.skipStep();
     for (let i = 0; i < 7; i++) eng.skipStep(); // land on the free ride
     expect(eng.snapshot(0).workout!.kind).toBe('free');
@@ -105,7 +105,7 @@ describe('workouts', () => {
   });
 
   it('keeps the trainer on a flat road during free-ride steps, whatever the route does', () => {
-    const climb = syntheticRoutes().find((r) => r.id === 'climb')!;
+    const climb = allRoutes().find((r) => r.id === 'climb')!;
     const eng = new RideEngine({ route: climb, profile: DEFAULT_PROFILE, workout: BUILTIN_WORKOUTS.find((x) => x.id === 'ftp-20')! });
     eng.start(0);
     while (eng.snapshot(0).workout!.kind !== 'free') eng.skipStep();

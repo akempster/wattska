@@ -17,10 +17,10 @@ import {
   powerForSpeed,
   RideEngine,
   steadySpeed,
-  syntheticRoutes,
   trainerGrade,
   type PhysicsParams,
 } from '../src/index.ts';
+import { allRoutes } from './fixtures.ts';
 
 const phys: PhysicsParams = { ...DEFAULT_PHYSICS, massKg: 84, cdaM2: 0.32, crr: 0.004 };
 
@@ -70,7 +70,7 @@ describe('profile', () => {
 
 describe('routes', () => {
   it('synthetic climb has 5% on the ramp', () => {
-    const climb = syntheticRoutes().find((r) => r.id === 'climb')!;
+    const climb = allRoutes().find((r) => r.id === 'climb')!;
     expect(gradeAt(climb, 5000)).toBeCloseTo(0.05, 3);
     expect(gradeAt(climb, 1000)).toBeCloseTo(0, 3);
   });
@@ -115,7 +115,7 @@ describe('trainer control', () => {
 
 describe('ride engine', () => {
   function ride(seconds: number, power: number, routeId = 'climb') {
-    const route = syntheticRoutes().find((r) => r.id === routeId)!;
+    const route = allRoutes().find((r) => r.id === routeId)!;
     const eng = new RideEngine({ route, profile: DEFAULT_PROFILE, id: 'test' });
     let now = Date.UTC(2026, 11, 5, 9, 0, 0);
     eng.start(now);
@@ -138,7 +138,7 @@ describe('ride engine', () => {
   });
 
   it('auto-pauses with no power and resumes when pedalling', () => {
-    const route = syntheticRoutes()[0]!;
+    const route = allRoutes()[0]!;
     const eng = new RideEngine({ route, profile: DEFAULT_PROFILE });
     let now = 1_000_000;
     eng.start(now);
@@ -162,7 +162,7 @@ describe('ride engine', () => {
   });
 
   it('treats stale power as zero', () => {
-    const route = syntheticRoutes()[0]!;
+    const route = allRoutes()[0]!;
     const eng = new RideEngine({ route, profile: DEFAULT_PROFILE });
     eng.start(0);
     eng.pushTelemetry({ powerW: 300 }, 0);
@@ -210,7 +210,7 @@ describe('FIT', () => {
   });
 
   it('omits GPS on synthetic routes', () => {
-    const route = syntheticRoutes()[0]!;
+    const route = allRoutes()[0]!;
     const eng = new RideEngine({ route, profile: DEFAULT_PROFILE });
     let now = Date.UTC(2026, 11, 5);
     eng.start(now);
@@ -232,7 +232,7 @@ describe('FIT', () => {
 
 describe('sample routes', () => {
   it('are loops that close, with sensible grades, enough for an hour of riding', () => {
-    const routes = syntheticRoutes().filter((r) => !isFreeRide(r.id)); // a free ride has no loop to close
+    const routes = allRoutes().filter((r) => !isFreeRide(r.id)); // a free ride has no loop to close
     expect(routes.length).toBeGreaterThanOrEqual(8);
     for (const r of routes) {
       const first = r.points[0]!.ele;

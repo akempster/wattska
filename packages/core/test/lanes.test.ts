@@ -8,12 +8,12 @@ import {
   RideEngine,
   routePath,
   steerToward,
-  syntheticRoutes,
   DEFAULT_PROFILE,
   type Route,
 } from '../src/index.ts';
+import { allRoutes } from './fixtures.ts';
 
-const route = (id: string): Route => syntheticRoutes().find((r) => r.id === id)!;
+const route = (id: string): Route => allRoutes().find((r) => r.id === id)!;
 
 describe('lanes', () => {
   it('keeps left by default and finds the nearest lane', () => {

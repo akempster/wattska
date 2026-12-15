@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { builtInWorld, DEFAULT_PROFILE, describePlace, elevationAt, freeRideId, legPoints, navRoute, normalisePlace, courseDirection, isReversed, turnedRound, villageStart, RideEngine, routePath, syntheticRoutes, WorldNav, type Route, type WorldPlace } from '../src/index.ts';
+import { builtInWorld, DEFAULT_PROFILE, describePlace, elevationAt, freeRideId, legPoints, navRoute, normalisePlace, courseDirection, isReversed, turnedRound, villageStart, RideEngine, routePath, WorldNav, type Route, type WorldPlace } from '../src/index.ts';
+import { allRoutes } from './fixtures.ts';
 
 const world = builtInWorld();
 const course = (id: string) => world.courses.find((c) => c.id === id)!;
-const route = (id: string): Route => syntheticRoutes().find((r) => r.id === id)!;
+const route = (id: string): Route => allRoutes().find((r) => r.id === id)!;
 
 describe('world navigation', () => {
   it('plans the course ahead and keeps planning as you ride', () => {
@@ -171,7 +172,7 @@ describe('the road ahead growing', () => {
   // whole leg, so the rider jumped up to ~30 m along the road without moving.
   it("doesn't move the rider when the next leg is planned", () => {
     for (const id of ['valley-river', 'valley-orchard', 'valley-grand']) {
-      const nav = WorldNav.forRoute(syntheticRoutes().find((r) => r.id === id)!)!;
+      const nav = WorldNav.forRoute(allRoutes().find((r) => r.id === id)!)!;
       let route = nav.route();
       let extensions = 0;
       for (let d = 0; d < 45_000; d += 5) {
@@ -190,7 +191,7 @@ describe('the road ahead growing', () => {
 
 describe('start/finish line', () => {
   const ride = (routeId: string, toM: number, loop = true) => {
-    const r = syntheticRoutes().find((x) => x.id === routeId)!;
+    const r = allRoutes().find((x) => x.id === routeId)!;
     const eng = new RideEngine({ route: loop ? r : { ...r, loop: false }, profile: DEFAULT_PROFILE });
     eng.start(0);
     let t = 0;

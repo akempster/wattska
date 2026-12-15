@@ -11,7 +11,7 @@ test('ride is recorded and saved as a valid FIT file', async ({ page, request })
   await page.getByRole('button', { name: 'Use simulator' }).click();
   await expect(page.getByText('Simulated trainer (connected)')).toBeVisible();
 
-  await page.getByRole('combobox').first().selectOption('flat');
+  await page.getByRole('combobox').first().selectOption('valley-river');
   await page.getByRole('button', { name: 'Go to start line' }).click();
   // Full screen from the start line: no nav bar covering the HUD's top row.
   await expect(page.locator('nav')).toHaveCount(0);
@@ -47,7 +47,7 @@ test('ride is recorded and saved as a valid FIT file', async ({ page, request })
 test('a simulator ride is a test ride: fast-forward, jump, markers, kept apart from rides', async ({ page, request }) => {
   await page.goto('/#ride');
   await page.getByRole('button', { name: 'Use simulator' }).click();
-  await page.getByRole('combobox').first().selectOption('flat');
+  await page.getByRole('combobox').first().selectOption('valley-river');
   await page.getByRole('button', { name: 'Go to start line' }).click();
   await page.getByRole('button', { name: 'Start' }).click();
   await expect(page.locator('.test-pill')).toBeVisible();

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { builtInWorld, routePath, syntheticRoutes, type Route } from '@neutron/core';
+import { builtInWorld, routePath, type Route } from '@neutron/core';
 import { Ground, groundMesh, groundSampler, LIFT, ROAD_W, routeLine, worldLines } from '../src/views/chase/scene.ts';
+import { allRoutes } from '../../../packages/core/test/fixtures.ts';
 
 /** How far the ground rises above the road surface, worst case, across the road's width. */
 function worstPokeThrough(route: Route): { m: number; at: number } {
@@ -27,7 +28,7 @@ function worstPokeThrough(route: Route): { m: number; at: number } {
 }
 
 describe('3D ground', () => {
-  for (const route of syntheticRoutes())
+  for (const route of allRoutes())
     it(`stays under the road on ${route.name}`, () => {
       const w = worstPokeThrough(route);
       // The asphalt sits LIFT above its centre-line height; the ground must stay clearly under it.

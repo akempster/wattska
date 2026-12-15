@@ -2,8 +2,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { DEFAULT_PROFILE, encodeFit, RideEngine, syntheticRoutes } from '@neutron/core';
+import { DEFAULT_PROFILE, encodeFit, RideEngine } from '@neutron/core';
 import { buildApp } from '../src/app.ts';
+import { allRoutes } from '../../../packages/core/test/fixtures.ts';
 
 let dir: string;
 let app: Awaited<ReturnType<typeof buildApp>>;
@@ -18,7 +19,7 @@ afterAll(async () => {
 });
 
 function fakeRideFit(watts = 200, seconds = 150, startHour = 9, routeIndex = 1): Uint8Array {
-  const eng = new RideEngine({ route: syntheticRoutes()[routeIndex]!, profile: DEFAULT_PROFILE });
+  const eng = new RideEngine({ route: allRoutes()[routeIndex]!, profile: DEFAULT_PROFILE });
   let now = Date.UTC(2026, 11, 5, startHour);
   eng.start(now);
   for (let i = 0; i < seconds * 10; i++) {
@@ -223,11 +224,11 @@ describe('free ride place', () => {
 describe('ghosts', () => {
   const headers = { 'content-type': 'application/octet-stream' };
   it('serves the best and the last ride on a route', async () => {
-    const route = syntheticRoutes()[0]!.id; // flat, 10 km: a best ride must cover 8 km
+    const route = 'valley-beeches'; // 11 km: a best ride must cover most of it
     let r = await app.inject({ method: 'GET', url: `/api/ghosts?route=${route}` });
     expect(r.json().ghosts).toEqual([]);
     // A fast full lap, then a short slower spin later the same day (too short to count as the best).
-    r = await app.inject({ method: 'POST', url: `/api/rides?route=${route}`, headers, payload: Buffer.from(fakeRideFit(300, 900, 14, 0)) });
+    r = await app.inject({ method: 'POST', url: `/api/rides?route=${route}`, headers, payload: Buffer.from(fakeRideFit(300, 1300, 14, 0)) });
     expect(r.json().ride.routeId).toBe(route);
     await app.inject({ method: 'POST', url: `/api/rides?route=${route}`, headers, payload: Buffer.from(fakeRideFit(150, 120, 15, 0)) });
     r = await app.inject({ method: 'GET', url: `/api/ghosts?route=${route}` });
@@ -306,7 +307,7 @@ describe('test rides', () => {
     const d = await mkdtemp(join(tmpdir(), 'neutron-test-'));
     const a = await buildApp({ dataDir: d });
     try {
-      const eng = new RideEngine({ route: syntheticRoutes()[1]!, profile: DEFAULT_PROFILE, test: 'sim' });
+      const eng = new RideEngine({ route: allRoutes()[1]!, profile: DEFAULT_PROFILE, test: 'sim' });
       let now = Date.UTC(2026, 11, 14, 9);
       eng.start(now);
       for (let i = 0; i < 300; i++) {
@@ -359,7 +360,7 @@ describe('records you can trust', () => {
   const headers = { 'content-type': 'application/octet-stream' };
   /** A ride from per-second power and cadence. */
   const rideFit = (secs: { w: number; rpm: number }[], startHour: number) => {
-    const eng = new RideEngine({ route: syntheticRoutes()[0]!, profile: DEFAULT_PROFILE });
+    const eng = new RideEngine({ route: allRoutes()[0]!, profile: DEFAULT_PROFILE });
     let now = Date.UTC(2026, 11, 6, startHour);
     eng.start(now);
     for (const s of secs)

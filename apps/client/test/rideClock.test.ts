@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PROFILE, RideEngine, syntheticRoutes } from '@neutron/core';
+import { DEFAULT_PROFILE, RideEngine } from '@neutron/core';
 import { RideClock } from '../src/rideClock.ts';
+import { allRoutes } from '../../../packages/core/test/fixtures.ts';
 
 /** A device whose wall clock can be corrected under the ride, and a monotonic clock that can't. */
 function device() {
@@ -51,7 +52,7 @@ describe('ride clock', () => {
   it("keeps the ride's recorded distance in step with its speed when the device clock steps back", () => {
     // What happened on 14 Dec: the wall clock went back ~2.2 s, samples paused while the
     // ride carried on, and the next sample showed 13 m from nowhere.
-    const route = syntheticRoutes().find((r) => r.id === 'flat')!;
+    const route = allRoutes().find((r) => r.id === 'flat')!;
     const d = device();
     const eng = new RideEngine({ route, profile: DEFAULT_PROFILE, mode: 'sim', nav: null });
     eng.start(d.clock.now());

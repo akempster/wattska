@@ -5,12 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Aedes } from 'aedes';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { DEFAULT_PROFILE, RideEngine, syntheticRoutes, type LiveFrame, type RideSnapshot } from '@neutron/core';
+import { DEFAULT_PROFILE, RideEngine, type LiveFrame, type RideSnapshot } from '@neutron/core';
 import { buildApp } from '../src/app.ts';
 import { discovery, mqttFromEnv, rideState, RIDE_STATES, type MqttOptions, type RideState } from '../src/mqtt.ts';
+import { allRoutes } from '../../../packages/core/test/fixtures.ts';
 
 function frame(over: Partial<RideSnapshot> = {}): LiveFrame {
-  const eng = new RideEngine({ route: syntheticRoutes()[0]!, profile: DEFAULT_PROFILE, id: 'ride-1' });
+  const eng = new RideEngine({ route: allRoutes()[0]!, profile: DEFAULT_PROFILE, id: 'ride-1' });
   eng.start(1000);
   return {
     v: 1,

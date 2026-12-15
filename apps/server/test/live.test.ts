@@ -2,8 +2,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { DEFAULT_PROFILE, RideEngine, syntheticRoutes, type LiveFrame } from '@neutron/core';
+import { DEFAULT_PROFILE, RideEngine, type LiveFrame } from '@neutron/core';
 import { buildApp } from '../src/app.ts';
+import { allRoutes } from '../../../packages/core/test/fixtures.ts';
 
 let dir: string;
 let app: Awaited<ReturnType<typeof buildApp>>;
@@ -20,7 +21,7 @@ afterAll(async () => {
 });
 
 function frame(distanceM = 100): LiveFrame {
-  const eng = new RideEngine({ route: syntheticRoutes()[0]!, profile: DEFAULT_PROFILE, id: 'ride-1' });
+  const eng = new RideEngine({ route: allRoutes()[0]!, profile: DEFAULT_PROFILE, id: 'ride-1' });
   eng.start(1000);
   return {
     v: 1,

@@ -6,10 +6,10 @@ import {
   ghostState,
   ghostTimeAt,
   RideEngine,
-  syntheticRoutes,
   thinGhost,
   type GhostTrack,
 } from '../src/index.ts';
+import { allRoutes } from './fixtures.ts';
 
 const steady = (speed: number, seconds: number): GhostTrack => ({
   id: 'g',
@@ -66,7 +66,7 @@ describe('ghost tracks', () => {
 
 describe('ghosts in a ride', () => {
   it('a pace bot at your own power stays level with you', () => {
-    const route = syntheticRoutes().find((r) => r.id === 'climb')!;
+    const route = allRoutes().find((r) => r.id === 'climb')!;
     const eng = new RideEngine({ route, profile: DEFAULT_PROFILE, id: 'g' });
     eng.ghosts = [eng.paceBot(200)];
     let now = 0;
@@ -83,7 +83,7 @@ describe('ghosts in a ride', () => {
   });
 
   it('a stronger bot pulls ahead', () => {
-    const route = syntheticRoutes().find((r) => r.id === 'climb')!;
+    const route = allRoutes().find((r) => r.id === 'climb')!;
     const eng = new RideEngine({ route, profile: DEFAULT_PROFILE, id: 'g' });
     eng.ghosts = [eng.paceBot(300)];
     let now = 0;
