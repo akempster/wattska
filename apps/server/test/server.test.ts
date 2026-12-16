@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -426,16 +426,42 @@ describe('records you can trust', () => {
   };
   const steady = (n: number, w = 180) => Array.from({ length: n }, () => ({ w, rpm: 90 }));
 
-  it("doesn't count a flywheel catch or a false start", async () => {
+  it('counts a short sprint out of coasting, and works out older stored curves again', async () => {
+    const d = await mkdtemp(join(tmpdir(), 'neutron-records-'));
+    let a = await buildApp({ dataDir: d });
+    try {
+      // Coasting downhill, a short sprint at high cadence, then coasting again.
+      const coast = Array.from({ length: 10 }, () => ({ w: 0, rpm: 0 }));
+      const sprint = [300, 600, 700, 700, 650, 600, 500].map((w, i) => ({ w, rpm: 130 + i * 5 }));
+      const r = await a.inject({ method: 'POST', url: '/api/rides', headers, payload: rideFit([...steady(100), ...coast, ...sprint, ...coast, ...steady(100)], 9) });
+      expect(r.statusCode).toBe(201);
+      const curve = r.json().ride.curve;
+      expect(curve['1']).toBeGreaterThan(650);
+      expect(curve['5']).toBeGreaterThan(550);
+      await a.close();
+
+      // As stored by version 2, with the sprint left out.
+      const index = join(d, 'rides.json');
+      const rides = JSON.parse(await readFile(index, 'utf8'));
+      rides[0].curve = { ...curve, '1': 180, '5': 180 };
+      rides[0].curveV = 2;
+      await writeFile(index, JSON.stringify(rides));
+      a = await buildApp({ dataDir: d });
+      const bests = (await a.inject({ method: 'GET', url: '/api/stats/bests' })).json();
+      expect(bests.curve['1'].watts).toBe(curve['1']);
+      expect(bests.curve['5'].watts).toBe(curve['5']);
+    } finally {
+      await a.close();
+      await rm(d, { recursive: true, force: true });
+    }
+  });
+
+  it("doesn't count a false start", async () => {
     const d = await mkdtemp(join(tmpdir(), 'neutron-records-'));
     const a = await buildApp({ dataDir: d });
     try {
-      // Coasting, then the legs catching the flywheel at 150+ rpm, then coasting.
-      const coast = Array.from({ length: 10 }, () => ({ w: 0, rpm: 0 }));
-      const catchBurst = [786, 748, 687, 438].map((w) => ({ w, rpm: 158 }));
-      let r = await a.inject({ method: 'POST', url: '/api/rides', headers, payload: rideFit([...steady(100), ...coast, ...catchBurst, ...coast, ...steady(100)], 9) });
+      let r = await a.inject({ method: 'POST', url: '/api/rides', headers, payload: rideFit(steady(200), 9) });
       expect(r.statusCode).toBe(201);
-      expect(r.json().ride.curve['1']).toBeLessThan(250);
 
       // A 60 s false start: listed, but not in the career, bests or ride count.
       r = await a.inject({ method: 'POST', url: '/api/rides', headers, payload: rideFit(steady(60, 400), 12) });

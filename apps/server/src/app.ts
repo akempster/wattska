@@ -36,7 +36,6 @@ import {
   BUILTIN_WORKOUTS,
   buildRoute,
   CURVE_DURATIONS,
-  powerForBests,
   MIN_COUNTED_S,
   decodeFit,
   decodeFitDetail,
@@ -69,7 +68,7 @@ export interface RideIndexEntry {
   /** In a connected world: the stretches that followed each course (docs/world.md). */
   sections?: CourseSection[];
   summary: FitSummary;
-  /** Mean-maximal power by duration (s → W), flywheel catches left out (see core powerForBests). */
+  /** Mean-maximal power by duration (s → W). */
   curve?: Record<string, number>;
   /** Which way the curve was worked out (CURVE_VERSION); older ones are worked out again. */
   curveV?: number;
@@ -95,8 +94,12 @@ export function bestCurve(rides: RideIndexEntry[]): Record<string, { watts: numb
   return best;
 }
 
-/** Curves from before flywheel catches were left out are worked out again. */
-const CURVE_VERSION = 2;
+/**
+ * Curves stored with an older version are worked out again. Version 2 left out
+ * short high-cadence bursts between coasting, which threw away real sprints;
+ * version 3 counts all the power in the file.
+ */
+const CURVE_VERSION = 3;
 
 
 const totals = (r: RideIndexEntry) => ({
@@ -125,7 +128,7 @@ export function newBests(prev: RideIndexEntry[], ride: RideIndexEntry): Personal
 /** Power curve and career facts from a ride's samples (one decode). */
 function analyse(bytes: Uint8Array, ftpW: number | null): { curve: Record<string, number>; curveV: number; facts: RideFacts } {
   const d = decodeFitDetail(bytes);
-  return { curve: powerCurve(powerForBests(d.power, d.cadence), CURVE_DURATIONS), curveV: CURVE_VERSION, facts: rideFacts(d, ftpW) };
+  return { curve: powerCurve(d.power.map((w) => w ?? 0), CURVE_DURATIONS), curveV: CURVE_VERSION, facts: rideFacts(d, ftpW) };
 }
 
 /**
