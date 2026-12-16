@@ -83,6 +83,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - `GET/PUT /api/setups`.
 
 ### Changed
+- **On-screen gear buttons are on by default**, also with a remote connected and in setups you already have. A Zwift Click v2 can stop sending presses while it still counts as connected, which left no way to shift. Turn them off per setup in Settings → Controls & remotes.
 - **Racing line at speed:** it now takes bends the way a fast rider does, from the outside edge, in to the apex, and back out to the outside edge. The faster you go, the more it swings: at climbing speed it's still the shortest way round, and from about 43 km/h it uses the whole road. The bike also points where it's going when it crosses the road.
 - **Junctions in the 3D view look like real ones:** the corner between neighbouring roads is filled to a rounded kerb with its own edge line, edge lines stop where the kerb starts instead of running into the junction, side roads end in give-way lines, the outside of a junction has a round kerb, and plain bends are marked through.
 - **The rider turns smoothly through bends and junctions:** position and heading follow a smooth curve through the road's points instead of turning in a step every 10 m.
@@ -92,6 +93,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - Virtual shifting goes higher: the top gear is now about 7.5 (was 5.5), so descents no longer run out of gears at 40–55 km/h, and the pedals keep some resistance there. Gears are about 10 % apart instead of 9 %; your old top gear is now about gear 21, and rides start in gear 12, which feels like the old gear 14.
 
 ### Fixed
+- Trees standing on the asphalt in the wide corners of junctions (two at Willows), and signposts standing in the road at the ring road's gates.
 - **Trees in the orchard and its junction:** woodland trees no longer grow among the orchard's rows of fruit trees, and no fruit tree (or other landmark) stands in the rounded corners of a junction.
 - **A 13 m jump in recorded distance** (19.2 km into the 14 Dec ride): the ride clock followed the device's clock. When the phone corrected its time backwards by about 2 s, the once-a-second samples paused while the ride carried on, and the next sample showed 13 m from nowhere. The ride clock now moves on by a monotonic clock, so it never steps back or jumps. Timestamps are still real times.
 - **3D bike geometry:** the front wheel sat too far back, under a fork steeper than the head tube, and clipped the down tube. The frame now follows a real 56 cm race bike: 73.5° head tube, fork blades raked forward to an axle 40 mm ahead of the steering axis, 580 mm front-centre, 404 mm chainstays, and the bottom bracket 72 mm below the axles. Both tyres clear the frame, and they sit on the road instead of 1 cm into it.

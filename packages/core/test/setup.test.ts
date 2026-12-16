@@ -33,6 +33,11 @@ describe('setups', () => {
     expect(s.standUp.durationS).toBe(30);
   });
 
+  it('shows the gear buttons unless turned off, also in setups saved when they were off by default', () => {
+    expect(normaliseSetup({ ride: { screenGears: false } }).ride.gearButtons).toBe(true);
+    expect(normaliseSetup({ ride: { gearButtons: false } }).ride.gearButtons).toBe(false);
+  });
+
   it('never hides every HUD tile and rejects unsafe ids', () => {
     expect(normaliseSetup({ hud: [] }).hud).toHaveLength(HUD_TILES.length);
     expect(normaliseSetup({ id: '../etc' }, 'fallback').id).toBe('fallback');

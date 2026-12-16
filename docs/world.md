@@ -114,7 +114,7 @@ direction has its own sections, bests and ghosts. The start screen shows one ent
 ## Views
 
 - **3D:** the scene is built from the whole world: ground shaped by every road, all roads with junction
-  pads and signposts, and trees kept off all of them. The rider is placed from the ride road's geometry.
+  pads and signposts, and trees, hedges, animals and signposts kept off all of them (`Ground.paved` covers the filled corners, whose middle is far from any centre line). The rider is placed from the ride road's geometry.
   Built once per world, so switching courses doesn't rebuild anything.
 - **2D profile:** shows the ride road ahead, so it follows your choices. The whole-route strip shows the
   current course, or the ride road when off course.

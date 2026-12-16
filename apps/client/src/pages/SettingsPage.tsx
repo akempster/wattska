@@ -528,8 +528,8 @@ function ControlsCard() {
       <label class="check">
         <input
           type="checkbox"
-          checked={activeSetup.value.ride.screenGears}
-          onChange={(e) => updateActiveSetup({ ride: { ...activeSetup.value.ride, screenGears: (e.target as HTMLInputElement).checked } })}
+          checked={activeSetup.value.ride.gearButtons}
+          onChange={(e) => updateActiveSetup({ ride: { ...activeSetup.value.ride, gearButtons: (e.target as HTMLInputElement).checked } })}
         />
         Gear buttons on the ride screen even with a remote connected
       </label>

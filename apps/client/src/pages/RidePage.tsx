@@ -1002,7 +1002,7 @@ function Riding() {
                 <button onClick={() => controlAction('up')}>+10 W</button>
               </>
             )}
-            {shifting(s) && (!remoteOn || activeSetup.value.ride.screenGears) && (
+            {shifting(s) && (!remoteOn || activeSetup.value.ride.gearButtons) && (
               <>
                 <button onClick={() => controlAction('down')} aria-label="Shift to an easier gear">
                   − Gear

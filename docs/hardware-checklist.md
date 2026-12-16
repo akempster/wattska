@@ -65,6 +65,8 @@ The Click support is written from the community's notes on the protocol and has 
 4. If a press shows nothing, or the wrong button, note the raw bytes from the log (`unknown … message`) and keep the trace: that is enough to fix the button table.
 5. In a ride on ERG mode, + and − should change the target by 10 W.
 
+**A Click v2 that goes quiet about a minute after connecting** (battery messages still arrive, presses don't; seen 16 Dec 2026, firmware 1.2.0) is locked. Zwift's app unlocks it for about a day: open Zwift (not Companion; no subscription needed), connect the trainer and the Click on the pairing screen, wait about 30 seconds, close Zwift fully, then connect it here. See BikeControl's troubleshooting guide and its issue 68.
+
 ## What to report back
 
 - Anything odd in the log (copy the text, or screenshot the log card).

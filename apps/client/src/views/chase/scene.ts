@@ -514,7 +514,16 @@ export class Ground {
 
   /** Distance to the nearest road centre line, looking up to `maxR` metres away (Infinity beyond). */
   roadDistance(x: number, z: number, maxR = 40): number {
+    if (this.paved(x, z)) return 0;
     return this.nearest(x, z, maxR)?.dist ?? Infinity;
+  }
+
+  /** Junction corners filled with asphalt: the middle of a wide one is well away from any centre line. */
+  mouths: JunctionMouth[] = [];
+
+  /** On the asphalt of a junction's filled corner. */
+  paved(x: number, z: number): boolean {
+    return this.mouths.some((m) => Math.abs(m.x - x) < 120 && Math.abs(m.z - z) < 120 && inMouth(m, x, z));
   }
 
   /** Reshapes the ground after the roads are in (the sea and rivers): height in, height out. */
@@ -930,6 +939,19 @@ function roadMeshes(lines: RoadLine[], mouths: JunctionMouth[] = [], giveWays: G
   return group;
 }
 
+/** Inside a mouth: the polygon from its node round the kerb. */
+function inMouth(m: JunctionMouth, x: number, z: number): boolean {
+  let inside = false;
+  let a: { x: number; z: number } = m.kerb[m.kerb.length - 1]!;
+  let b: { x: number; z: number } = m;
+  for (let i = 0; i <= m.kerb.length; i++) {
+    if (a.z > z !== b.z > z && x < ((b.x - a.x) * (z - a.z)) / (b.z - a.z) + a.x) inside = !inside;
+    a = b;
+    b = m.kerb[i]!;
+  }
+  return inside;
+}
+
 /** Each mouth as a fan from its node out to the kerb. */
 function mouthGeometry(mouths: JunctionMouth[]): THREE.BufferGeometry {
   const pos: number[] = [];
@@ -1005,6 +1027,20 @@ function giveWayGeometry(gws: GiveWay[]): THREE.BufferGeometry {
   return geo;
 }
 
+/** Beside a junction, as near as there's room off the asphalt (further out where wide corners fill the middle). */
+export function signpostSpot(g: Ground, n: { x: number; z: number }): { x: number; z: number; gap: number } {
+  let best = { x: n.x + 8, z: n.z + 8, gap: -1 };
+  for (let r = 9; r <= 45 && best.gap < ROAD_W / 2 + 2; r += 3)
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2;
+      const x = n.x + Math.cos(a) * r;
+      const z = n.z + Math.sin(a) * r;
+      const gap = Math.min(40, g.roadDistance(x, z));
+      if (gap > best.gap) best = { x, z, gap };
+    }
+  return best;
+}
+
 /** Where roads meet: a disc of asphalt over the joins, and a signpost naming the place and the roads out. */
 function junctions(world: World, g: Ground): THREE.Object3D {
   const group = new THREE.Group();
@@ -1020,14 +1056,7 @@ function junctions(world: World, g: Ground): THREE.Object3D {
     group.add(pad);
     if (ways.length < 3) continue;
     // The signpost stands off the corner between two roads, clear of all of them.
-    let best = { x: n.x + 8, z: n.z + 8, gap: -1 };
-    for (let k = 0; k < 16; k++) {
-      const a = (k / 16) * Math.PI * 2;
-      const x = n.x + Math.cos(a) * 9;
-      const z = n.z + Math.sin(a) * 9;
-      const gap = g.nearest(x, z, 40)?.dist ?? 40;
-      if (gap > best.gap) best = { x, z, gap };
-    }
+    const best = signpostSpot(g, n);
     const y = g.surface?.(best.x, best.z) ?? n.ele;
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 3.2, 0.14), postMat);
     post.position.set(best.x, y + 1.6, best.z);
@@ -1053,7 +1082,8 @@ function junctions(world: World, g: Ground): THREE.Object3D {
   return group;
 }
 
-function trees(g: Ground, lengthM: number, seed: number, skip?: (x: number, z: number) => boolean): THREE.Object3D {
+/** Where wild trees stand: off the roads and junctions, out of the water, thinning out up high. */
+export function treeSpots(g: Ground, lengthM: number, seed: number, skip?: (x: number, z: number) => boolean): { x: number; y: number; z: number; s: number; c: number }[] {
   // Most trees go where you can see them: within a few hundred metres of the road.
   const want = Math.min(12000, Math.round(lengthM * 0.35) + 1500);
   const rnd = seededRandom(seed ^ 0x5eed);
@@ -1074,11 +1104,15 @@ function trees(g: Ground, lengthM: number, seed: number, skip?: (x: number, z: n
     // Woods and copses where the noise says so, open fields elsewhere; never on the road.
     if (!g.wooded(x, z) && rnd() > 0.25) continue;
     const { h, dist } = g.height(x, z);
-    if (dist < ROAD_W / 2 + 5 || g.wet?.(x, z) || skip?.(x, z)) continue;
+    if (dist < ROAD_W / 2 + 5 || g.paved(x, z) || g.wet?.(x, z) || skip?.(x, z)) continue;
     // Fewer trees up on the moor, none above the treeline.
     if (h > MOOR_FROM && rnd() < (h - MOOR_FROM) / (TREELINE - MOOR_FROM)) continue;
     spots.push({ x, y: g.surface?.(x, z) ?? h, z, s: 0.7 + rnd() * 0.9, c: rnd() });
   }
+  return spots;
+}
+
+function trees(spots: { x: number; y: number; z: number; s: number; c: number }[]): THREE.Object3D {
   const crownGeo = new THREE.ConeGeometry(2.2, 6, 6);
   crownGeo.translate(0, 5.5, 0);
   const trunkGeo = new THREE.CylinderGeometry(0.25, 0.35, 2.6, 5);
@@ -1335,6 +1369,7 @@ export class ChaseScene {
     const lines = roads.lines;
     const seed = (world?.id ?? route.id).split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7);
     this.ground = new Ground(lines, seed);
+    this.ground.mouths = roads.mouths;
     const given = world ? worldScenery(world) : null;
     // A tarn lies in a hollow: its water a little below the lowest ground round its shore
     // (core places it, but only the 3D ground knows how the land lies there).
@@ -1413,7 +1448,7 @@ export class ChaseScene {
     // Nor do they hide the bike shops.
     const shops = (scenery?.landmarks ?? []).filter((l) => l.kind === 'bike-shop');
     const noTrees = (x: number, z: number) => shops.some((l) => Math.hypot(l.x - x, l.z - z) < 32) || inOrchard(x, z);
-    this.trees = trees(this.ground, roadLen, seed, scenery ? noTrees : undefined);
+    this.trees = trees(treeSpots(this.ground, roadLen, seed, scenery ? noTrees : undefined));
     // Finer ground round the bridge and the mill, so the river shows under the road.
     const patches: DetailPatch[] = [];
     const bridges: { x: number; z: number; r: number }[] = [];
