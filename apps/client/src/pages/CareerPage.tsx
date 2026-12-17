@@ -1,7 +1,8 @@
 import { useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
-import { fmtDuration, fmtKm, type Career, type RecordEntry, type Totals } from '@neutron/core';
+import { CURRENCY, fmtDuration, fmtKm, type Career, type RecordEntry, type Totals } from '@neutron/core';
 import { api } from '../api.ts';
+import { liveGels as gels } from '../store.ts';
 import { AchievementBadge, LevelBar, recordValue } from '../views/Career.tsx';
 
 function TotalsRow({ t, title }: { t: Totals; title: string }) {
@@ -93,6 +94,14 @@ export function CareerPage() {
       <section class="card">
         <h3>Career</h3>
         <LevelBar level={c.level} />
+        {gels.value && (
+          <p class="gel-balance">
+            <span class="gel-pill">
+              <b>{gels.value.balance}</b> {CURRENCY.many}
+            </span>{' '}
+            <span class="hint">to unlock roads with (they come with rides; bike and rider looks come with your level)</span>
+          </p>
+        )}
         <p class="hint">
           {c.level.xp.toLocaleString()} XP: {(c.xpFromRides - c.xpFromEffort).toLocaleString()} from riding (2 per minute, 5 per
           km, 1 per 10 m climbed) + {c.xpFromEffort.toLocaleString()} for hard efforts (per minute: tempo +1, threshold +3,

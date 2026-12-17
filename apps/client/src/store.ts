@@ -34,6 +34,7 @@ import {
   type TestSource,
   type RideSnapshot,
   type LiveFrame,
+  type LiveGels,
   LIVE_SEND_MS,
   type RiderProfile,
   type Route,
@@ -740,6 +741,13 @@ export const exploration = signal<ExplorationView | null>(stored(EXPLORE_KEY));
 /** Gels earned on the ride under way (not yet on the server), and the last award, for the ride screen. */
 export const rideGels = signal<{ earned: number; award: (GelAward & { at: number }) | null }>({ earned: 0, award: null });
 /** What there is to spend right now: the server's balance, less roads bought, plus this ride's earnings. */
+/** What watchers and this screen show of the Gels: null when everything is open. */
+export const liveGels = computed<LiveGels | null>(() => {
+  const v = exploration.value;
+  if (!v || v.openAll) return null;
+  const a = rideGels.value.award;
+  return { balance: gelBalance.value, award: a ? { total: a.total, at: a.at, firsts: a.firsts.map((f) => f.name) } : null };
+});
 export const gelBalance = computed(() => {
   const v = exploration.value;
   return v ? Math.max(0, v.balance + rideGels.value.earned) : 0;
@@ -970,6 +978,7 @@ function publishLive(sn: RideSnapshot): void {
     standUp: standUpPrompt.value,
     standUpScore: standUpScore.value,
     look: myLook.value,
+    ...(liveGels.value ? { gels: liveGels.value } : {}),
   };
   api
     .postLive(frame)

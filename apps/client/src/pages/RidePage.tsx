@@ -1,6 +1,6 @@
 import { useSignal, type ReadonlySignal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
-import { CURRENCY, fmtCurrency, priceOfAll, START_COURSE, atShop, unlockedBetween, worldShops, type RiderLook, type ShopAhead, climbAhead, courseDirection, describePlace, isReversed, roadById, builtInWorld, findClimbs, fmtDuration, fmtKm, guessFtp, isFreeRide, turnedRound, type CareerDelta, type Climb, type GhostState, type Junction, type HudTileId, type RideGhostChoice, type RideMode, type RideSnapshot, type Route, type StandUpPrompt, type ViewId, type Workout } from '@neutron/core';
+import { CURRENCY, fmtCurrency, priceOfAll, START_COURSE, atShop, unlockedBetween, worldShops, type RiderLook, type LiveGels, type ShopAhead, climbAhead, courseDirection, describePlace, isReversed, roadById, builtInWorld, findClimbs, fmtDuration, fmtKm, guessFtp, isFreeRide, turnedRound, type CareerDelta, type Climb, type GhostState, type Junction, type HudTileId, type RideGhostChoice, type RideMode, type RideSnapshot, type Route, type StandUpPrompt, type ViewId, type Workout } from '@neutron/core';
 import { AchievementBadge, LevelBar, recordValue } from '../views/Career.tsx';
 import { api, downloadBytes, type PersonalBest } from '../api.ts';
 import { bluetoothAvailable } from '@neutron/devices';
@@ -54,7 +54,7 @@ import {
   routeLock,
   unlockedRoad,
   gelBalance,
-  rideGels,
+  liveGels,
   pickWay,
 } from '../store.ts';
 import { WorkoutChart } from '../views/Charts.tsx';
@@ -371,8 +371,11 @@ function LockNote({ lock }: { lock: ReturnType<typeof routeLock> }) {
   const w = builtInWorld();
   if (!lock)
     return (
-      <p class="hint">
-        You have <b>{fmtCurrency(gelBalance.value)}</b> to unlock roads with.
+      <p class="gel-balance">
+        <span class="gel-pill">
+          <b>{gelBalance.value}</b> {CURRENCY.many}
+        </span>{' '}
+        <span class="hint">to unlock roads with</span>
       </p>
     );
   if ('own' in lock)
@@ -888,6 +891,7 @@ export function RideScene({
   view,
   gearTile = true,
   look,
+  gels,
 }: {
   view: ViewId;
   /** Show the gear in the HUD (off while the on-screen shift buttons show it). */
@@ -904,7 +908,10 @@ export function RideScene({
   standing?: ReadonlySignal<boolean>;
   /** How the rider looks; left out, as this device's rider. */
   look?: RiderLook;
+  /** Gels to spend; left out, this device's. */
+  gels?: LiveGels | null;
 }) {
+  const g = gels !== undefined ? gels : liveGels.value;
   return (
     <>
       {route &&
@@ -917,14 +924,14 @@ export function RideScene({
       <div class="ride-mid">
         <WorkoutPanel s={s} workout={workout} controls={controls} chart={view !== 'chase'} />
         {controls && <UnlockNote />}
-        {controls && <GelAwardNote />}
+        {g && <GelAwardNote g={g} />}
         {s?.nav?.junction && <JunctionCallout j={s.nav.junction} d={s.distanceM} controls={controls} />}
         {s?.nav?.shop && s.nav.shop.inM > -10 && <ShopCallout shop={s.nav.shop} controls={controls} />}
         {s?.finish && <FinishCallout f={s.finish} />}
         {s && route && <ClimbCallout route={route} d={s.distanceM} />}
         {s && s.ghosts.length > 0 && <GhostBar ghosts={s.ghosts} />}
       </div>
-      {controls && s?.nav && <GelCount />}
+      {g && s?.nav && <GelCount g={g} />}
       <MiniMap route={route} source={source} />
       <StandUpOverlay p={standUp} score={standUpScore} controls={controls} />
       <FullMap route={route} source={source} />
@@ -1083,28 +1090,26 @@ function useExpiry(at: number | undefined, ms: number): boolean {
 }
 
 /** Gels to spend, beside the map, with a quick "+3" as the ride earns a little. */
-function GelCount() {
-  const v = exploration.value;
-  const a = rideGels.value.award;
+function GelCount({ g }: { g: LiveGels }) {
+  const a = g.award;
   const fresh = useExpiry(a?.at, ADDED_SHOWN_MS);
-  if (!v || v.openAll) return null;
   return (
-    <div class={`gel-count${fresh ? ' fresh' : ''}`} role="status" aria-label={`${fmtCurrency(gelBalance.value)} to spend`}>
-      <b>{gelBalance.value}</b> {CURRENCY.many}
+    <div class={`gel-count${fresh ? ' fresh' : ''}`} role="status" aria-label={`${fmtCurrency(g.balance)} to spend`}>
+      <b>{g.balance}</b> {CURRENCY.many}
       {fresh && a && <span class="added">+{a.total}</span>}
     </div>
   );
 }
 
 /** A first time round a course: worth a moment on screen. */
-function GelAwardNote() {
-  const a = rideGels.value.award;
+function GelAwardNote({ g }: { g: LiveGels }) {
+  const a = g.award;
   const shown = useExpiry(a?.at, AWARD_SHOWN_MS);
   if (!shown || !a?.firsts.length) return null;
   return (
     <div class="climb-callout gel-award" role="status">
       <span aria-hidden="true">🏁</span>
-      <b>First time round {a.firsts.map((f) => f.name).join(' and ')}</b>
+      <b>First time round {a.firsts.join(' and ')}</b>
       <span class="gain">+{fmtCurrency(a.total)}</span>
     </div>
   );
@@ -1122,7 +1127,7 @@ function UnlockNote() {
     <div class="climb-callout unlock-note" role="status">
       <span aria-hidden="true">🔓</span>
       <b>{u.name} unlocked</b>
-      <span class="hint">{u.price ? `−${fmtCurrency(u.price)}` : 'for this test ride only'}</span>
+      <span class="hint">{u.price ? `−${fmtCurrency(u.price)} · ${fmtCurrency(gelBalance.value)} left` : 'for this test ride only'}</span>
     </div>
   );
 }

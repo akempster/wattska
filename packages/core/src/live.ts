@@ -20,6 +20,14 @@ export interface LiveFrame {
   standUpScore: { completed: number; prompted: number; streak: number };
   /** How the rider and bike look (added in 0.2; optional). */
   look?: RiderLook;
+  /** Gels to spend (added in 0.2; optional; left out when everything is open). */
+  gels?: LiveGels;
+}
+
+/** Gels to spend, and the last the ride earned (`at` on the sender's clock). */
+export interface LiveGels {
+  balance: number;
+  award: { total: number; at: number; firsts: string[] } | null;
 }
 
 /** Senders post this often; watchers extrapolate in between. */
