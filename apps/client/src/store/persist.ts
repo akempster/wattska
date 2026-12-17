@@ -1,0 +1,25 @@
+/** Saving small things on this device: localStorage under `neutron.*`. */
+
+
+export function loadLocal<T>(key: string, fallback: T): T {
+  try {
+    const v = localStorage.getItem(`neutron.${key}`);
+    return v ? { ...fallback, ...JSON.parse(v) } : fallback;
+  } catch {
+    return fallback;
+  }
+}
+export function saveLocal(key: string, v: unknown): void {
+  try {
+    localStorage.setItem(`neutron.${key}`, JSON.stringify(v));
+  } catch {
+    /* private mode etc. */
+  }
+}
+export function stored<T>(key: string): T | null {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? 'null') as T | null;
+  } catch {
+    return null;
+  }
+}

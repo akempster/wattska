@@ -1,0 +1,83 @@
+/** The signals most of the app shares: rider profile, devices and live telemetry, the ride and its last snapshot. */
+import { computed, signal } from '@preact/signals';
+import {
+  BUILTIN_WORKOUTS,
+  type CareerDelta,
+  DEFAULT_PROFILE,
+  normaliseProfile,
+  type RideEarning,
+  RideEngine,
+  type RideRecord,
+  type RiderProfile,
+  type RideSnapshot,
+  type Route,
+  type RouteSummary,
+  type StandUpPrompt,
+  summariseWorkout,
+  syntheticRoutes,
+  type TrainerCommand,
+  type WorkoutSummary,
+} from '@neutron/core';
+import { type ConnState, type Device, type DeviceData, type DeviceKind, isTrainer } from '@neutron/devices';
+import type { PersonalBest } from '../api.ts';
+import { loadLocal } from './persist.ts';
+
+export const profile = signal<RiderProfile>(normaliseProfile(loadLocal('profile', DEFAULT_PROFILE)));
+export const profileIsDefault = signal(localStorage.getItem('neutron.profile') == null);
+export const devices = signal<Record<DeviceKind, Device | null>>({ trainer: null, hr: null, cadence: null, controller: null });
+export const deviceStates = signal<Record<DeviceKind, ConnState>>({
+  trainer: 'disconnected',
+  hr: 'disconnected',
+  cadence: 'disconnected',
+  controller: 'disconnected',
+});
+export const live = signal<DeviceData & { at: number }>({ at: 0 });
+export const routes = signal<RouteSummary[]>(syntheticRoutes().map((r) => ({ ...summaryOf(r) })));
+export const ride = signal<RideEngine | null>(null);
+export const snap = signal<RideSnapshot | null>(null);
+export const lastCommand = signal<TrainerCommand | null>(null);
+export const standUpPrompt = signal<StandUpPrompt | null>(null);
+export const standUpScore = signal({ completed: 0, prompted: 0, streak: 0 });
+export const workouts = signal<WorkoutSummary[]>(BUILTIN_WORKOUTS.map(summariseWorkout));
+/** Last remote/gamepad/key action, for the controls test panel. */
+export const lastInput = signal<{
+  source: string;
+  code: string;
+  /** Binding id, e.g. click:up, key:ArrowUp, pad:12. */
+  input: string;
+  action: string | null;
+  at: number;
+  raw?: string;
+} | null>(null);
+/** Shown briefly on the ride screen after each shift. */
+export const shiftFlash = signal<{ gear: number; dir: 1 | -1; by: string; at: number; limit: boolean } | null>(null);
+
+export interface FinishedRide {
+  record: RideRecord;
+  fit: Uint8Array;
+  pbs?: PersonalBest[];
+  /** XP, level, achievements and records this ride earned (from the server). */
+  career?: CareerDelta;
+  /** Currency this ride earned (from the server). */
+  earned?: RideEarning;
+  /** Suggested FTP after an FTP test (ramp or 20-minute). */
+  ftpEstimate?: number | null;
+  /** Highest heart rate held for a few seconds this ride (offered as max HR if it beats it). */
+  hrPeak?: number | null;
+  upload: 'pending' | 'ok' | 'error' | 'offline';
+  error?: string;
+  serverId?: string;
+}
+export const finished = signal<FinishedRide | null>(null);
+export const recovery = signal<RideRecord | null>(null);
+
+export const trainer = computed(() => {
+  const d = devices.value.trainer;
+  return d && isTrainer(d) ? d : null;
+});
+
+function summaryOf(r: Route): RouteSummary {
+  return { id: r.id, name: r.name, lengthM: r.lengthM, ascentM: 0, maxGrade: 0, loop: r.loop, geo: r.geo, source: r.source };
+}
+/** The full map of the valley is up over the ride. */
+export const mapOpen = signal(false);
