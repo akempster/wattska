@@ -1,6 +1,7 @@
-# The connected world (NEU-4: junctions)
+# The connected world: Neutron Valley
 
-Status: built, 11 Dec 2026 (steps 1–5 below). Lanes and the racing line: `packages/core/src/lanes.ts`.
+The valley's roads, junctions and courses, how a ride finds its way through them, bike shops, and exploring
+(unlocking roads with Gels, and the mist). First built for NEU-4 (junctions), 11 Dec 2026 (steps 1–5 below). Lanes and the racing line: `packages/core/src/lanes.ts`.
 World and courses: `world.ts`; junction navigation and sections: `nav.ts`.
 
 ## What it is
@@ -205,7 +206,6 @@ Most roads start locked, and riding earns a currency that opens them (core `expl
 
 - Junctions where your own GPX routes cross.
 - The start/finish arch only stands at the ride's start, not at the village on later laps.
-- Bike shops where you change how the rider and bike look (NEU-14, part 2).
 - Ghosts of other courses you join mid-ride (only the starting course's ghosts ride with you).
 
 ## Steps
