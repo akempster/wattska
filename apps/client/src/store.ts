@@ -65,6 +65,9 @@ import {
   type RideEarning,
   type Unlock,
   type WorldPlace,
+  RideEarner,
+  roadPrice,
+  type GelAward,
 } from '@neutron/core';
 import {
   BleCadence,
@@ -732,6 +735,13 @@ function stored<T>(key: string): T | null {
 }
 /** Null until a server has said: then nothing is locked. */
 export const exploration = signal<ExplorationView | null>(stored(EXPLORE_KEY));
+/** Gels earned on the ride under way (not yet on the server), and the last award, for the ride screen. */
+export const rideGels = signal<{ earned: number; award: (GelAward & { at: number }) | null }>({ earned: 0, award: null });
+/** What there is to spend right now: the server's balance, less roads bought, plus this ride's earnings. */
+export const gelBalance = computed(() => {
+  const v = exploration.value;
+  return v ? Math.max(0, v.balance + rideGels.value.earned) : 0;
+});
 /** The road just unlocked, for the ride screen to say so. */
 export const unlockedRoad = signal<{ name: string; price: number; at: number } | null>(null);
 
@@ -762,17 +772,40 @@ export async function refreshExploration(): Promise<void> {
     let v: ExplorationView;
     do {
       for (let road = next(); road; road = next()) {
-        if (!(await api.unlockRoad(road))) log(`${road} could not be unlocked: not enough left`);
+        if (!(await api.unlockRoad(road))) {
+          // Bought with Gels from a ride that isn't saved yet: send it again once it is.
+          if (rideUnsaved()) break;
+          log(`${road} could not be unlocked: not enough left`);
+        }
         localStorage.setItem(UNSENT_KEY, JSON.stringify((stored<string[]>(UNSENT_KEY) ?? []).filter((r) => r !== road)));
       }
       v = await api.exploration();
-    } while (next()); // bought another meanwhile: this answer is already old
-    keepExploration(v);
+    } while (next() && !rideUnsaved()); // bought another meanwhile: this answer is already old
+    keepExploration(withUnsent(v));
   } catch {
     /* offline: the last known, sent next time */
   } finally {
     sendingUnlocks = false;
   }
+}
+
+/** A ride is under way, or saved here but not yet on the server: its Gels aren't counted there yet. */
+function rideUnsaved(): boolean {
+  const e = ride.value;
+  return (!!e && e.state !== 'finished') || (!!finished.value && finished.value.upload !== 'ok');
+}
+
+/** The server's view with roads bought here but not yet accepted there taken off, as they were when bought. */
+function withUnsent(v: ExplorationView): ExplorationView {
+  const w = builtInWorld();
+  let out = { ...v, done: v.done ?? [] };
+  for (const road of stored<string[]>(UNSENT_KEY) ?? []) {
+    if (out.unlocked.includes(road)) continue;
+    const price = roadPrice(w, road, out.unlocked.length);
+    // The balance can go below nothing for now: the ride paying for it is added in rideGels.
+    out = { ...out, unlocked: [...out.unlocked, road], spent: out.spent + price, balance: out.balance - price };
+  }
+  return out;
 }
 
 /** A road was bought on the ride. A test ride's unlocks last only as long as the ride. */
@@ -782,7 +815,7 @@ function roadBought(u: Unlock, test: boolean): void {
   log(`unlocked ${name}${test ? ' for this test ride' : ` for ${fmtCurrency(u.price)}`}`);
   const v = exploration.value;
   if (test || !v) return;
-  keepExploration({ ...v, unlocked: [...v.unlocked, u.road], spent: v.spent + u.price, balance: Math.max(0, v.balance - u.price) });
+  keepExploration({ ...v, unlocked: [...v.unlocked, u.road], spent: v.spent + u.price, balance: v.balance - u.price });
   localStorage.setItem(UNSENT_KEY, JSON.stringify([...(stored<string[]>(UNSENT_KEY) ?? []), u.road]));
   void refreshExploration();
 }
@@ -834,6 +867,28 @@ export async function loadGhostOffers(routeId: string): Promise<GhostOffer[]> {
 }
 
 let coach: StandUpCoach | null = null;
+/** This ride's roads and what it has earned so far (none on a test ride or with everything open). */
+let rideAccess: RoadAccess | null = null;
+let earner: RideEarner | null = null;
+let earnCheckedAt = 0;
+
+/** Credit Gels earned on the ride so far: at the end of a lap or a stretch of a course, and a first time round at once. */
+function earnOnRide(eng: RideEngine, real: number): void {
+  if (!earner || !eng.nav || eng.test || eng.state === 'ready' || real - earnCheckedAt < 1000) return;
+  earnCheckedAt = real;
+  const a = earner.update({ sections: eng.nav.sections(eng.distanceM), distanceM: eng.distanceM, ascentM: eng.ascentM, laps: eng.lapsDone });
+  if (!a) return;
+  rideAccess?.earn(a.total);
+  rideGels.value = { earned: rideGels.value.earned + a.total, award: { ...a, at: Date.now() } };
+  log(`earned ${fmtCurrency(a.total)}${a.firsts.length ? ` (first time round ${a.firsts.map((f) => f.name).join(', ')})` : ''}`);
+}
+
+/** Take way i at the coming junction (tapped). */
+export function pickWay(i: number): void {
+  const eng = ride.value;
+  if (eng?.pickWay(i)) log(`picked way ${i + 1} at the junction`);
+}
+
 /** How many of the ride's unlocks have been dealt with. */
 let boughtSoFar = 0;
 
@@ -843,6 +898,10 @@ export async function prepareRide(setup: RideSetup): Promise<void> {
   if (routeLock(route.id)) throw new Error('this route is still locked');
   const v = exploration.value;
   const access = v ? new RoadAccess(builtInWorld(), v, testSource() != null) : null;
+  rideAccess = access;
+  earner = v && !v.openAll ? new RideEarner(builtInWorld(), v.done ?? []) : null;
+  earnCheckedAt = 0;
+  rideGels.value = { earned: 0, award: null };
   const workout = setup.mode === 'workout' && setup.workoutId ? await loadWorkout(setup.workoutId) : undefined;
   const eng = new RideEngine({
     route,
@@ -1014,6 +1073,7 @@ function tickRide(): void {
   }
   eng.tick(now);
   lastRideTick = now;
+  earnOnRide(eng, real);
   while (eng.nav && boughtSoFar < eng.nav.unlocks.length) roadBought(eng.nav.unlocks[boughtSoFar++]!, !!eng.test);
   const sn = eng.snapshot(now);
   if (warp.value > 1) sn.warp = warp.value;
@@ -1133,6 +1193,8 @@ async function uploadPending(id: string, fit: Uint8Array): Promise<void> {
     if (routeId && ghostOffers.value?.routeId === routeId) ghostOffers.value = null; // a new best or last ride
     if (finished.value?.record.id === id)
       finished.value = { ...finished.value, upload: 'ok', serverId: res.ride.id, pbs: res.pbs, career: res.career, earned: res.earned };
+    // The server has this ride's Gels now.
+    if (!ride.value) rideGels.value = { earned: 0, award: null };
     void refreshExploration();
     log(`ride ${id} uploaded${res.duplicate ? ' (already on server)' : ''}`);
   } catch (e) {

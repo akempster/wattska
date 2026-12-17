@@ -162,6 +162,7 @@ export class RideEngine {
   private nextSampleAt = 0;
   private lowSince: number | null = null;
   private samples: Sample[] = [];
+  private climbedM = 0;
   private laps: Lap[] = [];
   private lapStart = { t: 0, idx: 0, d: 0 };
   private events: TimerEvent[] = [];
@@ -291,6 +292,23 @@ export class RideEngine {
       return changed;
     }
     return this.changeLane(dir);
+  }
+
+  /** Take way `i` at the coming junction (tapped on screen). Returns true if it changed. */
+  pickWay(i: number): boolean {
+    if (!this.nav || this.state === 'finished' || !this.nav.pick(this.distanceM, i)) return false;
+    this.rerouted();
+    return true;
+  }
+
+  /** Laps finished so far. */
+  get lapsDone(): number {
+    return this.laps.length;
+  }
+
+  /** Metres climbed, as the saved ride will count them (from the samples' heights). */
+  get ascentM(): number {
+    return this.climbedM;
   }
 
   /** Stopped on a world's road: could the rider turn round here? Null when moving, or where there's no turning. */
@@ -592,6 +610,9 @@ export class RideEngine {
   private record(t: number, now: number): void {
     const c = this.current(now);
     const pos = positionAt(this.route, this.distanceM);
+    const alt = elevationAt(this.route, this.distanceM);
+    const prev = this.samples.at(-1);
+    if (prev && alt > prev.altitudeM) this.climbedM += alt - prev.altitudeM;
     this.samples.push({
       t,
       powerW: c.powerW,
@@ -599,7 +620,7 @@ export class RideEngine {
       heartRateBpm: c.heartRateBpm,
       speedMs: this.speedMs,
       distanceM: this.distanceM,
-      altitudeM: elevationAt(this.route, this.distanceM),
+      altitudeM: alt,
       grade: gradeAt(this.route, this.distanceM),
       ...(pos ?? {}),
     });

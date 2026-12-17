@@ -11,7 +11,9 @@ import {
   newExploration,
   normaliseExploration,
   riddenRoads,
+  RideEarner,
   RideEngine,
+  computeStats,
   DEFAULT_PROFILE,
   freeRideRoute,
   RoadAccess,
@@ -80,9 +82,73 @@ describe('earning', () => {
     expect(e!.total).toBeGreaterThan(Math.min(...lockableRoads(w).map((r) => roadPrice(w, r, 0))));
   });
 
+  it('lists the courses already paid a first time round for', () => {
+    const e = explorationView(w, newExploration(0), [lap('a', START_COURSE, 10), lap('b', START_COURSE, 20)], []);
+    expect(e.done).toEqual([START_COURSE]);
+  });
+
   it('never goes below nothing when a ride is deleted', () => {
     const s = { ...newExploration(0), unlocked: [{ road: 'mill-lane', cost: 80, at: 9 }] };
     expect(explorationView(w, s, [], [])).toMatchObject({ balance: 0, spent: 80, unlocked: ['mill-lane'] });
+  });
+});
+
+describe('earning during a ride', () => {
+  const len = lengthOf(START_COURSE);
+  const at = (d: number, laps = 0, ascentM = d / 50) => ({ sections: [{ courseId: START_COURSE, fromM: 0, toM: d, courseFromM: 0 }], distanceM: d, ascentM, laps });
+
+  it('pays a first time round as the lap ends, and the little every ride earns at each lap', () => {
+    const e = new RideEarner(w, []);
+    for (let d = 0; d < len * 0.98; d += 500) expect(e.update(at(d))).toBeNull();
+    const first = e.update(at(len * 0.995))!;
+    expect(first.firsts.map((f) => f.course)).toEqual([START_COURSE]);
+    expect(first.firsts[0]!.amount).toBe(firstReward(w, w.courses.find((c) => c.id === START_COURSE)!));
+    expect(first.ride).toBeGreaterThan(0);
+    // Not paid twice; the next lap only earns the little.
+    expect(e.update(at(len + 10, 1))!.firsts).toEqual([]);
+    expect(e.update(at(len * 1.5, 1))).toBeNull();
+    const second = e.update(at(len * 2, 2))!;
+    expect(second.firsts).toEqual([]);
+    expect(second.ride).toBeGreaterThan(5);
+    // Never more than the saved ride will earn.
+    const saved = earnings(w, [{ id: 'r', startedAt: 1, distanceM: len * 2, ascentM: (len * 2) / 50, sections: at(len * 2).sections }], 0)[0]!;
+    expect(e.total).toBeLessThanOrEqual(saved.total);
+    expect(saved.total - e.total).toBeLessThanOrEqual(1);
+  });
+
+  it('pays nothing again for a course already done, and credits a stretch when it ends', () => {
+    const e = new RideEarner(w, [START_COURSE, `${START_COURSE}-reverse`]);
+    expect(e.update(at(len))).toBeNull(); // no lap, no stretch ended: nothing yet
+    // Off the course at a junction: that stretch is over.
+    const off = { ...at(len + 300), sections: [{ courseId: START_COURSE, fromM: 0, toM: len, courseFromM: 0 }] };
+    expect(e.update(off)).toMatchObject({ firsts: [] });
+    expect(e.total).toBeGreaterThan(0);
+  });
+
+  it('lets Gels earned on the ride buy a road on it, picked by tapping', () => {
+    const toWillows = { v: 2 as const, world: w.id, leg: { road: 'willow-lane', reverse: true }, alongM: 3000, at: 0 };
+    const access = new RoadAccess(w, withBalance(0));
+    const n = WorldNav.free(toWillows, access);
+    const coast = () => n.junction(700)!.options.findIndex((o) => o.leg.road === 'coast-road');
+    expect(n.pick(700, coast())).toBe(false);
+    access.earn(roadPrice(w, 'coast-road', 0));
+    expect(n.junction(700)!.options[coast()]!.locked).toMatchObject({ afford: true });
+    expect(n.pick(700, coast())).toBe(true);
+    expect(n.legList[1]!.road).toBe('coast-road');
+    expect(n.pick(700, coast())).toBe(false); // already picked
+  });
+
+  it('counts the climbing as the saved ride will', () => {
+    const eng = new RideEngine({ route: freeRideRoute(), profile: DEFAULT_PROFILE, nav: WorldNav.free(), test: 'sim' });
+    eng.start(0);
+    for (let t = 1; t <= 900; t++) {
+      eng.pushTelemetry({ powerW: 250, cadenceRpm: 90 }, t * 1000);
+      eng.tick(t * 1000);
+    }
+    const r = eng.finish(901_000);
+    const stats = computeStats(r.samples, 0, 901_000);
+    expect(eng.ascentM).toBeGreaterThan(5);
+    expect(Math.abs(eng.ascentM - stats.ascentM)).toBeLessThan(1);
   });
 });
 

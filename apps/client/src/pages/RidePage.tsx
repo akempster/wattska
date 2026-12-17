@@ -52,6 +52,9 @@ import {
   roadOpen,
   routeLock,
   unlockedRoad,
+  gelBalance,
+  rideGels,
+  pickWay,
 } from '../store.ts';
 import { WorkoutChart } from '../views/Charts.tsx';
 import { Hud, shifting } from '../views/Hud.tsx';
@@ -368,7 +371,7 @@ function LockNote({ lock }: { lock: ReturnType<typeof routeLock> }) {
   if (!lock)
     return (
       <p class="hint">
-        You have <b>{fmtCurrency(v.balance)}</b> to unlock roads with.
+        You have <b>{fmtCurrency(gelBalance.value)}</b> to unlock roads with.
       </p>
     );
   if ('own' in lock)
@@ -379,8 +382,8 @@ function LockNote({ lock }: { lock: ReturnType<typeof routeLock> }) {
     );
   return (
     <div class="lock-note">
-      🔒 <b>Locked.</b> Still needs {lock.roads.map((r) => roadById(w, r).name).join(', ')}: {fmtCurrency(priceOfAll(w, v, lock.roads))} in all. You have {v.balance}.
-      <div class="hint">To unlock a road, ride up to it with enough {CURRENCY.many} and pick it with Left / Right.</div>
+      🔒 <b>Locked.</b> Still needs {lock.roads.map((r) => roadById(w, r).name).join(', ')}: {fmtCurrency(priceOfAll(w, v, lock.roads))} in all. You have {gelBalance.value}.
+      <div class="hint">To unlock a road, ride up to it with enough {CURRENCY.many} and pick it at the junction (tap it, or Left / Right).</div>
     </div>
   );
 }
@@ -464,7 +467,7 @@ function Finished() {
       {f.earned && !exploration.value?.openAll && (
         <div class="pbs">
           <b>+{fmtCurrency(f.earned.total)}</b>
-          <span class="hint"> · you have {exploration.value ? fmtCurrency(exploration.value.balance) : '…'}</span>
+          <span class="hint"> · you have {exploration.value ? fmtCurrency(gelBalance.value) : '…'}</span>
           <ul class="plain">
             {f.earned.firsts.map((x) => (
               <li key={x.course}>
@@ -798,21 +801,28 @@ function JunctionCallout({ j, d, controls }: { j: Junction; d: number; controls:
     <div class="junction-callout">
       <div class="where">
         {j.name} in <b>{toGo >= 1000 ? `${(toGo / 1000).toFixed(1)} km` : `${Math.max(10, Math.round(toGo / 10) * 10)} m`}</b>
-        {controls && <span class="hint"> · Left / Right to choose</span>}
+        {controls && <span class="hint"> · tap, or Left / Right, to choose</span>}
+        {controls && j.options.some((o) => o.locked) && <span class="hint"> · you have {fmtCurrency(gelBalance.value)}</span>}
       </div>
       <div class="ways">
-        {j.options.map((o, i) => (
-          <span key={`${o.leg.road}${o.turnBack ?? ''}`} class={`way${i === j.choice ? ' on' : ''}${o.locked && !o.locked.afford ? ' shut' : ''}`}>
-            <span class="arrow">{o.locked && !o.locked.afford ? '🔒' : o.turnBack ? '⟲' : arrow(o.turn)}</span> {o.turnBack ? 'Turn round' : o.road} <span class="to">to {o.toward}</span>
-            {o.locked && (
-              <span class="price">
-                {o.locked.afford ? (i === j.choice ? `Unlocks for ${fmtCurrency(o.locked.price)}` : `🔒 ${fmtCurrency(o.locked.price)}`) : `${fmtCurrency(o.locked.price)} to unlock`}
-              </span>
-            )}
-            {o.course && <span class="course" title="Your course">★</span>}
-            {o.starts && !onCourse && <span class="starts">{o.starts.join(' · ')}</span>}
-          </span>
-        ))}
+        {j.options.map((o, i) => {
+          const shut = !!o.locked && !o.locked.afford;
+          // On the rider's own screen each way is a button: tapping it picks it (a road you can't afford can't be picked).
+          const Way = controls ? 'button' : 'span';
+          const tap = controls ? { type: 'button' as const, disabled: shut, onClick: () => pickWay(i), 'aria-pressed': i === j.choice } : {};
+          return (
+            <Way key={`${o.leg.road}${o.turnBack ?? ''}`} class={`way${i === j.choice ? ' on' : ''}${shut ? ' shut' : ''}`} {...tap}>
+              <span class="arrow">{o.locked && !o.locked.afford ? '🔒' : o.turnBack ? '⟲' : arrow(o.turn)}</span> {o.turnBack ? 'Turn round' : o.road} <span class="to">to {o.toward}</span>
+              {o.locked && (
+                <span class="price">
+                  {o.locked.afford ? (i === j.choice ? `Unlocks for ${fmtCurrency(o.locked.price)}` : `🔒 ${fmtCurrency(o.locked.price)}`) : `${fmtCurrency(o.locked.price)} to unlock`}
+                </span>
+              )}
+              {o.course && <span class="course" title="Your course">★</span>}
+              {o.starts && !onCourse && <span class="starts">{o.starts.join(' · ')}</span>}
+            </Way>
+          );
+        })}
       </div>
     </div>
   );
@@ -903,12 +913,14 @@ export function RideScene({
       <div class="ride-mid">
         <WorkoutPanel s={s} workout={workout} controls={controls} chart={view !== 'chase'} />
         {controls && <UnlockNote />}
+        {controls && <GelAwardNote />}
         {s?.nav?.junction && <JunctionCallout j={s.nav.junction} d={s.distanceM} controls={controls} />}
         {s?.nav?.shop && s.nav.shop.inM > -10 && <ShopCallout shop={s.nav.shop} controls={controls} />}
         {s?.finish && <FinishCallout f={s.finish} />}
         {s && route && <ClimbCallout route={route} d={s.distanceM} />}
         {s && s.ghosts.length > 0 && <GhostBar ghosts={s.ghosts} />}
       </div>
+      {controls && s?.nav && <GelCount />}
       <MiniMap route={route} source={source} />
       <StandUpOverlay p={standUp} score={standUpScore} controls={controls} />
       <FullMap route={route} source={source} />
@@ -1052,6 +1064,47 @@ export function RidePage({ go }: { go: (page: string) => void }) {
 
 /** "Coast road unlocked", for a few seconds after riding onto it. */
 const UNLOCK_SHOWN_MS = 6000;
+const AWARD_SHOWN_MS = 7000;
+const ADDED_SHOWN_MS = 2500;
+
+/** Re-render once `ms` after `at`, so something shown for a while goes away. */
+function useExpiry(at: number | undefined, ms: number): boolean {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (at == null) return;
+    const t = setTimeout(() => tick((n) => n + 1), Math.max(0, at + ms - Date.now()) + 50);
+    return () => clearTimeout(t);
+  }, [at]);
+  return at != null && Date.now() - at < ms;
+}
+
+/** Gels to spend, beside the map, with a quick "+3" as the ride earns a little. */
+function GelCount() {
+  const v = exploration.value;
+  const a = rideGels.value.award;
+  const fresh = useExpiry(a?.at, ADDED_SHOWN_MS);
+  if (!v || v.openAll) return null;
+  return (
+    <div class={`gel-count${fresh ? ' fresh' : ''}`} role="status" aria-label={`${fmtCurrency(gelBalance.value)} to spend`}>
+      <b>{gelBalance.value}</b> {CURRENCY.many}
+      {fresh && a && <span class="added">+{a.total}</span>}
+    </div>
+  );
+}
+
+/** A first time round a course: worth a moment on screen. */
+function GelAwardNote() {
+  const a = rideGels.value.award;
+  const shown = useExpiry(a?.at, AWARD_SHOWN_MS);
+  if (!shown || !a?.firsts.length) return null;
+  return (
+    <div class="climb-callout gel-award" role="status">
+      <span aria-hidden="true">🏁</span>
+      <b>First time round {a.firsts.map((f) => f.name).join(' and ')}</b>
+      <span class="gain">+{fmtCurrency(a.total)}</span>
+    </div>
+  );
+}
 function UnlockNote() {
   const u = unlockedRoad.value;
   const [, tick] = useState(0);

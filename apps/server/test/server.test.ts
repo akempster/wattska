@@ -147,6 +147,7 @@ describe('server API', () => {
     let v = await view();
     expect(v.balance).toBe(r.earned.total);
     expect(Object.keys(v.ridden.roads)).toContain('beech-hill');
+    expect(v.done).toEqual(['valley-beeches']);
 
     v = (await unlock('mill-lane')).json();
     expect(v.unlocked).toEqual(['mill-lane']);

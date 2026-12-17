@@ -32,6 +32,7 @@ import {
   activateSetup,
   activeSetup,
   exploration,
+  gelBalance,
   setOpenAll,
   deleteSetup,
   saveSetup,
@@ -154,7 +155,7 @@ function ExploringCard({ focus }: { focus: boolean }) {
       <h3>Exploring</h3>
       <p class="hint">
         Most roads start locked, under mist. Riding earns {CURRENCY.many}, above all the first time you finish a course, and they unlock more roads. You have{' '}
-        {fmtCurrency(v.balance)}.
+        {fmtCurrency(gelBalance.value)}.
       </p>
       <label class="check">
         <input

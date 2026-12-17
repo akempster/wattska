@@ -92,6 +92,10 @@ export interface RideEarning {
   total: number;
 }
 
+/** All the way round a course in one go, from wherever on it you joined. */
+const roundOnce = (sections: readonly CourseSection[] | undefined, distanceM: number, courseId: string, lengthM: number): boolean =>
+  !!sections?.some((s) => s.courseId === courseId && Math.min(s.toM, distanceM) - s.fromM >= lengthM * 0.99);
+
 /** What each ride earned, oldest first. */
 export function earnings(world: World, rides: EarningRide[], since: number): RideEarning[] {
   const done = new Set<string>();
@@ -103,14 +107,66 @@ export function earnings(world: World, rides: EarningRide[], since: number): Rid
       const firsts: RideEarning['firsts'] = [];
       for (const c of world.courses) {
         if (done.has(c.id)) continue;
-        // All the way round in one go, from wherever on it you joined.
-        if (!r.sections?.some((s) => s.courseId === c.id && Math.min(s.toM, r.distanceM) - s.fromM >= size.get(c.id)! * 0.99)) continue;
+        if (!roundOnce(r.sections, r.distanceM, c.id, size.get(c.id)!)) continue;
         done.add(c.id);
         firsts.push({ course: c.id, name: c.name, amount: firstReward(world, c) });
       }
       const ride = rideReward(r.distanceM, r.ascentM);
       return { id: r.id, ride, firsts, total: ride + firsts.reduce((a, f) => a + f.amount, 0) };
     });
+}
+
+/** Gels credited during a ride: a first time round a course, and the ride's own share so far. */
+export interface GelAward {
+  firsts: RideEarning['firsts'];
+  ride: number;
+  total: number;
+}
+
+/**
+ * Earning during a ride, so Gels can be seen and spent before it's saved. A first time round a
+ * course is credited as soon as it's done; the little every ride earns is credited at the end of
+ * each lap and each stretch of a course (leaving it at a junction, or turning round). The server
+ * works out the same from the saved ride, which only ever comes to as much or a little more.
+ */
+export class RideEarner {
+  private readonly world: World;
+  private readonly done: Set<string>;
+  private readonly size: Map<string, number>;
+  private closed = 0;
+  private laps = 0;
+  private rideCredited = 0;
+  /** Credited so far on this ride. */
+  total = 0;
+
+  /** `done`: courses already earned a first time round for (ExplorationView.done). */
+  constructor(world: World, done: readonly string[]) {
+    this.world = world;
+    this.done = new Set(done);
+    this.size = new Map(world.courses.map((c) => [c.id, courseSize(world, c).lengthM]));
+  }
+
+  /** Call as the ride goes (a few times a second is plenty). `laps`: laps finished. Returns what's newly credited, if anything. */
+  update(p: { sections: readonly CourseSection[]; distanceM: number; ascentM: number; laps: number }): GelAward | null {
+    const firsts: RideEarning['firsts'] = [];
+    for (const c of this.world.courses) {
+      if (this.done.has(c.id) || !roundOnce(p.sections, p.distanceM, c.id, this.size.get(c.id)!)) continue;
+      this.done.add(c.id);
+      firsts.push({ course: c.id, name: c.name, amount: firstReward(this.world, c) });
+    }
+    const closed = p.sections.filter((s) => s.toM < p.distanceM - 1).length;
+    const checkpoint = firsts.length > 0 || closed > this.closed || p.laps > this.laps;
+    this.closed = Math.max(this.closed, closed);
+    this.laps = Math.max(this.laps, p.laps);
+    if (!checkpoint) return null;
+    // Rounded down, so the ride never shows more than it will be paid when saved.
+    const ride = Math.max(0, Math.floor((p.distanceM / 1000) * 2 + p.ascentM / 25) - this.rideCredited);
+    this.rideCredited += ride;
+    const total = ride + firsts.reduce((a, f) => a + f.amount, 0);
+    if (!total) return null;
+    this.total += total;
+    return { firsts, ride, total };
+  }
 }
 
 // ------------------------------------------------------------ spending
@@ -136,12 +192,15 @@ export interface ExplorationView {
   earned: number;
   spent: number;
   balance: number;
+  /** Courses whose first time round has been earned (so a ride knows which would still pay it). */
+  done: string[];
   /** Roads explored: ridden since exploring began (ever, with everything unlocked). */
   ridden: Ridden;
 }
 
 export function explorationView(world: World, s: Exploration, rides: EarningRide[], allRides: { routeId?: string; sections?: CourseSection[]; distanceM: number; startedAt: number }[]): ExplorationView {
-  const earned = earnings(world, rides, s.since).reduce((a, e) => a + e.total, 0);
+  const each = earnings(world, rides, s.since);
+  const earned = each.reduce((a, e) => a + e.total, 0);
   const spent = s.unlocked.reduce((a, u) => a + u.cost, 0);
   return {
     since: s.since,
@@ -151,6 +210,7 @@ export function explorationView(world: World, s: Exploration, rides: EarningRide
     spent,
     // A deleted ride can leave less earned than spent.
     balance: Math.max(0, earned - spent),
+    done: each.flatMap((e) => e.firsts.map((f) => f.course)),
     ridden: riddenRoads(world, s.openAll ? allRides : allRides.filter((r) => r.startedAt >= s.since)),
   };
 }
@@ -187,6 +247,7 @@ export interface Unlock {
 export class RoadAccess {
   private readonly opened = new Set<string>();
   private spent = 0;
+  private earned = 0;
   private readonly world: World;
   private readonly view: ExplorationView;
   private readonly free: boolean;
@@ -207,7 +268,12 @@ export class RoadAccess {
   }
 
   canAfford(road: string): boolean {
-    return this.free || this.price(road) <= this.view.balance - this.spent;
+    return this.free || this.price(road) <= this.view.balance + this.earned - this.spent;
+  }
+
+  /** Gels earned on this ride so far can be spent on it too. */
+  earn(n: number): void {
+    this.earned += n;
   }
 
   /** Open a locked road, paying for it. Null if it was open already. */
@@ -222,7 +288,7 @@ export class RoadAccess {
 }
 
 /** Before the server has ever answered: only the starting roads. */
-export const startingView = (world: World): ExplorationView => ({ since: 0, openAll: false, unlocked: [], earned: 0, spent: 0, balance: 0, ridden: riddenRoads(world, []) });
+export const startingView = (world: World): ExplorationView => ({ since: 0, openAll: false, unlocked: [], earned: 0, spent: 0, balance: 0, done: [], ridden: riddenRoads(world, []) });
 
 // ---------------------------------------------------------- seen so far
 

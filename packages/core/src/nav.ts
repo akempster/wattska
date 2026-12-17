@@ -475,7 +475,14 @@ export class WorldNav {
     if (!j) return false;
     let to = j.choice + dir;
     while (j.options[to]?.locked && !j.options[to]!.locked!.afford) to += dir;
-    if (!j.options[to]) return false;
+    return this.pick(d, to);
+  }
+
+  /** Pick way `to` (an index into the coming junction's options), if the rider can take it. Returns true if it changed. */
+  pick(d: number, to: number): boolean {
+    const j = this.junction(d);
+    const o = j?.options[to];
+    if (!j || !o || to === j.choice || (o.locked && !o.locked.afford)) return false;
     const k = this.legAt(d);
     const legs: Leg[] = this.legs.slice(0, k + 1);
     this.goOn(legs, j.options[to]!);

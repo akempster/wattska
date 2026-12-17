@@ -152,10 +152,11 @@ Most roads start locked, and riding earns a currency that opens them (core `expl
 - Only rides started after `since` count: when the server first ran with exploring.
 - `roadPrice` goes by length, climbing and a hand-set `APPEAL`, and each road bought makes the next 15% dearer.
 - The balance is earned less spent, never below nothing (a deleted ride can leave less earned than spent).
+- **During a ride** (`RideEarner`): a first time round a course is credited the moment the lap is done, with a pop-up; the little every ride earns is credited at the end of each lap and each stretch of a course (leaving it at a junction, or turning round), and the count beside the map ticks up. It's rounded down, so it never comes to more than the server pays for the saved ride. The server sends `done`, the courses already paid for, so the ride knows which would still pay. Gels earned on a ride can be spent on it (`RoadAccess.earn`). The server only counts them once the ride is saved, so a road bought with them waits on this device and is sent again after the ride is uploaded.
 
 **On the road**
 
-- `RoadAccess` goes into `WorldNav`. The plan never takes a locked road by itself. Left / Right pass over a road that costs too much; picking one that doesn't shows its price, and it's bought as the rider enters it, so until then the choice can be changed.
+- `RoadAccess` goes into `WorldNav`. The plan never takes a locked road by itself. Left / Right (or tapping a way in the junction prompt) pass over a road that costs too much; picking one that doesn't shows its price, and it's bought as the rider enters it, so until then the choice can be changed.
 - Where every way on is locked the plan turns round 45 m before the junction.
 - A test ride can open any road, for that ride only, and pays nothing.
 - Roads bought offline are kept on the device and sent later.

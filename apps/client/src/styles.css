@@ -1087,6 +1087,17 @@ fieldset.ghosts input.watts {
   border: 1px solid #ffffff33;
   color: var(--muted);
 }
+.junction-callout button.way {
+  pointer-events: auto;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  min-height: 0;
+}
+.junction-callout button.way:disabled {
+  cursor: default;
+  opacity: 0.75;
+}
 .junction-callout .way.on {
   background: var(--accent);
   border-color: var(--accent);
@@ -1426,4 +1437,43 @@ fieldset.ghosts input.watts {
 }
 .unlock-note {
   border: 1px solid #f0b429;
+}
+.gel-count {
+  grid-row: 2;
+  grid-column: 1;
+  z-index: 1;
+  align-self: end;
+  justify-self: end;
+  position: relative;
+  margin: 0 calc(16px + env(safe-area-inset-right)) calc(clamp(96px, 26vmin, 190px) + 16px) 0;
+  padding: 3px 10px;
+  border-radius: 12px;
+  background: #0d1117cc;
+  border: 1px solid #f0b42966;
+  color: #f0b429;
+  font-size: 14px;
+  pointer-events: none;
+  transition: transform 0.2s;
+}
+.gel-count.fresh {
+  transform: scale(1.12);
+  border-color: #f0b429;
+}
+.gel-count .added {
+  position: absolute;
+  right: 6px;
+  top: -20px;
+  font-weight: 700;
+  animation: gel-rise 2.5s ease-out forwards;
+}
+@keyframes gel-rise {
+  from { opacity: 1; transform: translateY(6px); }
+  to { opacity: 0; transform: translateY(-10px); }
+}
+.gel-award {
+  border: 1px solid #f0b429;
+}
+.gel-award .gain {
+  color: #f0b429;
+  font-weight: 700;
 }

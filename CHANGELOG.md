@@ -5,6 +5,8 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ## [Unreleased]
 
 ### Added
+- **Gels as you ride:** a count of Gels to spend sits beside the round map. A first time round a course pays out the moment you finish the lap, with a pop-up; the little every ride earns is added at the end of each lap and each stretch of a course, with a quick "+3". You can spend them straight away, on the same ride. Before, a ride's Gels only arrived once it was saved, so you set off with nothing to spend.
+- **Tap a way at a junction** to pick it, as well as Left / Right. Without a working remote there was no way to choose a road.
 - **Exploring (NEU-16):** most of Neutron Valley now starts locked and under mist. Beech hill and the ring road are open. Riding earns **Gels**: most for the first time round a course (and half that for the other direction), and a little for every ride. Only rides from now on count.
 - **Unlocking roads (NEU-16):** closed roads have a barrier across them, and junctions show what each costs. Pick one you can afford with Left / Right and it unlocks as you ride in. A course opens once all its roads are unlocked. If every way on is closed, you turn round. The simulator can open any road, for that ride only.
 - **Mist (NEU-16):** country you haven't ridden is misty in the 3D view and on the maps, and clears as you ride into it.
