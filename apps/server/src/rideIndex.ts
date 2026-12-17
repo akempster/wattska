@@ -1,0 +1,169 @@
+/** The ride index: what is stored about each ride, and what is worked out from it. */
+import type { FastifyBaseLogger } from 'fastify';
+import {
+  type CareerRide,
+  type CourseSection,
+  CURVE_DURATIONS,
+  decodeFitDetail,
+  FACTS_VERSION,
+  type FitSummary,
+  normaliseProfile,
+  powerCurve,
+  type RideFacts,
+  rideFacts,
+  type RouteSummary,
+  syntheticRoutes,
+} from '@neutron/core';
+import type { Store } from './store.ts';
+
+export interface RideIndexEntry {
+  id: string;
+  file: string;
+  sha256: string;
+  uploadedAt: string;
+  name?: string;
+  /** Route the ride was on (sent by the client since 0.1.1; older rides matched by name). */
+  routeId?: string;
+  /** In a connected world: the stretches that followed each course (docs/world.md). */
+  sections?: CourseSection[];
+  summary: FitSummary;
+  /** Mean-maximal power by duration (s → W). */
+  curve?: Record<string, number>;
+  /** Which way the curve was worked out (CURVE_VERSION); older ones are worked out again. */
+  curveV?: number;
+  /** Max speed and fastest efforts, worked out once from the samples (see core career.ts). */
+  facts?: RideFacts;
+  /** App version that recorded the ride, and server version that stored it. */
+  clientVersion?: string;
+  serverVersion?: string;
+}
+
+export type PersonalBest =
+  | { kind: 'power'; durationS: number; value: number; previous: number | null }
+  | { kind: 'distance' | 'duration' | 'climb' | 'work'; value: number; previous: number | null };
+
+/** Best power per duration across rides, with where it came from. */
+export function bestCurve(rides: RideIndexEntry[]): Record<string, { watts: number; rideId: string; date?: string }> {
+  const best: Record<string, { watts: number; rideId: string; date?: string }> = {};
+  for (const r of rides) {
+    for (const [d, w] of Object.entries(r.curve ?? {})) {
+      if (!best[d] || w > best[d].watts) best[d] = { watts: w, rideId: r.id, date: r.summary.startTime };
+    }
+  }
+  return best;
+}
+
+/**
+ * Curves stored with an older version are worked out again. Version 2 left out
+ * short high-cadence bursts between coasting, which threw away real sprints;
+ * version 3 counts all the power in the file.
+ */
+const CURVE_VERSION = 3;
+
+
+export const totals = (r: RideIndexEntry) => ({
+  distance: r.summary.totalDistanceM ?? 0,
+  duration: r.summary.totalTimerS ?? 0,
+  climb: r.summary.totalAscentM ?? 0,
+  work: Math.round(((r.summary.avgPowerW ?? 0) * (r.summary.totalTimerS ?? 0)) / 1000),
+});
+
+/** Personal bests the new ride sets against the earlier ones. */
+export function newBests(prev: RideIndexEntry[], ride: RideIndexEntry): PersonalBest[] {
+  const out: PersonalBest[] = [];
+  const curve = bestCurve(prev);
+  for (const [d, w] of Object.entries(ride.curve ?? {})) {
+    const p = curve[d]?.watts ?? null;
+    if (Number(d) >= 5 && (p == null || w > p)) out.push({ kind: 'power', durationS: Number(d), value: w, previous: p });
+  }
+  const t = totals(ride);
+  for (const k of ['distance', 'duration', 'climb', 'work'] as const) {
+    const p = prev.length ? Math.max(...prev.map((r) => totals(r)[k])) : null;
+    if (t[k] > 0 && (p == null || t[k] > p)) out.push({ kind: k, value: t[k], previous: p });
+  }
+  return out;
+}
+
+/** Power curve and career facts from a ride's samples (one decode). */
+export function analyse(bytes: Uint8Array, ftpW: number | null): { curve: Record<string, number>; curveV: number; facts: RideFacts } {
+  const d = decodeFitDetail(bytes);
+  return { curve: powerCurve(d.power.map((w) => w ?? 0), CURVE_DURATIONS), curveV: CURVE_VERSION, facts: rideFacts(d, ftpW) };
+}
+
+/**
+ * FTP for the effort bonus: the rider's own setting, else 95 % of their best
+ * 20-minute power, else none (rides then earn base XP only).
+ */
+export function ftpFor(profileFtp: number | undefined, rides: RideIndexEntry[]): number | null {
+  if (profileFtp) return profileFtp;
+  const best20 = Math.max(0, ...rides.map((r) => r.curve?.['1200'] ?? 0));
+  return best20 > 0 ? Math.round(best20 * 0.95) : null;
+}
+
+export function careerRide(r: RideIndexEntry): CareerRide {
+  const t = totals(r);
+  return {
+    id: r.id,
+    date: r.summary.startTime,
+    name: r.name,
+    distanceM: t.distance,
+    movingS: t.duration,
+    ascentM: t.climb,
+    workKj: t.work,
+    curve: r.curve,
+    facts: r.facts,
+  };
+}
+
+/**
+ * The ride index over the store: rides.json, filled in once with what older rides didn't record (their
+ * route, career facts and power curve), and which rides count (false starts left out).
+ */
+export function openRideIndex(store: Store, minCountedS: number, log: FastifyBaseLogger) {
+  const readRides = () => store.readJson<RideIndexEntry[]>('rides.json', []);
+  const profileFtp = async () => normaliseProfile((await store.readJson<unknown>('profile.json', null)) as never).ftpW;
+  /** The ride index; rides stored before career facts existed get them worked out once and saved. */
+  const synthetic = syntheticRoutes();
+  const loadRouteIndex = () => store.readJson<RouteSummary[]>('routes.json', []);
+  let backfilled = false;
+  const loadRides = async () => {
+    const rides = await readRides();
+    if (backfilled) return rides;
+    let changed = false;
+    const ftp = ftpFor(await profileFtp(), rides);
+    // Older rides didn't record their route: match it by name (route rides are named after their route).
+    const byName = new Map<string, string>();
+    for (const r of [...synthetic, ...(await loadRouteIndex())]) if (!byName.has(r.name)) byName.set(r.name, r.id);
+    for (const r of rides) {
+      if (!r.routeId && r.name && byName.has(r.name)) {
+        r.routeId = byName.get(r.name);
+        changed = true;
+      }
+    }
+    for (const r of rides) {
+      const factsOk = r.facts && r.facts.v >= FACTS_VERSION && (r.facts.ftpW || !ftp);
+      const curveOk = r.curve && (r.curveV ?? 1) >= CURVE_VERSION;
+      if (factsOk && curveOk) continue;
+      try {
+        const a = analyse(new Uint8Array(await store.read(r.file)), ftp);
+        r.facts = a.facts;
+        r.curve = a.curve;
+        r.curveV = a.curveV;
+        changed = true;
+      } catch (e) {
+        log.warn({ ride: r.id, err: (e as Error).message }, 'could not work out ride facts');
+      }
+    }
+    if (changed) await store.writeJson('rides.json', rides);
+    backfilled = true;
+    return rides;
+  };
+
+  const counts = (r: RideIndexEntry) => (r.summary.totalTimerS ?? 0) >= minCountedS;
+  /** Rides that count towards bests, career and totals (false starts left out). */
+  const countedRides = async () => (await loadRides()).filter(counts);
+
+  return { readRides, profileFtp, synthetic, loadRouteIndex, loadRides, counts, countedRides };
+}
+
+export type RideIndex = ReturnType<typeof openRideIndex>;

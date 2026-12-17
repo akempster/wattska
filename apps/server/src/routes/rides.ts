@@ -1,0 +1,129 @@
+/** Rides: upload, list, delete, FIT files and details, and the stats, bests and career worked out from them. */
+import type { FastifyInstance } from 'fastify';
+import {
+  bestRideHr,
+  careerDelta,
+  computeCareer,
+  decodeFit,
+  decodeFitDetail,
+  earnings,
+  parseSections,
+  type RideEarning,
+} from '@neutron/core';
+import { analyse, bestCurve, careerRide, ftpFor, newBests, type RideIndexEntry, totals } from '../rideIndex.ts';
+import { sha256 } from '../store.ts';
+import { clientVersionOf, type Ctx, ID_RE } from './context.ts';
+
+export function rideRoutes(app: FastifyInstance, { store, build, ix: { profileFtp, loadRides, counts, countedRides }, ex: { world, readExploration, earningRide } }: Ctx): void {
+  app.post('/api/rides', async (req, reply) => {
+    const body = req.body as Buffer;
+    if (!Buffer.isBuffer(body) || body.length < 14) return reply.code(400).send({ error: 'expected a FIT file body' });
+    const bytes = new Uint8Array(body);
+    const summary = decodeFit(bytes);
+    if (!summary.ok) return reply.code(422).send({ error: 'invalid FIT file', details: summary.errors });
+    const hash = sha256(bytes);
+    const rides = await loadRides();
+    const dup = rides.find((r) => r.sha256 === hash);
+    if (dup) return { ride: dup, duplicate: true, pbs: [] };
+    const start = summary.startTime ? new Date(summary.startTime) : new Date();
+    const stamp = start.toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const id = `${stamp}-${hash.slice(0, 8)}`;
+    const file = `fit/${start.getUTCFullYear()}/${String(start.getUTCMonth() + 1).padStart(2, '0')}/${id}.fit`;
+    await store.writeAtomic(file, bytes);
+    const q = req.query as { name?: string; route?: string; sections?: string };
+    const sections = parseSections(q.sections);
+    const entry: RideIndexEntry = {
+      id,
+      file,
+      sha256: hash,
+      uploadedAt: new Date().toISOString(),
+      name: typeof q.name === 'string' ? q.name.slice(0, 120) : undefined,
+      routeId: typeof q.route === 'string' && ID_RE.test(q.route) ? q.route : undefined,
+      ...(sections.length ? { sections } : {}),
+      summary,
+      ...analyse(bytes, ftpFor(await profileFtp(), rides)),
+      clientVersion: clientVersionOf(req.headers),
+      serverVersion: build.version,
+    };
+    const counted = rides.filter(counts);
+    const pbs = counts(entry) ? newBests(counted, entry) : [];
+    const before = computeCareer(counted.map(careerRide));
+    rides.unshift(entry);
+    rides.sort((a, b) => (b.summary.startTime ?? '').localeCompare(a.summary.startTime ?? ''));
+    await store.writeJson('rides.json', rides);
+    const career = careerDelta(before, computeCareer(rides.filter(counts).map(careerRide)), entry.id);
+    const earned: RideEarning | undefined = earnings(world, rides.filter(counts).map(earningRide), (await readExploration()).since).find((e) => e.id === entry.id);
+    return reply.code(201).send({ ride: entry, duplicate: false, pbs, career, ...(earned ? { earned } : {}) });
+  });
+
+  app.get('/api/rides', async () => ({ rides: await loadRides() }));
+
+  /** The highest heart rate held for a few seconds in any stored ride (to offer as max HR). */
+  app.get('/api/stats/max-hr', async () => ({
+    best: bestRideHr((await countedRides()).map((r) => ({ id: r.id, date: r.summary.startTime, facts: r.facts }))),
+  }));
+
+  /** Level, totals, records (all time and past year) and achievements, worked out from every ride. */
+  app.get('/api/career', async () => computeCareer((await countedRides()).map(careerRide)));
+
+  app.get('/api/rides/:id/fit', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const ride = (await loadRides()).find((r) => r.id === id);
+    if (!ride) return reply.code(404).send({ error: 'not found' });
+    return reply
+      .header('content-type', 'application/vnd.ant.fit')
+      .header('content-disposition', `attachment; filename="neutron-${ride.id}.fit"`)
+      .send(await store.read(ride.file));
+  });
+
+  app.get('/api/rides/:id/detail', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const rides = await loadRides();
+    const ride = rides.find((r) => r.id === id);
+    if (!ride) return reply.code(404).send({ error: 'not found' });
+    const detail = decodeFitDetail(new Uint8Array(await store.read(ride.file)));
+    const others = rides.filter((r) => r.id !== id && counts(r));
+    return { ride, detail, allTime: bestCurve(others) };
+  });
+
+  app.get('/api/stats/curve', async (req) => {
+    const days = Number((req.query as { days?: string }).days);
+    let rides = await countedRides();
+    if (Number.isFinite(days) && days > 0) {
+      const since = Date.now() - days * 86400_000;
+      rides = rides.filter((r) => r.summary.startTime && Date.parse(r.summary.startTime) >= since);
+    }
+    return { curve: bestCurve(rides), rides: rides.length };
+  });
+
+  app.get('/api/stats/bests', async () => {
+    const rides = await countedRides();
+    const best = (k: keyof ReturnType<typeof totals>) => {
+      let top: { value: number; rideId: string; date?: string } | null = null;
+      for (const r of rides) {
+        const v = totals(r)[k];
+        if (v > 0 && (!top || v > top.value)) top = { value: v, rideId: r.id, date: r.summary.startTime };
+      }
+      return top;
+    };
+    return {
+      curve: bestCurve(rides),
+      distance: best('distance'),
+      duration: best('duration'),
+      climb: best('climb'),
+      work: best('work'),
+      rides: rides.length,
+    };
+  });
+
+  app.delete('/api/rides/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const rides = await loadRides();
+    const i = rides.findIndex((r) => r.id === id);
+    if (i < 0) return reply.code(404).send({ error: 'not found' });
+    const [ride] = rides.splice(i, 1);
+    await store.moveToTrash(ride!.file); // recoverable from data/trash
+    await store.writeJson('rides.json', rides);
+    return { ok: true };
+  });
+}
