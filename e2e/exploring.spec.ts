@@ -7,11 +7,11 @@ test('locked roads: one course to start with, barred ways at junctions, and a se
   const route = page.getByRole('combobox').first();
   const go = page.getByRole('button', { name: 'Go to start line' });
 
-  await expect(route.locator('option[value="valley-river"]')).toContainText('🔒');
-  await route.selectOption('valley-river');
+  await expect(route.locator('option[value="valley-river-2"]')).toContainText('🔒');
+  await route.selectOption('valley-river-2');
   await expect(page.getByText('Still needs Mill lane, Estuary road, Coast road')).toBeVisible();
   await expect(go).toBeDisabled();
-  await route.selectOption('valley-beeches');
+  await route.selectOption('valley-beeches-2');
   await expect(go).toBeEnabled();
 
   // From the village shop, the way into Mill lane is shut... but the simulator may open it, for free, for this ride.
@@ -40,5 +40,5 @@ test('locked roads: one course to start with, barred ways at junctions, and a se
   await page.getByLabel('Unlock everything').check();
   await expect.poll(async () => (await (await request.get('/api/exploration')).json()).openAll).toBe(true);
   await page.goto('/#ride');
-  await expect(page.locator('option[value="valley-river"]')).not.toContainText('🔒');
+  await expect(page.locator('option[value="valley-river-2"]')).not.toContainText('🔒');
 });

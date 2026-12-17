@@ -57,7 +57,7 @@ describe('bike shops', () => {
     // Every course rides straight past the lanes.
     for (const c of world.courses) expect(c.legs.some((l) => roadById(world, l.road).shop), c.id).toBe(false);
     // The harbour is a junction now, but riding through it on a course still keeps to the course.
-    const nav = new WorldNav(world, world.courses.find((c) => c.id === 'valley-river')!);
+    const nav = new WorldNav(world, world.courses.find((c) => c.id === 'valley-river-2')!);
     const atD = harbourAt(nav);
     const j = nav.junction(atD - 100)!;
     expect(j.name).toBe('Harbour');
@@ -72,7 +72,7 @@ describe('bike shops', () => {
   });
 
   it('pick the lane, stop at the door, ride back out and carry on along the course', () => {
-    const c = world.courses.find((x) => x.id === 'valley-river')!;
+    const c = world.courses.find((x) => x.id === 'valley-river-2')!;
     const nav = new WorldNav(world, c);
     const atD = harbourAt(nav);
     const toHarbour = nav.legList.findIndex((l) => l.road === 'estuary-road');

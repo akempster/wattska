@@ -4,9 +4,12 @@ import { DEFAULT_SETUP, HUD_TILES, normaliseSetup, normaliseSetups, setupIdFromN
 describe('setups', () => {
   it('moves a setup off a built-in route that is gone, and leaves others alone', () => {
     const routeOf = (routeId: string) => normaliseSetups([{ ...DEFAULT_SETUP, ride: { ...DEFAULT_SETUP.ride, routeId } }])[0]!.ride.routeId;
-    expect(routeOf('rolling')).toBe('valley-river');
+    expect(routeOf('rolling')).toBe('valley-river-2');
     expect(syntheticRoutes().some((r) => r.id === DEFAULT_SETUP.ride.routeId)).toBe(true);
-    for (const id of ['valley-pass', 'valley-hairpins-reverse', 'free-neutron-valley', 'r-0123456789ab']) expect(routeOf(id)).toBe(id);
+    for (const id of ['valley-pass-2', 'valley-hairpins-2-reverse', 'free-neutron-valley', 'r-0123456789ab']) expect(routeOf(id)).toBe(id);
+    // A course from before its line moved to the village gate: the one that replaced it.
+    expect(routeOf('valley-beeches')).toBe('valley-beeches-2');
+    expect(routeOf('valley-grand-reverse')).toBe('valley-grand-2-reverse');
   });
 
   it('fills in defaults and clamps bad values', () => {

@@ -6,6 +6,7 @@
  * Setups are stored on the server (data volume, not the repository); each
  * client remembers which one it uses.
  */
+import { currentCourseId } from './world.ts';
 import { DEFAULT_FEEL, type RideMode, type TrainerFeel } from './control.ts';
 import { normaliseBindings, type Bindings } from './controls.ts';
 import { DEFAULT_STANDUP, type StandUpSettings } from './standup.ts';
@@ -80,7 +81,7 @@ export const DEFAULT_SETUP: Setup = {
   hud: HUD_TILES.map((t) => t.id),
   ride: {
     mode: 'sim',
-    routeId: 'valley-river',
+    routeId: 'valley-river-2',
     ergWatts: 150,
     workoutId: 'recovery-30',
     intensityPct: 100,
@@ -152,7 +153,7 @@ export function normaliseSetup(raw: unknown, fallbackId = DEFAULT_SETUP.id): Set
     hud: hud.length ? HUD_TILES.map((t) => t.id).filter((id) => hud.includes(id)) : D.hud,
     ride: {
       mode,
-      routeId: RETIRED_ROUTES.has(ride.routeId as string) ? D.ride.routeId : str(ride.routeId, D.ride.routeId, 80),
+      routeId: RETIRED_ROUTES.has(ride.routeId as string) ? D.ride.routeId : currentCourseId(str(ride.routeId, D.ride.routeId, 80)),
       ergWatts: Math.round(num(ride.ergWatts, 50, 1500, D.ride.ergWatts)),
       workoutId: str(ride.workoutId, D.ride.workoutId, 80),
       intensityPct: Math.round(num(ride.intensityPct, 50, 150, D.ride.intensityPct)),

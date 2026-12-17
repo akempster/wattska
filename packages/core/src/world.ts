@@ -57,6 +57,8 @@ export interface Course {
   name: string;
   /** Every course starts and ends at the same node, so all of them loop. */
   legs: Leg[];
+  /** A retired course: the one that took its place. */
+  replacedBy?: string;
 }
 
 export interface World {
@@ -67,6 +69,8 @@ export interface World {
   courses: Course[];
   /** Ways round that aren't courses (no bests, no ghosts, not offered), so a ride there is still recorded: the ring road. */
   tracks: Course[];
+  /** Courses no longer offered, kept so old rides of them still count (roads ridden, first times round). */
+  retired?: Course[];
 }
 
 const SPACING = 10;
@@ -406,7 +410,12 @@ function neutronValley(): World {
       legs: [leg('mill-lane'), leg('estuary-road'), leg('coast-road'), leg('beech-hill', true), leg('west-ramp'), leg('east-ramp'), leg('high-street', true)],
     },
   ];
-  const courses = uncut.map((c) => ({ ...c, legs: c.legs.flatMap(ring.expand) }));
+  // Until Dec 2026 every course started and finished in the village centre (`old`). Now each starts at
+  // the gate it leaves by and comes back through the centre to it, under new ids so old times and
+  // ghosts, which started 250 m further in, aren't set against the new line.
+  const old = uncut.map((c) => ({ ...c, legs: c.legs.flatMap(ring.expand) }));
+  const oldBothWays = [...old, ...old.map(reversed)];
+  const courses = oldBothWays.map(fromTheGate);
   // The bike shops, each down a lane of its own off the junction it's near (see shops.ts).
   for (const s of VALLEY_SHOPS) {
     const lane = shopLane(ring.nodes, ring.roads, s);
@@ -415,7 +424,15 @@ function neutronValley(): World {
   }
   const round: Course = { id: 'village-ring', name: 'Ring road', legs: ring.roads.filter((r) => r.ringOf === 'village').map((r) => leg(r.id)) };
   // Every course can be ridden the other way round too, as a course of its own (a climb one way is a descent the other).
-  return { id: 'neutron-valley', name: 'Neutron Valley', nodes: ring.nodes, roads: ring.roads, courses: [...courses, ...courses.map(reversed)], tracks: [round, reversed(round)] };
+  return {
+    id: 'neutron-valley',
+    name: 'Neutron Valley',
+    nodes: ring.nodes,
+    roads: ring.roads,
+    courses,
+    tracks: [round, reversed(round)],
+    retired: oldBothWays.map((c, i) => ({ ...c, replacedBy: courses[i]!.id })),
+  };
 }
 
 /** Where Neutron Valley's bike shops are. */
@@ -426,6 +443,32 @@ const VALLEY_SHOPS: { id: string; name: string; at: string; heading?: number }[]
 ];
 
 const REVERSED = '-reverse';
+/** Added to a course's id when it moved its line out to the village gate (before any REVERSED). */
+const FROM_GATE = '-2';
+
+/**
+ * A course that started in the village centre, starting instead at the gate it leaves by: its
+ * first leg (centre to gate) moves to the end. One that comes back in by the same gate would then
+ * ride in to the centre and straight out again, so that spur goes.
+ */
+function fromTheGate(c: Course): Course {
+  const rev = c.id.endsWith(REVERSED);
+  const id = (rev ? c.id.slice(0, -REVERSED.length) : c.id) + FROM_GATE + (rev ? REVERSED : '');
+  const legs = [...c.legs.slice(1), c.legs[0]!];
+  const [a, b] = legs.slice(-2);
+  if (a && b && a.road === b.road && a.reverse !== b.reverse) legs.splice(-2);
+  return { id, name: c.name, legs };
+}
+
+/** A course, track or retired course by id. */
+export function findCourse(world: World, id: string): Course | undefined {
+  return world.courses.find((c) => c.id === id) ?? world.tracks.find((c) => c.id === id) ?? world.retired?.find((c) => c.id === id);
+}
+
+/** The id of the course offered now in place of a retired one (or the id itself). */
+export function currentCourseId(id: string): string {
+  return builtInWorld().retired?.find((c) => c.id === id)?.replacedBy ?? id;
+}
 const reversed = (c: Course): Course => ({
   id: c.id + REVERSED,
   name: `${c.name}, reversed`,

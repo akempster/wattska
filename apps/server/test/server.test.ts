@@ -32,7 +32,7 @@ function fakeRideFit(watts = 200, seconds = 150, startHour = 9, routeIndex = 1):
 
 /** A few minutes' riding that ends `distanceM` along the road. */
 function longRideFit(startedAt: number, distanceM: number): Uint8Array {
-  const eng = new RideEngine({ route: allRoutes().find((r) => r.id === 'valley-beeches')!, profile: DEFAULT_PROFILE, test: 'sim' });
+  const eng = new RideEngine({ route: allRoutes().find((r) => r.id === 'valley-beeches-2')!, profile: DEFAULT_PROFILE, test: 'sim' });
   let now = startedAt;
   eng.start(now);
   for (let i = 0; i < 2000; i++) {
@@ -129,9 +129,9 @@ describe('server API', () => {
     const unlock = (road: string) => app.inject({ method: 'POST', url: '/api/exploration/unlock', payload: { road } });
     const upload = async (startedAt: number) => {
       const headers = { 'content-type': 'application/octet-stream' };
-      const beeches = builtInWorld().courses.find((c) => c.id === 'valley-beeches')!;
+      const beeches = builtInWorld().courses.find((c) => c.id === 'valley-beeches-2')!;
       const lengthM = courseRoute(builtInWorld(), beeches).lengthM;
-      const q = new URLSearchParams({ route: 'valley-beeches', sections: encodeSections([{ courseId: 'valley-beeches', fromM: 0, toM: lengthM, courseFromM: 0 }]) });
+      const q = new URLSearchParams({ route: 'valley-beeches-2', sections: encodeSections([{ courseId: 'valley-beeches-2', fromM: 0, toM: lengthM, courseFromM: 0 }]) });
       return (await app.inject({ method: 'POST', url: `/api/rides?${q}`, headers, payload: Buffer.from(longRideFit(startedAt, lengthM)) })).json();
     };
     expect(await view()).toMatchObject({ openAll: false, unlocked: [], earned: 0, balance: 0, ridden: { riddenM: 0 } });
@@ -143,11 +143,11 @@ describe('server API', () => {
     expect(await view()).toMatchObject({ earned: 0, ridden: { riddenM: 0 } });
 
     const r = await upload(Date.now() + 1000);
-    expect(r.earned.firsts).toMatchObject([{ course: 'valley-beeches' }]);
+    expect(r.earned.firsts).toMatchObject([{ course: 'valley-beeches-2' }]);
     let v = await view();
     expect(v.balance).toBe(r.earned.total);
     expect(Object.keys(v.ridden.roads)).toContain('beech-hill');
-    expect(v.done).toEqual(['valley-beeches']);
+    expect(v.done).toEqual(['valley-beeches-2']);
 
     v = (await unlock('mill-lane')).json();
     expect(v.unlocked).toEqual(['mill-lane']);
@@ -278,7 +278,7 @@ describe('free ride place', () => {
 describe('ghosts', () => {
   const headers = { 'content-type': 'application/octet-stream' };
   it('serves the best and the last ride on a route', async () => {
-    const route = 'valley-beeches'; // 11 km: a best ride must cover most of it
+    const route = 'valley-beeches-2'; // 11 km: a best ride must cover most of it
     let r = await app.inject({ method: 'GET', url: `/api/ghosts?route=${route}` });
     expect(r.json().ghosts).toEqual([]);
     // A fast full lap, then a short slower spin later the same day (too short to count as the best).
@@ -298,19 +298,19 @@ describe('ghosts', () => {
   it('builds world course ghosts from the stretches that followed the course', async () => {
     // A ride that followed one course for its first 2 km, then another from its start line.
     const fit = Buffer.from(fakeRideFit(300, 600, 16, 0));
-    const sections = 'valley-pass:0:2000:0:250;valley-beeches:0:4000:0:500;valley-orchard:2500:4000:900:180;bad:x';
-    let r = await app.inject({ method: 'POST', url: `/api/rides?route=valley-pass&sections=${encodeURIComponent(sections)}`, headers, payload: fit });
+    const sections = 'valley-pass-2:0:2000:0:250;valley-beeches-2:0:4000:0:500;valley-orchard-2:2500:4000:900:180;bad:x';
+    let r = await app.inject({ method: 'POST', url: `/api/rides?route=valley-pass-2&sections=${encodeURIComponent(sections)}`, headers, payload: fit });
     expect(r.statusCode).toBe(201);
     // The malformed one is dropped.
-    expect(r.json().ride.sections.map((x: { courseId: string }) => x.courseId)).toEqual(['valley-pass', 'valley-beeches', 'valley-orchard']);
-    r = await app.inject({ method: 'GET', url: '/api/ghosts?route=valley-pass' });
+    expect(r.json().ride.sections.map((x: { courseId: string }) => x.courseId)).toEqual(['valley-pass-2', 'valley-beeches-2', 'valley-orchard-2']);
+    r = await app.inject({ method: 'GET', url: '/api/ghosts?route=valley-pass-2' });
     const pass = r.json().ghosts as { kind: string; d: number[] }[];
     // Too short for a best: just the last ride, cut to its 2 km.
     expect(pass.map((g) => g.kind)).toEqual(['self']);
     expect(pass[0]!.d.at(-1)).toBeLessThanOrEqual(2000);
     expect(pass[0]!.d.at(-1)).toBeGreaterThan(1800);
     // A section that started part way round a course can't be a ghost.
-    r = await app.inject({ method: 'GET', url: '/api/ghosts?route=valley-orchard' });
+    r = await app.inject({ method: 'GET', url: '/api/ghosts?route=valley-orchard-2' });
     expect(r.json().ghosts).toEqual([]);
   });
 });

@@ -55,7 +55,8 @@ describe('Neutron Valley', () => {
         const next = legEnds(world, c.legs[(i + 1) % c.legs.length]!);
         expect(here.to, `${c.id} leg ${i}`).toBe(next.from);
       }
-      expect(legEnds(world, c.legs[0]!).from).toBe('village');
+      // From the gate it leaves the village by.
+      expect(world.nodes.find((n) => n.id === legEnds(world, c.legs[0]!).from)!.gateTo, c.id).toBe('village');
     }
   });
 
@@ -73,9 +74,10 @@ describe('Neutron Valley', () => {
       expect(r.loop).toBe(true);
       expect(r.world).toBe(world.id);
       const p = routePath(r);
-      expect(p.x[0]).toBeCloseTo(0, 6);
-      // It comes back round to the village.
-      expect(Math.hypot(p.x.at(-1)!, p.z.at(-1)!)).toBeLessThan(15);
+      // It starts at its gate and comes back round to it.
+      const gate = world.nodes.find((n) => n.id === legEnds(world, c.legs[0]!).from)!;
+      expect(Math.hypot(p.x[0]! - gate.x, p.z[0]! - gate.z)).toBeLessThan(1);
+      expect(Math.hypot(p.x.at(-1)! - gate.x, p.z.at(-1)! - gate.z)).toBeLessThan(15);
       for (let d = 0; d < r.lengthM; d += 50) expect(Math.abs(gradeAt(r, d))).toBeLessThan(0.13);
     }
   });

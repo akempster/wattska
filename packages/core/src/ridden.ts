@@ -41,7 +41,7 @@ function merge(list: Stretch[], lengthM: number): Stretch[] {
 }
 
 export function riddenRoads(world: World, rides: RiddenRide[]): Ridden {
-  const courses = new Map<string, Course>([...world.courses, ...world.tracks].map((c) => [c.id, c]));
+  const courses = new Map<string, Course>([...world.courses, ...world.tracks, ...(world.retired ?? [])].map((c) => [c.id, c]));
   const lengths = new Map(world.roads.map((r) => [r.id, roadById(world, r.id).lengthM]));
   const found = new Map<string, Stretch[]>();
   /** `lengthM` metres along a course from `fromM` of it, going round again if it's longer. */

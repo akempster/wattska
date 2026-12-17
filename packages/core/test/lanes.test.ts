@@ -81,7 +81,7 @@ describe('racing line', () => {
 });
 
 describe('the racing line at speed', () => {
-  const hairpins = route('valley-hairpins-reverse'); // down them
+  const hairpins = route('valley-hairpins-2-reverse'); // down them
   const path = routePath(hairpins);
   /** Runs of road turning tighter than 40 m, as [first point, last point, +1 right / -1 left]. */
   const bends = () => {

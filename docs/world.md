@@ -15,6 +15,13 @@ Decisions taken:
 - **The eight classic standalone routes were kept at first, and removed on 15 Dec 2026.** Rides on them keep their
   name, data and stats; setups that used one fall back to River and coast.
 - **GPX/FIT routes stay standalone.** Junctions where your own routes cross can come later.
+- **Courses start and finish at a village gate (NEU-25, 17 Dec 2026),** the one they leave by, not in the
+  village centre. They still come back through the centre to it, so most are the same length; the hairpins,
+  out and back by the same gate, lost its 500 m spur to the centre. The new shapes have new ids (`-2`, before
+  any `-reverse`), so bests and ghosts started afresh. The old shapes are kept in `World.retired`, each with
+  `replacedBy`: old rides of them still mark roads ridden and earn their first time round as before, and that
+  counts as done for the new course too (`ExplorationView.done` lists both). Setups naming an old course get
+  its replacement (`currentCourseId`).
 
 ## Model (`packages/core/src/world.ts`)
 

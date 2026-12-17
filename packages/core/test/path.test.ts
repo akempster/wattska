@@ -16,12 +16,15 @@ describe('route path', () => {
       const last = r.points.at(-1)!.d;
       // World courses cut their junction corners, so their ground path is a little shorter.
       expect(Math.abs(s - last) / last).toBeLessThan(r.world ? 0.02 : 0.01);
-      expect(p.x[0]).toBeCloseTo(0);
-      expect(p.z[0]).toBeCloseTo(0);
+      // Built routes start at the origin; world courses where their line is (a village gate).
+      if (!r.world) {
+        expect(p.x[0]).toBeCloseTo(0);
+        expect(p.z[0]).toBeCloseTo(0);
+      }
       expect(Array.from(routePath(r).x)).toEqual(Array.from(p.x));
       if (r.loop) {
         // The last point is one step from the start.
-        const gap = Math.hypot(p.x.at(-1)!, p.z.at(-1)!);
+        const gap = Math.hypot(p.x.at(-1)! - p.x[0]!, p.z.at(-1)! - p.z[0]!);
         expect(gap).toBeLessThan(r.spacingM * 1.5);
       }
     }

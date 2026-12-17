@@ -19,7 +19,7 @@ describe('roads ridden', () => {
   });
 
   it('marks each road of a course, whichever way it was ridden', () => {
-    for (const id of ['valley-beeches', 'valley-beeches-reverse']) {
+    for (const id of ['valley-beeches-2', 'valley-beeches-2-reverse']) {
       const around = course(id).legs.reduce((a, l) => a + len(l.road), 0);
       const r = riddenRoads(world, [saved(new WorldNav(world, course(id)), around)]);
       expect(Object.keys(r.roads).sort()).toEqual(['beech-hill', 'old-drove', 'old-drove-end', 'willow-lane', 'willow-lane-end']);
@@ -50,15 +50,15 @@ describe('roads ridden', () => {
     const around = ring.reduce((a, r) => a + r.lengthM, 0);
     const r = riddenRoads(world, [saved(nav, around)]);
     expect(Object.keys(r.roads).sort()).toEqual(ring.map((x) => x.id).sort());
-    const turned = new WorldNav(world, course('valley-river'));
+    const turned = new WorldNav(world, course('valley-river-2'));
     turned.turnRound(1500);
     const t = riddenRoads(world, [saved(turned, 2500)]);
-    expect(Object.keys(t.roads).sort()).toEqual(['mill-lane', 'mill-lane-end']);
+    expect(Object.keys(t.roads).sort()).toEqual(['mill-lane']);
     expect(t.riddenM).toBeCloseTo(1500, -1);
   });
 
   it('takes an old ride without sections to have kept to its course, and ignores other routes', () => {
-    const r = riddenRoads(world, [{ routeId: 'valley-river', distanceM: 3000 }, { routeId: 'my-gpx', distanceM: 9000 }, { distanceM: 100 }]);
+    const r = riddenRoads(world, [{ routeId: 'valley-river-2', distanceM: 3000 }, { routeId: 'my-gpx', distanceM: 9000 }, { distanceM: 100 }]);
     expect(r.riddenM).toBeCloseTo(3000, 0);
   });
 

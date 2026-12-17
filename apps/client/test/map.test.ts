@@ -39,7 +39,7 @@ describe('map of the valley', () => {
   });
 
   it('draws the way ahead from the rider, and stops at the end of the road', () => {
-    const route = new WorldNav(world, world.courses.find((c) => c.id === 'valley-river')!).route();
+    const route = new WorldNav(world, world.courses.find((c) => c.id === 'valley-river-2')!).route();
     const path = routePath(route);
     const line = aheadLine(route, path, 1234, 800);
     expect(line[0]).toMatchObject({ x: pathPose(route, path, 1234).x, z: pathPose(route, path, 1234).z });

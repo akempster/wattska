@@ -6,7 +6,7 @@
  */
 import type { CourseSection } from './nav.ts';
 import { riddenRoads, type Ridden } from './ridden.ts';
-import { roadById, SHOP_LANE_M, type Course, type World } from './world.ts';
+import { findCourse, roadById, SHOP_LANE_M, type Course, type World } from './world.ts';
 
 /** What the currency is called. Only here: code and saved data say "currency", so it can be renamed. */
 export const CURRENCY = { one: 'Gel', many: 'Gels' } as const;
@@ -15,7 +15,7 @@ export const fmtCurrency = (n: number): string => `${Math.round(n)} ${Math.round
 /** Open from the start: one loop from the village. */
 const START_ROADS = ['willow-lane', 'beech-hill', 'old-drove'];
 /** The course they make. */
-export const START_COURSE = 'valley-beeches';
+export const START_COURSE = 'valley-beeches-2';
 
 /** How much a road is worth seeing, set by hand: sights and character that can't be worked out from its shape. */
 const APPEAL: Record<string, number> = { 'mill-lane': 0.9, 'estuary-road': 1, 'coast-road': 1.1, 'west-ramp': 1, 'east-ramp': 1, 'high-street': 0.9, 'orchard-road': 1, hairpins: 1.4, 'ridge-road': 1.2 };
@@ -115,16 +115,19 @@ const DETOUR_M = 2 * SHOP_LANE_M + 40;
 /** What each ride earned, oldest first. */
 export function earnings(world: World, rides: EarningRide[], since: number): RideEarning[] {
   const done = new Set<string>();
-  const size = new Map(world.courses.map((c) => [c.id, courseSize(world, c).lengthM]));
+  // Old rides of a retired course still earn what they did, and count for the course that replaced it.
+  const all = [...(world.retired ?? []), ...world.courses];
+  const size = new Map(all.map((c) => [c.id, courseSize(world, c).lengthM]));
   return rides
     .filter((r) => r.startedAt >= since)
     .sort((a, b) => a.startedAt - b.startedAt)
     .map((r) => {
       const firsts: RideEarning['firsts'] = [];
-      for (const c of world.courses) {
-        if (done.has(c.id)) continue;
+      for (const c of all) {
+        if (done.has(c.id) || (c.replacedBy && done.has(c.replacedBy))) continue;
         if (!roundOnce(r.sections, r.distanceM, c.id, size.get(c.id)!)) continue;
         done.add(c.id);
+        if (c.replacedBy) done.add(c.replacedBy);
         firsts.push({ course: c.id, name: c.name, amount: firstReward(world, c) });
       }
       const ride = rideReward(r.distanceM, r.ascentM);
@@ -226,7 +229,13 @@ export function explorationView(world: World, s: Exploration, rides: EarningRide
     spent,
     // A deleted ride can leave less earned than spent.
     balance: Math.max(0, earned - spent),
-    done: each.flatMap((e) => e.firsts.map((f) => f.course)),
+    // A retired course done counts for the one that replaced it.
+    done: each.flatMap((e) =>
+      e.firsts.flatMap((f) => {
+        const now = findCourse(world, f.course)?.replacedBy;
+        return now ? [f.course, now] : [f.course];
+      }),
+    ),
     ridden: riddenRoads(world, s.openAll ? allRides : allRides.filter((r) => r.startedAt >= s.since)),
   };
 }
@@ -361,7 +370,7 @@ export class ExploredGrid {
 
   /** A course ridden all the way round: its loop and the country round it clear. */
   clearCourse(world: World, id: string): void {
-    const course = world.courses.find((c) => c.id === id);
+    const course = findCourse(world, id);
     if (!course) return; // a newer server's course
     const ring = course.legs.flatMap((l) => {
       const r = world.roads.find((x) => x.id === l.road);

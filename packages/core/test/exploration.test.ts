@@ -45,10 +45,10 @@ describe('what is open', () => {
   it('opens a road with its piece inside the ring, and a course once all its roads are', () => {
     const v = { openAll: false, unlocked: ['high-street', 'orchard-road'] };
     expect(isRoadOpen(w, v, 'high-street-end')).toBe(true);
-    expect(missingRoads(w, v, 'valley-orchard')).toEqual(['mill-lane']);
+    expect(missingRoads(w, v, 'valley-orchard-2')).toEqual(['mill-lane']);
     v.unlocked.push('mill-lane');
-    expect(missingRoads(w, v, 'valley-orchard')).toEqual([]);
-    expect(missingRoads(w, { openAll: true, unlocked: [] }, 'valley-grand')).toEqual([]);
+    expect(missingRoads(w, v, 'valley-orchard-2')).toEqual([]);
+    expect(missingRoads(w, { openAll: true, unlocked: [] }, 'valley-grand-2')).toEqual([]);
   });
 
   it('makes each road dearer than the last', () => {
@@ -111,6 +111,24 @@ describe('earning', () => {
   it('lists the courses already paid a first time round for', () => {
     const e = explorationView(w, newExploration(0), [lap('a', START_COURSE, 10), lap('b', START_COURSE, 20)], []);
     expect(e.done).toEqual([START_COURSE]);
+  });
+
+  it('still pays for rides of a course from before its line moved to the gate, and counts them for the new one', () => {
+    const old = w.retired!.find((c) => c.replacedBy === START_COURSE)!;
+    expect(old.id).toBe('valley-beeches');
+    const oldLen = old.legs.reduce((a, l) => a + roadById(w, l.road).lengthM, 0);
+    const oldLap = { id: 'a', startedAt: 10, distanceM: Math.round(oldLen), ascentM: 100, sections: [{ courseId: old.id, fromM: 0, toM: Math.round(oldLen), courseFromM: 0 }] };
+    // What it earned then, it earns now: the same reward for the same course.
+    const [e] = earnings(w, [oldLap], 0);
+    expect(e!.firsts).toEqual([{ course: old.id, name: old.name, amount: firstReward(w, old) }]);
+    // …and the course that replaced it isn't paid again.
+    const each = earnings(w, [oldLap, lap('b', START_COURSE, 20)], 0);
+    expect(each[1]!.firsts).toEqual([]);
+    const v = explorationView(w, newExploration(0), [oldLap], [{ ...oldLap, routeId: old.id }]);
+    expect(v.done).toEqual([old.id, START_COURSE]);
+    expect(new RideEarner(w, v.done).update({ sections: lap('c', START_COURSE, 30).sections, distanceM: lengthOf(START_COURSE), ascentM: 0, laps: 1 })?.firsts ?? []).toEqual([]);
+    // Its roads still count as ridden, inside the village too.
+    expect(Object.keys(v.ridden.roads)).toEqual(expect.arrayContaining(['old-drove-end', 'old-drove', 'beech-hill', 'willow-lane', 'willow-lane-end']));
   });
 
   it('never goes below nothing when a ride is deleted', () => {
