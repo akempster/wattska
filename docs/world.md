@@ -48,6 +48,30 @@ crosses the slope in `turns + 1` traverses `width` m wide, joined by hairpin ben
 view can model the ground finer there. New roads go at the end of the list: each road's shape comes from
 a seed taken from its position, so adding one never changes the others.
 
+### Changing the valley
+
+Saved rides are matched to the valley by road id and distance along a road or course: bests and ghosts,
+ridden stretches, first times round a course and unlocked roads. So a road that changes shape, or a course
+whose line moves, quietly stops matching the rides saved on it.
+
+`packages/core/test/valleyShape.test.ts` guards this. It compares every road (its ends, point count, length
+and a hash of its points to the centimetre), every junction and every course's legs with
+`packages/core/test/valley-shape.json`, and a failure lists exactly what moved. Roads, junctions or courses
+added at the end show as "new": that's safe, so just regenerate the record. Anything "changed" or "gone"
+needs a decision first:
+
+- **A road reshaped by accident** (reordered specs, a change to how roads are built): undo it.
+- **A course's line or legs changed on purpose:** give it a new id and keep the old one in `World.retired`
+  with `replacedBy`, as NEU-25 did, so old rides still count and bests start afresh.
+- **A road reshaped on purpose:** decide what its old rides should mean (they keep their distance, but not
+  its shape) and note it in the changelog.
+
+Then regenerate the record:
+
+```bash
+NEUTRON_UPDATE_VALLEY=1 npx vitest run packages/core/test/valleyShape.test.ts
+```
+
 ## Riding through junctions
 
 - **The ride's road** is a `Route` that grows: the roads taken so far plus the planned way ahead (the

@@ -1,0 +1,274 @@
+{
+  "roads": {
+    "mill-lane": {
+      "from": "mill-lane-gate",
+      "to": "mill",
+      "points": 419,
+      "lengthM": 4181.41,
+      "pts": "c1a9c8d6b4a2679d"
+    },
+    "estuary-road": {
+      "from": "mill",
+      "to": "harbour",
+      "points": 538,
+      "lengthM": 5366.23,
+      "pts": "d0e528da18f883af"
+    },
+    "coast-road": {
+      "from": "harbour",
+      "to": "willows",
+      "points": 614,
+      "lengthM": 6132.67,
+      "pts": "ab07ccfa6b6b0996"
+    },
+    "willow-lane": {
+      "from": "willows",
+      "to": "willow-lane-gate",
+      "points": 394,
+      "lengthM": 3928.73,
+      "pts": "9ad893950621073a"
+    },
+    "old-drove": {
+      "from": "old-drove-gate",
+      "to": "beeches",
+      "points": 320,
+      "lengthM": 3185.81,
+      "pts": "6921aab50fb27941"
+    },
+    "west-ramp": {
+      "from": "beeches",
+      "to": "pass",
+      "points": 427,
+      "lengthM": 4260.38,
+      "pts": "cfd52ec0bfdb5844"
+    },
+    "east-ramp": {
+      "from": "pass",
+      "to": "orchard",
+      "points": 423,
+      "lengthM": 4221.25,
+      "pts": "07d1c97baf2a4b73"
+    },
+    "high-street": {
+      "from": "high-street-gate",
+      "to": "orchard",
+      "points": 411,
+      "lengthM": 4103.77,
+      "pts": "51bf68c8741cf0ab"
+    },
+    "orchard-road": {
+      "from": "orchard",
+      "to": "mill",
+      "points": 384,
+      "lengthM": 3832.4,
+      "pts": "2c2b19c11ce88d29"
+    },
+    "beech-hill": {
+      "from": "beeches",
+      "to": "willows",
+      "points": 387,
+      "lengthM": 3858.83,
+      "pts": "318e44f097e63f0c"
+    },
+    "hairpins": {
+      "from": "orchard",
+      "to": "lookout",
+      "points": 686,
+      "lengthM": 6851.61,
+      "pts": "a20ceb1f01bbb5d6"
+    },
+    "ridge-road": {
+      "from": "lookout",
+      "to": "pass",
+      "points": 350,
+      "lengthM": 3489.34,
+      "pts": "c5c6fa7ab4cab168"
+    },
+    "mill-lane-end": {
+      "from": "village",
+      "to": "mill-lane-gate",
+      "points": 26,
+      "lengthM": 250.08,
+      "pts": "e694d70900d57d6e"
+    },
+    "willow-lane-end": {
+      "from": "willow-lane-gate",
+      "to": "village",
+      "points": 26,
+      "lengthM": 249.92,
+      "pts": "2f6da574dfe806ce"
+    },
+    "old-drove-end": {
+      "from": "village",
+      "to": "old-drove-gate",
+      "points": 26,
+      "lengthM": 249.67,
+      "pts": "4b5ed5446638017a"
+    },
+    "high-street-end": {
+      "from": "village",
+      "to": "high-street-gate",
+      "points": 26,
+      "lengthM": 250.23,
+      "pts": "d1a7891725995dd1"
+    },
+    "village-ring-1": {
+      "from": "old-drove-gate",
+      "to": "high-street-gate",
+      "points": 37,
+      "lengthM": 355.27,
+      "pts": "04738bd1a08da664"
+    },
+    "village-ring-2": {
+      "from": "high-street-gate",
+      "to": "mill-lane-gate",
+      "points": 32,
+      "lengthM": 311.15,
+      "pts": "ff12a29db839c3ad"
+    },
+    "village-ring-3": {
+      "from": "mill-lane-gate",
+      "to": "willow-lane-gate",
+      "points": 55,
+      "lengthM": 542.41,
+      "pts": "3a95a2c070098eca"
+    },
+    "village-ring-4": {
+      "from": "willow-lane-gate",
+      "to": "old-drove-gate",
+      "points": 37,
+      "lengthM": 360.6,
+      "pts": "fbede1de8d952635"
+    },
+    "village-cycles-lane": {
+      "from": "village",
+      "to": "village-cycles",
+      "points": 9,
+      "lengthM": 80,
+      "pts": "64ef749ef8ecce66"
+    },
+    "harbour-wheels-lane": {
+      "from": "harbour",
+      "to": "harbour-wheels",
+      "points": 9,
+      "lengthM": 80,
+      "pts": "c3d561746f6d8a7c"
+    },
+    "summit-cycles-lane": {
+      "from": "pass",
+      "to": "summit-cycles",
+      "points": 9,
+      "lengthM": 80,
+      "pts": "5a3245b672238fe0"
+    }
+  },
+  "nodes": {
+    "village": "0,0,4000",
+    "mill": "420000,112000,2800",
+    "harbour": "70000,504000,800",
+    "willows": "-392000,126000,3200",
+    "beeches": "-252000,-224000,15000",
+    "pass": "42000,-504000,43000",
+    "orchard": "350000,-252000,17500",
+    "lookout": "336000,-686000,61000",
+    "mill-lane-gate": "23149,9433,4083",
+    "willow-lane-gate": "-20838,13748,4069",
+    "old-drove-gate": "-16238,-18936,4430",
+    "high-street-gate": "16372,-18916,4673",
+    "village-cycles": "856,7954,4000",
+    "harbour-wheels": "73292,511291,800",
+    "summit-cycles": "38042,-510952,43000"
+  },
+  "courses": {
+    "valley-river-2": {
+      "legs": "mill-lane> estuary-road> coast-road> willow-lane> willow-lane-end> mill-lane-end>"
+    },
+    "valley-pass-2": {
+      "legs": "old-drove> west-ramp> east-ramp> high-street< high-street-end< old-drove-end>"
+    },
+    "valley-orchard-2": {
+      "legs": "high-street> orchard-road> mill-lane< mill-lane-end< high-street-end>"
+    },
+    "valley-beeches-2": {
+      "legs": "old-drove> beech-hill> willow-lane> willow-lane-end> old-drove-end>"
+    },
+    "valley-hairpins-2": {
+      "legs": "high-street> hairpins> ridge-road> east-ramp> high-street<"
+    },
+    "valley-grand-2": {
+      "legs": "mill-lane> estuary-road> coast-road> beech-hill< west-ramp> east-ramp> high-street< high-street-end< mill-lane-end>"
+    },
+    "valley-river-2-reverse": {
+      "legs": "willow-lane< coast-road< estuary-road< mill-lane< mill-lane-end< willow-lane-end<"
+    },
+    "valley-pass-2-reverse": {
+      "legs": "high-street> east-ramp< west-ramp< old-drove< old-drove-end< high-street-end>"
+    },
+    "valley-orchard-2-reverse": {
+      "legs": "mill-lane> orchard-road< high-street< high-street-end< mill-lane-end>"
+    },
+    "valley-beeches-2-reverse": {
+      "legs": "willow-lane< beech-hill< old-drove< old-drove-end< willow-lane-end<"
+    },
+    "valley-hairpins-2-reverse": {
+      "legs": "high-street> east-ramp< ridge-road< hairpins< high-street<"
+    },
+    "valley-grand-2-reverse": {
+      "legs": "high-street> east-ramp< west-ramp< beech-hill> coast-road< estuary-road< mill-lane< mill-lane-end< high-street-end>"
+    },
+    "village-ring": {
+      "legs": "village-ring-1> village-ring-2> village-ring-3> village-ring-4>"
+    },
+    "village-ring-reverse": {
+      "legs": "village-ring-4< village-ring-3< village-ring-2< village-ring-1<"
+    },
+    "valley-river": {
+      "legs": "mill-lane-end> mill-lane> estuary-road> coast-road> willow-lane> willow-lane-end>",
+      "replacedBy": "valley-river-2"
+    },
+    "valley-pass": {
+      "legs": "old-drove-end> old-drove> west-ramp> east-ramp> high-street< high-street-end<",
+      "replacedBy": "valley-pass-2"
+    },
+    "valley-orchard": {
+      "legs": "high-street-end> high-street> orchard-road> mill-lane< mill-lane-end<",
+      "replacedBy": "valley-orchard-2"
+    },
+    "valley-beeches": {
+      "legs": "old-drove-end> old-drove> beech-hill> willow-lane> willow-lane-end>",
+      "replacedBy": "valley-beeches-2"
+    },
+    "valley-hairpins": {
+      "legs": "high-street-end> high-street> hairpins> ridge-road> east-ramp> high-street< high-street-end<",
+      "replacedBy": "valley-hairpins-2"
+    },
+    "valley-grand": {
+      "legs": "mill-lane-end> mill-lane> estuary-road> coast-road> beech-hill< west-ramp> east-ramp> high-street< high-street-end<",
+      "replacedBy": "valley-grand-2"
+    },
+    "valley-river-reverse": {
+      "legs": "willow-lane-end< willow-lane< coast-road< estuary-road< mill-lane< mill-lane-end<",
+      "replacedBy": "valley-river-2-reverse"
+    },
+    "valley-pass-reverse": {
+      "legs": "high-street-end> high-street> east-ramp< west-ramp< old-drove< old-drove-end<",
+      "replacedBy": "valley-pass-2-reverse"
+    },
+    "valley-orchard-reverse": {
+      "legs": "mill-lane-end> mill-lane> orchard-road< high-street< high-street-end<",
+      "replacedBy": "valley-orchard-2-reverse"
+    },
+    "valley-beeches-reverse": {
+      "legs": "willow-lane-end< willow-lane< beech-hill< old-drove< old-drove-end<",
+      "replacedBy": "valley-beeches-2-reverse"
+    },
+    "valley-hairpins-reverse": {
+      "legs": "high-street-end> high-street> east-ramp< ridge-road< hairpins< high-street< high-street-end<",
+      "replacedBy": "valley-hairpins-2-reverse"
+    },
+    "valley-grand-reverse": {
+      "legs": "high-street-end> high-street> east-ramp< west-ramp< beech-hill> coast-road< estuary-road< mill-lane< mill-lane-end<",
+      "replacedBy": "valley-grand-2-reverse"
+    }
+  }
+}
