@@ -1,7 +1,7 @@
 import type { ReadonlySignal } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { builtInWorld, DEFAULT_LANE, ExploredGrid, LANES, type RiderLook, type Route, type RideSnapshot } from '@neutron/core';
-import { exploration, log, myLook, reloadApp, ride, setViewDescriber, snap, standUpPrompt } from '../store.ts';
+import { exploration, log, rideGels, myLook, reloadApp, ride, setViewDescriber, snap, standUpPrompt } from '../store.ts';
 import { drawStrip, markerDistances, ProfileView } from './ProfileView.tsx';
 import type { ChaseScene } from './chase/scene.ts';
 import { describeLevel } from './chase/quality.ts';
@@ -58,9 +58,11 @@ export function ChaseView({
         const t0 = performance.now();
         // Mist over what saved rides haven't reached; this ride clears more as it goes.
         const seen = exploration.peek();
-        const explored = seen && !seen.openAll && route.world === builtInWorld().id ? new ExploredGrid(builtInWorld(), seen.ridden) : null;
+        const explored = seen && !seen.openAll && route.world === builtInWorld().id ? new ExploredGrid(builtInWorld(), seen.ridden, seen.done) : null;
         scene = new m.ChaseScene(glRef.current!, route, { look: lookRef.current, explored });
         let shownLook = lookRef.current;
+        // A course done for the first time on this ride clears its mist straight away.
+        let shownAward = rideGels.peek().award;
         log(`3D view: built ${route.name} in ${Math.round(performance.now() - t0)} ms`);
         const sc = scene;
         {
@@ -122,6 +124,11 @@ export function ChaseView({
           const ghosts = ghostSmoother.update(s, now);
           const shownD = follow.update(s, route);
           scene!.setLocked(s?.nav?.locked ?? []);
+          const award = rideGels.peek().award;
+          if (award && award !== shownAward) {
+            shownAward = award;
+            scene!.coursesDone(award.firsts.map((f) => f.course));
+          }
           scene!.frame({
             d: shownD,
             dt: dt * (s?.warp ?? 1), // fast-forward runs the camera and legs faster too

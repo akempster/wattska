@@ -7,7 +7,7 @@
  * explored grid, so every material that takes fog takes mist too.
  */
 import * as THREE from 'three';
-import type { ExploredGrid } from '@neutron/core';
+import type { ExploredGrid, World } from '@neutron/core';
 
 /** Mist is thin closer than this (m) and full from here on. */
 const NEAR_M = 50;
@@ -123,6 +123,13 @@ export class Mist {
   rideTo(d: number, at: (d: number) => { x: number; z: number }): void {
     this.grid.rideTo(d, at);
     if (this.version === this.grid.version) return;
+    this.version = this.grid.version;
+    this.map.needsUpdate = true;
+  }
+
+  /** A course just ridden all the way round for the first time: its whole area clears. */
+  courseDone(world: World, id: string): void {
+    this.grid.clearCourse(world, id);
     this.version = this.grid.version;
     this.map.needsUpdate = true;
   }

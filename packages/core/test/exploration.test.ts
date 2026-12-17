@@ -272,4 +272,26 @@ describe('explored grid', () => {
     expect(g.seen(far.x, far.z)).toBe(1);
     expect(g.version).toBeGreaterThan(before);
   });
+
+  it('clears the whole of a course ridden all the way round, not just along its roads', () => {
+    const ridden = riddenRoads(w, [lap('a', START_COURSE, 1)]);
+    const pts = w.courses.find((c) => c.id === START_COURSE)!.legs.flatMap((l) => roadById(w, l.road).pts);
+    // The middle of the loop, well away from its roads.
+    const mid = { x: pts.reduce((a, p) => a + p.x, 0) / pts.length, z: pts.reduce((a, p) => a + p.z, 0) / pts.length };
+    const nearest = Math.min(...pts.map((p) => Math.hypot(p.x - mid.x, p.z - mid.z)));
+    expect(nearest).toBeGreaterThan(800);
+    expect(new ExploredGrid(w, ridden).seen(mid.x, mid.z)).toBeLessThan(1);
+    const done = new ExploredGrid(w, ridden, [START_COURSE]);
+    expect(done.seen(mid.x, mid.z)).toBe(1);
+    // Other courses' country stays misty.
+    const far = roadById(w, 'hairpins').pts;
+    const hp = far[Math.floor(far.length / 2)]!;
+    expect(done.seen(hp.x, hp.z)).toBe(0);
+    // A first time round during a ride clears it there and then.
+    const g = new ExploredGrid(w, ridden);
+    const before = g.version;
+    g.clearCourse(w, START_COURSE);
+    expect(g.seen(mid.x, mid.z)).toBe(1);
+    expect(g.version).toBeGreaterThan(before);
+  });
 });

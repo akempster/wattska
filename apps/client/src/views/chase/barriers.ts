@@ -1,9 +1,11 @@
 /** Barriers across the ends of locked roads: red and white boards and a "Road closed" sign. */
 import * as THREE from 'three';
-import type { World } from '@neutron/core';
+import { junctionCurves, type World } from '@neutron/core';
 
-/** This far along the road from the junction (m). */
+/** At least this far along the road from the junction (m)… */
 const BACK_M = 34;
+/** …and this far past where the junction's rounded corners meet the road, so a barrier never stands in the junction's asphalt. */
+const PAST_CORNER_M = 6;
 
 function canvasTexture(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void): THREE.Texture {
   const cv = document.createElement('canvas');
@@ -58,11 +60,18 @@ export class Barriers {
     const boardMat = new THREE.MeshLambertMaterial({ map: stripes() });
     const legMat = new THREE.MeshLambertMaterial({ color: '#d9d9d6' });
     const signMat = new THREE.MeshLambertMaterial({ map: closed() });
+    const curves = junctionCurves(world);
+    /** How far out from its junction a road's corners reach, at the end it leaves from (reverse: its far end). */
+    const corner = (road: string, reverse: boolean, node: string) =>
+      Math.max(0, ...curves.filter((c) => c.node === node && c.ways.some((w) => w.road === road && w.reverse === reverse)).map((c) => c.cut));
     for (const road of world.roads) {
       const g = new THREE.Group();
-      for (const pts of [road.pts, [...road.pts].reverse()]) {
+      for (const [pts, back] of [
+        [road.pts, Math.max(BACK_M, corner(road.id, false, road.from) + PAST_CORNER_M)],
+        [[...road.pts].reverse(), Math.max(BACK_M, corner(road.id, true, road.to) + PAST_CORNER_M)],
+      ] as const) {
         let s = 0;
-        const i = pts.findIndex((p, k) => k > 0 && (s += Math.hypot(p.x - pts[k - 1]!.x, p.z - pts[k - 1]!.z)) >= BACK_M);
+        const i = pts.findIndex((p, k) => k > 0 && (s += Math.hypot(p.x - pts[k - 1]!.x, p.z - pts[k - 1]!.z)) >= back);
         if (i < 0) continue;
         const p = pts[i]!;
         const q = pts[i - 1]!;

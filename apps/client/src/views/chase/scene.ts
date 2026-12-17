@@ -1543,6 +1543,12 @@ export class ChaseScene {
     this.applyQuality(this.quality.level);
   }
 
+  /** Courses just ridden all the way round for the first time: the mist lifts off them. */
+  coursesDone(ids: readonly string[]): void {
+    const world = builtInWorld();
+    for (const id of ids) this.mist?.courseDone(world, id);
+  }
+
   /** Roads closed to the rider. */
   setLocked(roads: readonly string[]): void {
     this.barriers?.show(roads);

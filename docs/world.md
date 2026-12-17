@@ -165,8 +165,8 @@ Most roads start locked, and riding earns a currency that opens them (core `expl
 
 **Seeing it**
 
-- `ExploredGrid` is the world from above in 50 m squares, clear round ridden roads. The maps draw mist from it, and the 3D view looks each point up in it (`chase/mist.ts`, added to three.js's fog), with a mist bank on the horizon. The mist rolls back as you ride; a saved ride clears it for good, and further to each side.
-- `chase/barriers.ts` puts a barrier across both ends of each locked road. One you've picked is taken away.
+- `ExploredGrid` is the world from above in 50 m squares, clear round ridden roads. The maps draw mist from it, and the 3D view looks each point up in it (`chase/mist.ts`, added to three.js's fog), with a mist bank on the horizon. The mist rolls back as you ride; a saved ride clears it for good, and further to each side. A course in `ExplorationView.done` clears everything inside its loop and 700 m (fading over 500 m more) round it; the 3D view does the same the moment a ride finishes a course for the first time (`clearCourse`).
+- `chase/barriers.ts` puts a barrier across both ends of each locked road, at least 34 m out and 6 m past where the junction's rounded corners meet it (a shallow fork's corner can run 80 m out). One you've picked is taken away.
 
 **Server:** `exploration.json` holds `{v, since, unlocked: [{road, cost, at}], openAll}`. `GET /api/exploration` adds what's earned, the balance and the roads ridden; `PUT` takes `{openAll}`; `POST /api/exploration/unlock` takes `{road}` and answers 409 if it costs too much. Uploading a ride answers with what it `earned`.
 

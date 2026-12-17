@@ -8,7 +8,7 @@ import { aheadLine, drawMap, fitWorld, followRider, legsLine, mapWorld, MistLaye
 /** Mist over what saved rides haven't reached. None with everything unlocked. */
 function savedMist(): MistLayer | null {
   const v = exploration.value;
-  return v && !v.openAll ? new MistLayer(new ExploredGrid(builtInWorld(), v.ridden)) : null;
+  return v && !v.openAll ? new MistLayer(new ExploredGrid(builtInWorld(), v.ridden, v.done)) : null;
 }
 
 /** Prices to write on the closed roads, from what's saved. */

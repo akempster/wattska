@@ -315,6 +315,9 @@ const EDGE_M = 350;
 /** Round a rider on their first time along a road it opens up only this much, and further once the ride is saved. */
 const RIDER_CLEAR_M = 90;
 const RIDER_EDGE_M = 260;
+/** A course ridden all the way round clears everything inside its loop, and this far out round it. */
+const DONE_CLEAR_M = 700;
+const DONE_EDGE_M = 500;
 /** Clear a spot this often along a road (m). */
 const STEP_M = 100;
 /** And this often under the rider, so it rolls back smoothly. */
@@ -332,8 +335,9 @@ export class ExploredGrid {
   version = 0;
   private rideD = 0;
 
-  constructor(world: World, ridden: Ridden) {
-    const pad = CLEAR_M + EDGE_M + CELL_M;
+  /** `done`: courses ridden all the way round (ExplorationView.done), whose whole area clears. */
+  constructor(world: World, ridden: Ridden, done: readonly string[] = []) {
+    const pad = DONE_CLEAR_M + DONE_EDGE_M + CELL_M;
     const all = world.roads.flatMap((r) => r.pts);
     this.x0 = Math.min(...all.map((p) => p.x)) - pad;
     this.z0 = Math.min(...all.map((p) => p.z)) - pad;
@@ -351,6 +355,39 @@ export class ExploredGrid {
         this.clear(p.x, p.z);
         next = s + STEP_M;
       });
+    }
+    for (const id of new Set(done)) this.clearCourse(world, id);
+  }
+
+  /** A course ridden all the way round: its loop and the country round it clear. */
+  clearCourse(world: World, id: string): void {
+    const course = world.courses.find((c) => c.id === id);
+    if (!course) return; // a newer server's course
+    const ring = course.legs.flatMap((l) => {
+      const r = world.roads.find((x) => x.id === l.road);
+      return !r ? [] : l.reverse ? [...r.pts].reverse() : r.pts;
+    });
+    if (ring.length < 3) return;
+    // Inside the loop: a cell is in if its centre is (even-odd rule).
+    for (let j = 0; j < this.h; j++) {
+      const z = this.z0 + (j + 0.5) * CELL_M;
+      const cross: number[] = [];
+      for (let k = 0; k < ring.length; k++) {
+        const a = ring[k]!;
+        const b = ring[(k + 1) % ring.length]!;
+        if (a.z > z !== b.z > z) cross.push(a.x + ((z - a.z) / (b.z - a.z)) * (b.x - a.x));
+      }
+      cross.sort((p, q) => p - q);
+      for (let c = 0; c + 1 < cross.length; c += 2)
+        for (let i = Math.max(0, Math.ceil((cross[c]! - this.x0) / CELL_M - 0.5)); i < this.w && this.x0 + (i + 0.5) * CELL_M < cross[c + 1]!; i++) this.cells[j * this.w + i] = 255;
+    }
+    this.version++;
+    // And out round it, wider than a road ridden on its own.
+    let last: { x: number; z: number } | null = null;
+    for (const p of ring) {
+      if (last && Math.hypot(p.x - last.x, p.z - last.z) < STEP_M) continue;
+      this.clear(p.x, p.z, DONE_CLEAR_M, DONE_EDGE_M);
+      last = p;
     }
   }
 
