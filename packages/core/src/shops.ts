@@ -22,50 +22,33 @@ export interface Shop {
   rot: number;
 }
 
-interface ShopSpec {
-  id: string;
-  name: string;
-  near: string;
-  road: string;
-  /** Metres out from `near` along the road. */
-  outM: number;
-  side: -1 | 1;
-}
-
 /** From the middle of the road to the middle of the building (m). */
 export const SHOP_BACK_M = 14;
+/** The door is this far before the end of its lane: where the bike stops. */
+export const SHOP_DOOR_FROM_END_M = 20;
 
-const SPECS: Record<string, ShopSpec[]> = {
-  'neutron-valley': [
-    // On the way into the village, so setting off straight on crosses the courses' start line.
-    { id: 'village-cycles', name: 'Village Cycles', near: 'village', road: 'willow-lane-end', outM: 130, side: 1 },
-    { id: 'harbour-wheels', name: 'Harbour Wheels', near: 'harbour', road: 'coast-road', outM: 140, side: 1 },
-    { id: 'summit-cycles', name: 'Summit Cycles', near: 'pass', road: 'west-ramp', outM: 130, side: 1 },
-  ],
-};
+/** Which side of its lane, going in, each shop stands (-1 left, 1 right). */
+const SIDE: Record<string, -1 | 1> = { 'village-cycles': 1, 'harbour-wheels': 1, 'summit-cycles': 1 };
 
 const cache = new Map<string, Shop[]>();
 
+/** The world's bike shops, one at the end of each shop lane (world.ts). */
 export function worldShops(world: World): readonly Shop[] {
   let shops = cache.get(world.id);
   if (!shops) {
-    shops = (SPECS[world.id] ?? []).map((s) => {
-      const road = world.roads.find((r) => r.id === s.road)!;
-      const atM = road.from === s.near ? s.outM : road.lengthM - s.outM;
-      let d = 0;
-      let i = 1;
-      for (; i < road.pts.length - 1; i++) {
-        const step = Math.hypot(road.pts[i]!.x - road.pts[i - 1]!.x, road.pts[i]!.z - road.pts[i - 1]!.z);
-        if (d + step >= atM) break;
-        d += step;
-      }
-      const a = road.pts[i - 1]!;
-      const b = road.pts[i]!;
-      const h = Math.atan2(b.z - a.z, b.x - a.x);
-      const x = a.x + Math.cos(h) * (atM - d) - Math.sin(h) * SHOP_BACK_M * s.side;
-      const z = a.z + Math.sin(h) * (atM - d) + Math.cos(h) * SHOP_BACK_M * s.side;
-      return { id: s.id, name: s.name, near: s.near, road: s.road, atM, side: s.side, x, z, rot: h + (s.side > 0 ? Math.PI : 0) };
-    });
+    shops = world.roads
+      .filter((r) => r.shop)
+      .map((road) => {
+        const id = road.shop!;
+        const side = SIDE[id] ?? 1;
+        const atM = road.lengthM - SHOP_DOOR_FROM_END_M;
+        const a = road.pts[0]!;
+        const b = road.pts[road.pts.length - 1]!;
+        const h = Math.atan2(b.z - a.z, b.x - a.x);
+        const x = a.x + Math.cos(h) * atM - Math.sin(h) * SHOP_BACK_M * side;
+        const z = a.z + Math.sin(h) * atM + Math.cos(h) * SHOP_BACK_M * side;
+        return { id, name: road.name, near: road.from, road: road.id, atM, side, x, z, rot: h + (side > 0 ? Math.PI : 0) };
+      });
     cache.set(world.id, shops);
   }
   return shops;

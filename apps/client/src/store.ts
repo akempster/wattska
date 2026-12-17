@@ -61,6 +61,8 @@ import {
   RoadAccess,
   fmtCurrency,
   roadById,
+  exits,
+  type Shop,
   type ExplorationView,
   type RideEarning,
   type Unlock,
@@ -715,10 +717,10 @@ function keepPlace(p: WorldPlace): void {
 /** Where a free ride begins: the last place, or outside a bike shop (the first one if there's no last place), facing either way. */
 export function freeStart(from: string, turn: boolean): WorldPlace {
   const shops = worldShops(builtInWorld());
-  const shop = shops.find((s) => s.id === from && roadOpen(s.road));
+  const shop = shops.find((s) => s.id === from && shopReachable(s));
   const last = worldPlace.value;
   const p = shop || !last || !roadOpen(last.leg.road) ? null : last;
-  return p ? (turn ? turnedRound(p) : p) : shopPlace(shop ?? shops[0]!, turn);
+  return p ? (turn ? turnedRound(p) : p) : shopPlace(shop ?? shops[0]!);
 }
 
 // ------------------------------------------------------------ exploring
@@ -751,6 +753,12 @@ function keepExploration(v: ExplorationView): void {
 }
 
 export const roadOpen = (road: string): boolean => !exploration.value || isRoadOpen(builtInWorld(), exploration.value, road);
+
+/** A free ride can start from a shop with an open road out of its junction (its lane is always open). */
+export const shopReachable = (shop: Shop): boolean => {
+  const w = builtInWorld();
+  return exits(w, shop.near).some((l) => !roadById(w, l.road).shop && roadOpen(l.road));
+};
 
 /** Why a route can't be ridden yet: roads still locked, or the rider's own route. Null when it can. */
 export function routeLock(id: string): { roads: string[] } | { own: true } | null {
@@ -887,6 +895,11 @@ function earnOnRide(eng: RideEngine, real: number): void {
 export function pickWay(i: number): void {
   const eng = ride.value;
   if (eng?.pickWay(i)) log(`picked way ${i + 1} at the junction`);
+}
+
+/** Ride on from a shop's door (the bike is held there until then). */
+export function leaveShop(): void {
+  ride.value?.leaveShop();
 }
 
 /** How many of the ride's unlocks have been dealt with. */

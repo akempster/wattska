@@ -130,9 +130,11 @@ direction has its own sections, bests and ghosts. The start screen shows one ent
 
 ## Bike shops
 
-- `worldShops(world)` (core `shops.ts`) lists them: each stands by a road, some metres out from a place. `worldScenery` gives each a `bike-shop` landmark, and the maps draw them.
-- The nav snapshot's `shop` is the one coming up (from 300 m) or alongside: `{id, name, inM, side}`. Stopping within 30 m of the door (`atShop`) opens the shop screen; riding on closes it.
-- A free ride can start outside one: `shopPlace(shop, away)`, 25 m before the door.
+- Each shop sits at the end of a **lane** of its own, 80 m long (`SHOP_LANE_M`), off the junction it's near: Village Cycles at the village, Harbour Wheels at the harbour, Summit Cycles at the pass. A lane is a road with `shop` set. It runs straight and flat into the widest gap between the junction's roads. `worldShops(world)` (core `shops.ts`) finds the shops from the lanes, each 14 m to one side, 20 m short of the lane's end. `worldScenery` gives each a `bike-shop` landmark, and the maps draw them.
+- A lane is one of the ways at its junction (`JunctionOption.shop`), picked like any other with Left / Right or a tap. It's always open, costs nothing, and is never taken unless picked: straight on and the course both pass it by. It doesn't count towards exploring (`roadKey` is null; `riddenRoads` leaves it out of the total).
+- Down the lane the bike brakes by itself (`WorldNav.doorAhead`, `RideEngine`) and is held at the door, which opens the shop screen. Moving time stops while it's held. **Back to the road** lets it go (`leaveShop`): round the end of the lane and back to the junction, where the way on is the one you'd have taken (the course carries on).
+- On a course the visit splits the lap into two sections, one carrying on where the other left off; a first time round still counts if the two join up (`roundOnce`). Ghosts hide down the lane and pick up again when you're back on the course. A lap with a shop stop is a slow lap, so it won't be a best.
+- The nav snapshot's `shop` is the door coming up down the lane: `{id, name, inM, side}`. A free ride can start at a shop's door, facing back up its lane: `shopPlace(shop)`.
 - What shops stock, and the level each thing needs, is the `LOOKS` list in core `looks.ts`. The rider's picks are `look` in their profile. `riderLook(profile)` turns them into the colours and shapes a view draws. Levels are only checked on the shop screen.
 
 ## Exploring: locked roads

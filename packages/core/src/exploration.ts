@@ -6,7 +6,7 @@
  */
 import type { CourseSection } from './nav.ts';
 import { riddenRoads, type Ridden } from './ridden.ts';
-import { roadById, type Course, type World } from './world.ts';
+import { roadById, SHOP_LANE_M, type Course, type World } from './world.ts';
 
 /** What the currency is called. Only here: code and saved data say "currency", so it can be renamed. */
 export const CURRENCY = { one: 'Gel', many: 'Gels' } as const;
@@ -23,7 +23,8 @@ const APPEAL: Record<string, number> = { 'mill-lane': 0.9, 'estuary-road': 1, 'c
 const INNER = /-end$/;
 /** What's unlocked together: a road and the piece of it inside the ring road are one. Null for ring roads, which are always open. */
 export function roadKey(world: World, road: string): string | null {
-  return roadById(world, road).ringOf ? null : road.replace(INNER, '');
+  const r = roadById(world, road);
+  return r.ringOf || r.shop ? null : road.replace(INNER, '');
 }
 
 /** Roads that can be unlocked, by key. */
@@ -93,8 +94,23 @@ export interface RideEarning {
 }
 
 /** All the way round a course in one go, from wherever on it you joined. */
-const roundOnce = (sections: readonly CourseSection[] | undefined, distanceM: number, courseId: string, lengthM: number): boolean =>
-  !!sections?.some((s) => s.courseId === courseId && Math.min(s.toM, distanceM) - s.fromM >= lengthM * 0.99);
+function roundOnce(sections: readonly CourseSection[] | undefined, distanceM: number, courseId: string, lengthM: number): boolean {
+  // A detour down a shop's lane and back splits a course into two stretches, one carrying on where
+  // the other left off: those count as one go.
+  let run = 0;
+  let last: CourseSection | null = null;
+  for (const s of (sections ?? []).filter((x) => x.courseId === courseId).sort((a, b) => a.fromM - b.fromM)) {
+    const len = Math.min(s.toM, distanceM) - s.fromM;
+    const carriesOn = !!last && s.fromM - last.toM <= DETOUR_M && Math.abs(((last.courseFromM + last.toM - last.fromM) % lengthM) - (s.courseFromM % lengthM)) < 2;
+    run = carriesOn ? run + len : len;
+    if (run >= lengthM * 0.99) return true;
+    last = s;
+  }
+  return false;
+}
+
+/** The most riding between two stretches of a course that still makes them one go: down a shop's lane and back. */
+const DETOUR_M = 2 * SHOP_LANE_M + 40;
 
 /** What each ride earned, oldest first. */
 export function earnings(world: World, rides: EarningRide[], since: number): RideEarning[] {

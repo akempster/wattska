@@ -1,12 +1,12 @@
 /**
- * The bike shop: change how you and your bike look. It opens when you stop
- * outside one (docs/world.md), and closes when you ride off. Things unlock with
+ * The bike shop: change how you and your bike look. It opens when you ride down
+ * its lane and the bike stops at the door (docs/world.md), and closes when you ride off. Things unlock with
  * career level; tapping a locked one tries it on without buying it.
  */
 import { signal, useSignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import { atShop, DEFAULT_JERSEY_COLOUR, lookItem, LOOKS, riderLook, type LookItem, type LookSlot, type RiderLook, type RideSnapshot } from '@neutron/core';
-import { careerLevel, log, profile, profileIsDefault, refreshLevel, saveProfile } from '../store.ts';
+import { careerLevel, leaveShop, log, profile, profileIsDefault, refreshLevel, saveProfile } from '../store.ts';
 import type { Turntable as TurntableScene } from './chase/turntable.ts';
 
 export const shopOpen = signal(false);
@@ -78,7 +78,10 @@ export function ShopScreen({ name }: { name: string }) {
   useEffect(() => {
     void refreshLevel();
   }, []);
-  const close = () => (shopOpen.value = false);
+  const close = () => {
+    shopOpen.value = false;
+    leaveShop(); // the bike was held at the door
+  };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
     window.addEventListener('keydown', onKey);

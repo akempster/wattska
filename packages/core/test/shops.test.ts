@@ -1,9 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { atShop, builtInWorld, junctionCurves, LOOKS, normaliseLook, normalisePlace, normaliseProfile, riderLook, roadById, seaDepth, shopPlace, unlockedBetween, worldScenery, worldShops, WorldNav, DEFAULT_JERSEY_COLOUR, riverNear } from '../src/index.ts';
+import { atShop, builtInWorld, DEFAULT_PROFILE, freeRideRoute, lockableRoads, RideEngine, roadKey, SHOP_LANE_M, junctionCurves, LOOKS, normaliseLook, normalisePlace, normaliseProfile, riderLook, roadById, seaDepth, shopPlace, unlockedBetween, worldScenery, worldShops, WorldNav, DEFAULT_JERSEY_COLOUR, riverNear } from '../src/index.ts';
 
 const world = builtInWorld();
 const shops = worldShops(world);
 const shop = (id: string) => shops.find((s) => s.id === id)!;
+
+/** Ride distance of the harbour along a course: planning ahead as the rider goes. */
+function harbourAt(nav: WorldNav): number {
+  for (let d = 0; d < 20_000; d += 1000) {
+    nav.update(d);
+    const l = nav.legList.find((x) => x.road === 'estuary-road');
+    if (l) return l.startD + l.lengthM;
+  }
+  throw new Error('no harbour');
+}
 
 describe('bike shops', () => {
   it('stand by their roads, off every road, out of the water and clear of other buildings', () => {
@@ -32,48 +42,103 @@ describe('bike shops', () => {
     }
   });
 
-  it('come up on the right side, count down, and go once passed', () => {
-    const s = shop('harbour-wheels');
-    const L = roadById(world, 'coast-road').lengthM;
-    const out = new WorldNav(world, null, [{ road: 'coast-road', reverse: false }]);
-    const back = new WorldNav(world, null, [{ road: 'coast-road', reverse: true }]);
-    expect(out.shop(s.atM - 100)).toMatchObject({ id: s.id, side: s.side });
-    expect(out.shop(s.atM - 100)!.inM).toBeCloseTo(100, 3);
-    expect(back.shop(L - s.atM - 100)).toMatchObject({ id: s.id, side: -s.side });
-    expect(back.shop(L - s.atM - 301)).toBeNull();
-    expect(out.shop(s.atM + 20)!.inM).toBeCloseTo(-20, 3);
-    expect(out.shop(s.atM + 31)).toBeNull();
-    expect(atShop(out.shop(s.atM - 31))).toBe(false);
-    expect(atShop(out.shop(s.atM - 29))).toBe(true);
-  });
-
-  it('are seen across a junction, and are there when you set off from the door or turn round at it', () => {
-    const s = shop('village-cycles');
-    // Through the village from Mill lane: the shop is on the road beyond.
-    const nav = new WorldNav(world, null, [{ road: 'mill-lane-end', reverse: true }, { road: 'willow-lane-end', reverse: true }]);
-    const end = roadById(world, 'mill-lane-end').lengthM;
-    expect(nav.shop(end - 50)!.inM).toBeCloseTo(180, 0);
-    for (const away of [false, true]) {
-      const free = WorldNav.free(shopPlace(s, away));
-      expect(atShop(free.shop(0))).toBe(true);
-      expect(free.shop(0)!.inM).toBeCloseTo(25, 0);
-      expect(atShop(free.shop(50))).toBe(true);
-      expect(free.shop(60)).toBeNull();
+  it('each sit down a short lane of their own off a junction, always open, never taken unless picked', () => {
+    for (const b of shops) {
+      const lane = roadById(world, b.road);
+      expect(lane.shop).toBe(b.id);
+      expect(lane.from).toBe(b.near);
+      expect(lane.lengthM).toBe(SHOP_LANE_M);
+      expect(lockableRoads(world)).not.toContain(lane.id);
+      expect(roadKey(world, lane.id)).toBeNull();
     }
-    const turned = WorldNav.free(shopPlace(s));
-    expect(turned.turnRound(40)).toBe(true);
-    expect(turned.shop(40)!.id).toBe(s.id);
+    expect(shop('village-cycles').near).toBe('village');
+    expect(shop('harbour-wheels').near).toBe('harbour');
+    expect(shop('summit-cycles').near).toBe('pass');
+    // Every course rides straight past the lanes.
+    for (const c of world.courses) expect(c.legs.some((l) => roadById(world, l.road).shop), c.id).toBe(false);
+    // The harbour is a junction now, but riding through it on a course still keeps to the course.
+    const nav = new WorldNav(world, world.courses.find((c) => c.id === 'valley-river')!);
+    const atD = harbourAt(nav);
+    const j = nav.junction(atD - 100)!;
+    expect(j.name).toBe('Harbour');
+    expect(j.options[j.choice]!.leg.road).toBe('coast-road');
+    expect(j.options.find((o) => o.shop)).toMatchObject({ road: 'Harbour Wheels' });
+    // At the village: out of the shop, the four roads; along any of them, the other three and the shop.
+    expect(WorldNav.free(shopPlace(shop('village-cycles'))).junction(0)!.options).toHaveLength(4);
+    const inner = roadById(world, 'mill-lane-end');
+    const fromMill = WorldNav.free({ v: 2, world: world.id, leg: { road: inner.id, reverse: inner.to !== 'village' }, alongM: 0, at: 0 });
+    expect(fromMill.junction(0)!.options.map((o) => !!o.shop)).toEqual(expect.arrayContaining([true, false, false, false]));
+    expect(fromMill.junction(0)!.options).toHaveLength(4);
   });
 
-  it('are places a free ride can start from, and the village one leads over the start line', () => {
-    for (const s of shops)
-      for (const away of [false, true]) {
-        const p = shopPlace(s, away);
-        expect(normalisePlace(p)).toEqual(p);
+  it('pick the lane, stop at the door, ride back out and carry on along the course', () => {
+    const c = world.courses.find((x) => x.id === 'valley-river')!;
+    const nav = new WorldNav(world, c);
+    const atD = harbourAt(nav);
+    const toHarbour = nav.legList.findIndex((l) => l.road === 'estuary-road');
+    const j = nav.junction(atD - 100)!;
+    expect(nav.pick(atD - 100, j.options.findIndex((o) => o.shop))).toBe(true);
+    const s = shop('harbour-wheels');
+    const door = nav.doorAhead(atD - 100)!;
+    expect(door).toBeCloseTo(atD + s.atM, 0);
+    expect(nav.shop(door - 50)).toMatchObject({ id: s.id });
+    expect(atShop(nav.shop(door))).toBe(true);
+    // Round the end of the lane and back out: at the harbour again, the course carries on.
+    const legs = nav.legList.map((l) => l.road);
+    expect(legs.slice(toHarbour, toHarbour + 4)).toEqual(['estuary-road', s.road, s.road, 'coast-road']);
+    const back = nav.junction(atD + 2 * SHOP_LANE_M - 50)!;
+    expect(back.name).toBe('Harbour');
+    expect(back.options[back.choice]!.leg.road).toBe('coast-road');
+    expect(back.options[back.choice]!.course).toBe(true);
+    // Not offered: the lane again, while you're coming out of it.
+    expect(back.options.some((o) => o.leg.road === s.road && !o.leg.reverse)).toBe(false);
+  });
+
+  it('stop the bike at the door, and let it go when you leave', () => {
+    // Along the coast road, 300 m short of the harbour.
+    const coast = roadById(world, 'coast-road');
+    const leg = { road: coast.id, reverse: coast.to !== 'harbour' };
+    const nav = WorldNav.free({ v: 2, world: world.id, leg, alongM: Math.round(coast.lengthM - 300), at: 0 });
+    const eng = new RideEngine({ route: freeRideRoute(), profile: DEFAULT_PROFILE, nav, test: 'sim' });
+    eng.start(0);
+    const j = nav.junction(0)!;
+    expect(eng.pickWay(j.options.findIndex((o) => o.shop))).toBe(true);
+    const lane = nav.legList.find((l) => l.road === shop('harbour-wheels').road)!;
+    const door = lane.startD + shop('harbour-wheels').atM;
+    let t = 0;
+    const pedal = (s: number, w = 300) => {
+      for (const end = t + s * 1000; t < end; ) {
+        t += 250;
+        eng.pushTelemetry({ powerW: w, cadenceRpm: 90 }, t);
+        eng.tick(t);
       }
+    };
+    pedal(120);
+    expect(eng.atShopDoor).toBe(true);
+    expect(eng.snapshot(t).distanceM).toBeCloseTo(door, 3);
+    expect(eng.snapshot(t).speedMs).toBe(0);
+    expect(atShop(eng.snapshot(t).nav!.shop)).toBe(true);
+    pedal(10); // still held, however hard you push
+    expect(eng.snapshot(t).distanceM).toBeCloseTo(door, 3);
+    eng.leaveShop();
+    pedal(60);
+    expect(eng.atShopDoor).toBe(false);
+    // Round the end of the lane, back out and on along the estuary road.
+    expect(eng.snapshot(t).distanceM).toBeGreaterThan(door + 200);
+    expect(nav.legList.map((l) => l.road)).toContain('estuary-road');
+  });
+
+  it('are places a free ride can start from: at the door, facing back up the lane', () => {
+    for (const s of shops) {
+      const p = shopPlace(s);
+      expect(normalisePlace(p)).toEqual(p);
+      const free = WorldNav.free(p);
+      expect(atShop(free.shop(0))).toBe(true);
+      expect(free.doorAhead(0)).toBeNull();
+      expect(free.junction(0)!.name).toBe(world.nodes.find((n) => n.id === s.near)!.name);
+    }
     const nav = WorldNav.free(shopPlace(shop('village-cycles')));
-    expect(nav.junction(0)!.name).toBe('Village');
-    expect(nav.route().lapLinesM![0]).toBeCloseTo(155, 0);
+    expect(nav.junction(0)!.options.some((o) => o.shop)).toBe(false);
   });
 });
 

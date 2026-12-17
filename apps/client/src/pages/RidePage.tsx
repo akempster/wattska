@@ -50,6 +50,7 @@ import {
   worldPlace,
   exploration,
   roadOpen,
+  shopReachable,
   routeLock,
   unlockedRoad,
   gelBalance,
@@ -626,7 +627,7 @@ function FreeRideStart({ from, turn }: { from: { value: string }; turn: { value:
   const w = builtInWorld();
   const shops = worldShops(w);
   const here = p && roadOpen(p.leg.road) ? p : null;
-  const on = shops.some((s) => s.id === from.value && roadOpen(s.road)) ? from.value : here ? 'last' : shops[0]!.id;
+  const on = shops.some((s) => s.id === from.value && shopReachable(s)) ? from.value : here ? 'last' : shops[0]!.id;
   return (
     <fieldset class="ghosts">
       <legend>Start from</legend>
@@ -643,20 +644,22 @@ function FreeRideStart({ from, turn }: { from: { value: string }; turn: { value:
       )}
       {shops.map((s) => (
         <label key={s.id} class="check">
-          <input type="radio" name="free-start" checked={on === s.id} disabled={!roadOpen(s.road)} onChange={() => (from.value = s.id)} />
+          <input type="radio" name="free-start" checked={on === s.id} disabled={!shopReachable(s)} onChange={() => (from.value = s.id)} />
           <span>
-            {roadOpen(s.road) ? '' : '🔒 '}
+            {shopReachable(s) ? '' : '🔒 '}
             {s.name}{' '}
             <span class="hint">
-              ({w.nodes.find((n) => n.id === s.near)!.name}, on {roadById(w, s.road).name})
+              ({w.nodes.find((n) => n.id === s.near)!.name})
             </span>
           </span>
         </label>
       ))}
-      <label class="check">
-        <input type="checkbox" checked={turn.value} onChange={(e) => (turn.value = (e.target as HTMLInputElement).checked)} />
-        Set off the other way
-      </label>
+      {on === 'last' && (
+        <label class="check">
+          <input type="checkbox" checked={turn.value} onChange={(e) => (turn.value = (e.target as HTMLInputElement).checked)} />
+          Set off the other way
+        </label>
+      )}
       <p class="hint">No set course: straight on at each junction unless you choose with Left / Right. The next free ride carries on from where you stop.</p>
     </fieldset>
   );
@@ -812,7 +815,8 @@ function JunctionCallout({ j, d, controls }: { j: Junction; d: number; controls:
           const tap = controls ? { type: 'button' as const, disabled: shut, onClick: () => pickWay(i), 'aria-pressed': i === j.choice } : {};
           return (
             <Way key={`${o.leg.road}${o.turnBack ?? ''}`} class={`way${i === j.choice ? ' on' : ''}${shut ? ' shut' : ''}`} {...tap}>
-              <span class="arrow">{o.locked && !o.locked.afford ? '🔒' : o.turnBack ? '⟲' : arrow(o.turn)}</span> {o.turnBack ? 'Turn round' : o.road} <span class="to">to {o.toward}</span>
+              <span class="arrow">{o.locked && !o.locked.afford ? '🔒' : o.turnBack ? '⟲' : arrow(o.turn)}</span> {o.turnBack ? 'Turn round' : o.shop ? `🚲 ${o.road}` : o.road}{' '}
+              <span class="to">{o.shop ? 'bike shop' : `to ${o.toward}`}</span>
               {o.locked && (
                 <span class="price">
                   {o.locked.afford ? (i === j.choice ? `Unlocks for ${fmtCurrency(o.locked.price)}` : `🔒 ${fmtCurrency(o.locked.price)}`) : `${fmtCurrency(o.locked.price)} to unlock`}
@@ -828,14 +832,14 @@ function JunctionCallout({ j, d, controls }: { j: Junction; d: number; controls:
   );
 }
 
-/** A bike shop coming up, on your left or right. */
+/** A bike shop's door coming up at the end of its lane, on your left or right. */
 function ShopCallout({ shop, controls }: { shop: ShopAhead; controls: boolean }) {
   return (
     <div class="climb-callout shop-callout">
       <span aria-hidden="true">🚲</span>
       <span>
         <b>{shop.name}</b> {atShop(shop) ? 'here' : `in ${Math.max(10, Math.round(shop.inM / 10) * 10)} m`}, on your {shop.side < 0 ? 'left' : 'right'}
-        {controls && <span class="hint"> · stop to go in</span>}
+        {controls && shop.inM > 1 && <span class="hint"> · the bike stops at the door</span>}
       </span>
     </div>
   );

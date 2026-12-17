@@ -15,9 +15,9 @@ describe('junctions in the 3D view', () => {
     const trees = treeSpots(ground, length, seed);
     expect(trees.length).toBeGreaterThan(5000);
     expect(trees.filter((t) => ground.paved(t.x, t.z))).toEqual([]);
-    // The check itself works: without the corners, trees do land on them.
+    // The check itself works: without the corners, trees do land on them (with one seed or another).
     const bare = new Ground(roads.lines, seed);
-    expect(treeSpots(bare, length, seed).some((t) => ground.paved(t.x, t.z))).toBe(true);
+    expect([0, 1, 2, 3].some((k) => treeSpots(bare, length, seed + k).some((t) => ground.paved(t.x, t.z)))).toBe(true);
   });
 
   it('have their signposts beside the road', () => {

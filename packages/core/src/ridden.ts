@@ -84,5 +84,7 @@ export function riddenRoads(world: World, rides: RiddenRide[]): Ridden {
     roads[id] = m;
     riddenM += m.reduce((a, [x, y]) => a + y - x, 0);
   }
-  return { roads, riddenM, totalM: [...lengths.values()].reduce((a, b) => a + b, 0) };
+  // A shop's lane isn't a road to explore.
+  const totalM = world.roads.filter((r) => !r.shop).reduce((a, r) => a + lengths.get(r.id)!, 0);
+  return { roads, riddenM, totalM };
 }

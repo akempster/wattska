@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  SHOP_LANE_M,
   builtInWorld,
   earnings,
   ExploredGrid,
@@ -75,6 +76,31 @@ describe('earning', () => {
 
   it('needs the whole course in one go', () => {
     expect(earnings(w, [lap('a', START_COURSE, 10, 0.9)], 0)[0]!.firsts).toEqual([]);
+  });
+
+  it('counts a lap with a stop at a bike shop on the way as one go, but not two pieces of different laps', () => {
+    const L = lengthOf(START_COURSE);
+    const detour = 2 * SHOP_LANE_M - 24;
+    const split = (gap: number, courseGap = 0) => ({
+      id: 'a',
+      startedAt: 10,
+      distanceM: L + gap,
+      ascentM: 100,
+      sections: [
+        { courseId: START_COURSE, fromM: 0, toM: 3000, courseFromM: 0 },
+        { courseId: START_COURSE, fromM: 3000 + gap, toM: L + gap, courseFromM: 3000 + courseGap },
+      ],
+    });
+    expect(earnings(w, [split(detour)], 0)[0]!.firsts).toHaveLength(1);
+    expect(earnings(w, [split(5000)], 0)[0]!.firsts).toEqual([]);
+    expect(earnings(w, [split(detour, 500)], 0)[0]!.firsts).toEqual([]);
+  });
+
+  it('leaves the shop lanes out of what there is to explore', () => {
+    const r = riddenRoads(w, []);
+    const lanes = w.roads.filter((x) => x.shop);
+    expect(lanes).toHaveLength(3);
+    expect(r.totalM).toBeCloseTo(w.roads.reduce((a, x) => a + x.lengthM, 0) - lanes.reduce((a, x) => a + x.lengthM, 0), 3);
   });
 
   it('buys the first road after a ride round the first course', () => {
@@ -204,11 +230,14 @@ describe('riding with locked roads', () => {
     expect(j.choice).toBe(j.options.length - 1);
     expect(n.route().turns).toHaveLength(1);
     // The way on can still be bought, and changed back.
-    expect(n.choose(400, -1)).toBe(true);
+    expect(n.pick(400, j.options.findIndex((o) => o.leg.road === 'estuary-road'))).toBe(true);
     expect(roads(n)[1]).toBe('estuary-road');
     expect(n.route().turns ?? []).toHaveLength(0);
-    expect(n.choose(400, 1)).toBe(true);
+    expect(n.pick(400, j.options.length - 1)).toBe(true);
     expect(roads(n)[1]).toBe('coast-road');
+    // The shop's lane is a way too, always open, but never the one taken by itself.
+    expect(j.options.find((o) => o.shop)).toMatchObject({ road: 'Harbour Wheels' });
+    expect(j.options.find((o) => o.shop)!.locked).toBeUndefined();
     n.update(700);
     expect(n.unlocks).toEqual([]);
   });

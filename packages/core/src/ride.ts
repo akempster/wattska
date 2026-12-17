@@ -133,6 +133,10 @@ export interface RideOptions {
 const STALE_MS = 3000;
 const AUTOPAUSE_MS = 3000;
 
+/** How hard the bike brakes for a shop's door (m/s²), and the crawl it keeps up for the last metre. */
+const DOOR_BRAKE_MS2 = 1.6;
+const DOOR_CREEP_MS = 0.6;
+
 export class RideEngine {
   /** The road being ridden. In a connected world it grows and changes as you choose ways at junctions. */
   route: Route;
@@ -163,6 +167,9 @@ export class RideEngine {
   private lowSince: number | null = null;
   private samples: Sample[] = [];
   private climbedM = 0;
+  /** Stopped at a shop's door (its ride distance), and the door last left: the bike stays put until leaveShop(). */
+  private atDoor: number | null = null;
+  private leftDoor: number | null = null;
   private laps: Lap[] = [];
   private lapStart = { t: 0, idx: 0, d: 0 };
   private events: TimerEvent[] = [];
@@ -299,6 +306,18 @@ export class RideEngine {
     if (!this.nav || this.state === 'finished' || !this.nav.pick(this.distanceM, i)) return false;
     this.rerouted();
     return true;
+  }
+
+  /** Held at a shop's door. */
+  get atShopDoor(): boolean {
+    return this.atDoor != null;
+  }
+
+  /** Ride on from a shop's door: the bike is free to go, round the end of the lane and back out. */
+  leaveShop(): void {
+    const door = this.nav?.doorAhead(this.distanceM) ?? null;
+    if (door != null) this.leftDoor = door;
+    this.atDoor = null;
   }
 
   /** Laps finished so far. */
@@ -559,12 +578,25 @@ export class RideEngine {
     const grade = gradeAt(this.route, this.distanceM);
     this.speedMs = advance(this.speedMs, p, grade, dt, this.phys);
     const fromD = this.distanceM;
+    // Down a shop's lane the bike brakes by itself and stops at the door, until the rider leaves.
+    const door = this.nav?.doorAhead(this.distanceM) ?? null;
+    this.atDoor = null;
+    if (door != null && door !== this.leftDoor) {
+      const left = Math.max(0, door - this.distanceM);
+      this.speedMs = Math.min(this.speedMs, Math.max(DOOR_CREEP_MS, Math.sqrt(2 * DOOR_BRAKE_MS2 * left)));
+      if (this.distanceM + this.speedMs * dt >= door) {
+        // There: stop at the door.
+        this.distanceM = door;
+        this.speedMs = 0;
+        this.atDoor = door;
+      }
+    }
     this.distanceM += this.speedMs * dt;
     if (this.nav?.update(this.distanceM)) this.rerouted();
     if (!this.route.loop && this.distanceM >= this.route.lengthM) {
       this.distanceM = this.route.lengthM;
     }
-    this.movingMs += dt * 1000;
+    if (this.atDoor == null) this.movingMs += dt * 1000;
     if (this.crossedLine(fromD, this.distanceM)) {
       this.lineCrossings.push(this.movingMs);
       // A lap at the line, unless distance auto-laps are on (they'd clash).

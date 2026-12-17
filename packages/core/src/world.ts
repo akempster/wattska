@@ -39,6 +39,8 @@ export interface Road {
   hairpins?: { x: number; z: number }[];
   /** Part of the ring road round this place (a node id). */
   ringOf?: string;
+  /** A bike shop's lane (the shop's id): a short dead end off a junction, always open, never taken by itself. */
+  shop?: string;
 }
 
 export interface Leg {
@@ -304,6 +306,42 @@ export function coursesAlong(world: World, leg: Leg): Course[] {
   return world.courses.filter((c) => same(c.legs[0]) || (gate && legEnds(world, c.legs[0]!).from === gate && same(c.legs[1])));
 }
 
+// ------------------------------------------------------------ shop lanes
+
+/** How long a shop's lane is (m). */
+export const SHOP_LANE_M = 80;
+
+/**
+ * A bike shop's lane: straight out of a junction into the widest gap between its roads (or
+ * `heading`, radians), flat, ending in a node of its own. It's a way to pick at the junction like
+ * any other, so the shop can't be ridden past by mistake.
+ */
+function shopLane(nodes: WorldNode[], roads: Road[], spec: { id: string; name: string; at: string; heading?: number }): { node: WorldNode; road: Road } {
+  const hub = nodes.find((n) => n.id === spec.at)!;
+  let heading = spec.heading;
+  if (heading == null) {
+    // Each road's heading out of the hub, over its first ~40 m.
+    const out = roads
+      .flatMap((r) => (r.from === hub.id ? [r.pts] : r.to === hub.id ? [[...r.pts].reverse()] : []))
+      .map((p) => Math.atan2(p[Math.min(4, p.length - 1)]!.z - hub.z, p[Math.min(4, p.length - 1)]!.x - hub.x))
+      .sort((a, b) => a - b);
+    let best = { gap: -1, mid: 0 };
+    out.forEach((a, i) => {
+      const b = i + 1 < out.length ? out[i + 1]! : out[0]! + Math.PI * 2;
+      if (b - a > best.gap) best = { gap: b - a, mid: (a + b) / 2 };
+    });
+    heading = best.mid;
+  }
+  const n = Math.round(SHOP_LANE_M / SPACING);
+  const pts: RoadPoint[] = Array.from({ length: n + 1 }, (_, i) => ({
+    x: hub.x + Math.cos(heading!) * (i * SPACING),
+    z: hub.z + Math.sin(heading!) * (i * SPACING),
+    ele: hub.ele,
+  }));
+  const node: WorldNode = { id: spec.id, ...pts[n]!, name: spec.name };
+  return { node, road: { id: `${spec.id}-lane`, name: spec.name, from: hub.id, to: node.id, pts, lengthM: n * SPACING, shop: spec.id } };
+}
+
 // --------------------------------------------------------- the Neutron Valley
 
 /**
@@ -369,10 +407,23 @@ function neutronValley(): World {
     },
   ];
   const courses = uncut.map((c) => ({ ...c, legs: c.legs.flatMap(ring.expand) }));
+  // The bike shops, each down a lane of its own off the junction it's near (see shops.ts).
+  for (const s of VALLEY_SHOPS) {
+    const lane = shopLane(ring.nodes, ring.roads, s);
+    ring.nodes.push(lane.node);
+    ring.roads.push(lane.road);
+  }
   const round: Course = { id: 'village-ring', name: 'Ring road', legs: ring.roads.filter((r) => r.ringOf === 'village').map((r) => leg(r.id)) };
   // Every course can be ridden the other way round too, as a course of its own (a climb one way is a descent the other).
   return { id: 'neutron-valley', name: 'Neutron Valley', nodes: ring.nodes, roads: ring.roads, courses: [...courses, ...courses.map(reversed)], tracks: [round, reversed(round)] };
 }
+
+/** Where Neutron Valley's bike shops are. */
+const VALLEY_SHOPS: { id: string; name: string; at: string; heading?: number }[] = [
+  { id: 'village-cycles', name: 'Village Cycles', at: 'village' },
+  { id: 'harbour-wheels', name: 'Harbour Wheels', at: 'harbour' },
+  { id: 'summit-cycles', name: 'Summit Cycles', at: 'pass' },
+];
 
 const REVERSED = '-reverse';
 const reversed = (c: Course): Course => ({

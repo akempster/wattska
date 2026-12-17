@@ -92,15 +92,12 @@ export function describePlace(place: WorldPlace): string {
   return `${road}, ${((p.alongM + from.beyondM) / 1000).toFixed(1)} km past ${from.node.name ?? from.node.id}, heading for ${to.node.name ?? to.node.id}`;
 }
 
-/** Set off this far before a shop's door, so it's in view. */
-const SHOP_START_M = 25;
-
-/** Outside a shop, facing the place it's near, or (`away`) the other way. */
-export function shopPlace(shop: Shop, away = false): WorldPlace {
+/** At a shop's door, facing back up its lane to the junction. */
+export function shopPlace(shop: Shop): WorldPlace {
   const w = builtInWorld();
   const road = w.roads.find((r) => r.id === shop.road)!;
-  const leg = { road: road.id, reverse: (road.from === shop.near) !== away };
-  return { v: 2, world: w.id, leg, alongM: Math.round(shopAlong(shop, leg, road.lengthM) - SHOP_START_M), at: 0 };
+  const leg = { road: road.id, reverse: true };
+  return { v: 2, world: w.id, leg, alongM: Math.round(shopAlong(shop, leg, road.lengthM)), at: 0 };
 }
 
 const FREE_PREFIX = 'free-';
@@ -129,6 +126,8 @@ export interface NavLeg extends Leg {
 
 /** Where every way on is locked, turn round this far before the junction. */
 const TURN_BACK_M = 45;
+/** At the end of a shop's lane the rider swings round this far before its end, past the door. */
+const SHOP_TURN_FROM_END_M = 12;
 /** No turning round this close to a junction, where the road bends from one leg into the next. */
 const TURN_CLEAR_M = 85;
 /** Nor within this of the ride's start or the last turn. */
@@ -152,6 +151,8 @@ export interface JunctionOption {
   locked?: { price: number; afford: boolean };
   /** Not a way on: turn round before the junction (offered when every road on is locked). */
   turnBack?: boolean;
+  /** A bike shop's lane: picking it takes you to the shop's door, where the bike stops. */
+  shop?: boolean;
 }
 
 export interface Junction {
@@ -330,10 +331,14 @@ export class WorldNav {
   }
 
   /** Ways on from the end of a leg, left to right; then turning round, if every one of them is locked. */
-  options(leg: Leg): JunctionOption[] {
+  /**
+   * The ways on at the end of a leg. `via`: coming out of a shop's lane, the leg ridden before it,
+   * so the ways on (and which carries on along the course) are as if the rider had never stopped.
+   */
+  options(leg: Leg, via: Leg | null = null): JunctionOption[] {
     const { to } = legEnds(this.world, leg);
-    const inH = legHeading(this.world, leg, true);
-    const next = this.courseNext(leg);
+    const inH = legHeading(this.world, via ?? leg, true);
+    const next = this.courseNext(via ?? leg);
     const ways: JunctionOption[] = exits(this.world, to)
       .filter((l) => l.road !== leg.road)
       .map((l) => {
@@ -342,10 +347,20 @@ export class WorldNav {
         const road = this.world.roads.find((r) => r.id === l.road)!;
         const end = legToward(this.world, l).node;
         const starts = coursesAlong(this.world, l).map((c) => c.name);
-        return { leg: l, road: road.name, toward: end.name ?? end.id, turn, course: !!next && sameLeg(next, l), ...(starts.length ? { starts } : {}), ...this.lockOn(l.road) };
+        return {
+          leg: l,
+          road: road.name,
+          toward: end.name ?? end.id,
+          turn,
+          course: !!next && sameLeg(next, l),
+          ...(starts.length ? { starts } : {}),
+          ...(road.shop ? { shop: true } : {}),
+          ...this.lockOn(l.road),
+        };
       })
       .sort((a, b) => a.turn - b.turn);
-    if (ways.length && ways.every((o) => o.locked)) {
+    const on = ways.filter((o) => !o.shop);
+    if (on.length && on.every((o) => o.locked)) {
       const back = { road: leg.road, reverse: !leg.reverse };
       const end = legToward(this.world, back).node;
       ways.push({ leg: back, road: this.world.roads.find((r) => r.id === leg.road)!.name, toward: end.name ?? end.id, turn: Math.PI, course: false, turnBack: true });
@@ -360,13 +375,48 @@ export class WorldNav {
 
   /** What follows a leg when nobody chooses: the course if on it, else the straightest way. */
   private defaultNext(leg: Leg, sofar: readonly Leg[]): Pick<JunctionOption, 'leg' | 'turnBack'> {
+    // The end of a shop's lane: swing round past the door and ride back out.
+    if (this.isShopLane(leg.road) && !leg.reverse) return { leg: { road: leg.road, reverse: true }, turnBack: true };
     // The rest of a road that's been picked (the far side of the ring road) will be open by then.
-    const opts = this.options(leg).filter((o) => !o.locked || this.onRoad(sofar, o.leg.road));
+    // A shop's lane is only ever taken when picked.
+    const opts = this.options(leg, this.cameIn(leg, sofar)).filter((o) => !o.shop && (!o.locked || this.onRoad(sofar, o.leg.road)));
     const c = opts.find((o) => o.course);
     if (c) return c;
     // A dead end: turn round.
     if (!opts.length) return { leg: { road: leg.road, reverse: !leg.reverse } };
     return opts.reduce((a, b) => (Math.abs(b.turn) < Math.abs(a.turn) ? b : a));
+  }
+
+  isShopLane(road: string): boolean {
+    return !!this.world.roads.find((r) => r.id === road)?.shop;
+  }
+
+  /** Coming back out of a shop's lane: the leg ridden before going in, if any. `legs` ends with `leg`. */
+  private cameIn(leg: Leg, legs: readonly Leg[]): Leg | null {
+    if (!leg.reverse || !this.isShopLane(leg.road)) return null;
+    for (let i = legs.length - 1; i > 0; i--) {
+      if (!sameLeg(legs[i]!, leg)) continue;
+      const before = legs[i - 2];
+      return legs[i - 1]?.road === leg.road && before && !this.isShopLane(before.road) ? before : null;
+    }
+    return null;
+  }
+
+  /**
+   * Ride distance of the next shop door ahead of d, while on the way down its lane (or about to
+   * turn into it): where the bike is brought to a stop. Null otherwise.
+   */
+  doorAhead(d: number): number | null {
+    for (const l of this.legs) {
+      if (l.startD + l.lengthM < d) continue;
+      if (l.startD > d + 200) break;
+      if (l.reverse || !this.isShopLane(l.road)) continue;
+      const shop = worldShops(this.world).find((s) => s.road === l.road);
+      if (!shop) continue;
+      const door = l.startD + shop.atM - l.beginM;
+      if (door >= d - 0.5) return door;
+    }
+    return null;
   }
 
   /** Whether these legs include any part of a road. */
@@ -385,7 +435,7 @@ export class WorldNav {
       return;
     }
     const lengthM = legLength(this.world, last);
-    last.toM = Math.max((last.fromM ?? 0) + 1, lengthM - TURN_BACK_M);
+    last.toM = Math.max((last.fromM ?? 0) + 1, lengthM - (this.isShopLane(last.road) ? SHOP_TURN_FROM_END_M : TURN_BACK_M));
     legs.push({ ...to.leg, fromM: lengthM - last.toM });
   }
 
@@ -442,7 +492,7 @@ export class WorldNav {
     const leg = this.legs[k]!;
     const atD = leg.startD + legLength(this.world, leg) - leg.beginM;
     if (atD - d > JUNCTION_NOTICE_M) return null;
-    const options = this.options(leg);
+    const options = this.options(leg, this.cameIn(leg, this.legs.slice(0, k + 1)));
     if (options.length < 2) return null;
     const next = this.legs[k + 1] ?? this.defaultNext(leg, this.legs).leg;
     const choice = Math.max(0, options.findIndex((o) => sameLeg(o.leg, next)));
