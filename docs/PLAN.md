@@ -71,7 +71,7 @@
    - default ride mode
 7. **Android app for Bluetooth (Dec 2026).**
    - Since an Android 17 update, Chromium on Android can't turn on the Tacx Neo's FE-C notifications. Native apps can.
-   - A thin Capacitor app ([`neutron/android`](https://git.example.org/neutron/android)) opens the server's own
+   - A thin Capacitor app (`neutron/android`, a separate repo) opens the server's own
      client in a WebView, so it has the same origin, API, IndexedDB and update flow as the PWA. Client updates still
      ship by deploying the server.
    - Only Bluetooth changes: `packages/devices/src/bluetooth.ts` gives the device classes `navigator.bluetooth` in a

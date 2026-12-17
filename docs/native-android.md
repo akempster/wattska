@@ -1,7 +1,7 @@
 # Native Android shell
 
 Status: built 2026-12-08; first hardware check passed the same day (see step 4). The shell app is its own repo,
-[`neutron/android`](https://git.example.org/neutron/android) (build, install and server settings are in its README).
+`neutron/android` (build, install and server settings are in its README).
 The adapter is `packages/devices/src/bluetooth.ts` here.
 
 ## As built (2026-12-08)
@@ -21,7 +21,7 @@ The adapter is `packages/devices/src/bluetooth.ts` here.
 - **Traces and bug reports** say which path was used: trace header `shell: native | browser`, and a *Bluetooth* line
   in Settings → About.
 - **Shell.** Capacitor 8.6, app id `uk.neutron.trainer`. The server URL is set at build time (`NEUTRON_SHELL_URL`,
-  default `https://neutron.home.example.org`, https only) and can be changed in the app: long-press the icon →
+  for example `https://neutron.home.example.org`; https only) and can be changed in the app: long-press the icon →
   *Change server*. The same dialog offers *Retry* when the server can't be reached. `allowNavigation` and the bridge
   are limited to that host. The app also trusts user-installed CAs, so the internal-CA deploy option works.
 - **Not done yet:** the plugin version in the trace header, and the rest of the hardware run (step 4).

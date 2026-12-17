@@ -64,7 +64,7 @@ Caddy gets a Let's Encrypt certificate by creating a temporary TXT record throug
 2. In `.env`:
    ```bash
    NEUTRON_TLS=dns
-   CADDY_DNS_PROVIDER=ionos
+   CADDY_DNS_PROVIDER=cloudflare
    CADDY_DNS_TOKEN=<token>
    # First run only, to stay clear of Let's Encrypt's rate limits:
    ACME_CA=https://acme-staging-v02.api.letsencrypt.org/directory
@@ -166,7 +166,7 @@ If the server already runs a reverse proxy (Caddy, Traefik, nginx) with its own 
 
 Since an Android 17 update (December 2026), Chrome and Brave on Android can't run the Tacx Neo's FE-C connection.
 The Android app gets around that: it opens this server's client in a WebView and does Bluetooth through Android's own
-API. It lives in its own repo, [`neutron/android`](https://git.example.org/neutron/android); its README has the
+API. It lives in its own repo, `neutron/android`; its README has the
 details.
 
 - **Nothing to deploy for it.** The app loads the client from this server, so client changes reach it with a normal
