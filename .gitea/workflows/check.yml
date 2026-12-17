@@ -1,0 +1,40 @@
+# Checks on every push to main (NEU-36): typecheck, unit tests and the client build, then the
+# end-to-end tests in a real browser. Runs in Gitea Actions, in plain Node containers, so it
+# needs nothing installed on the runner but Docker.
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    container: node:24-bookworm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # tags too, so the build's version reads as it does locally
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx vitest run
+      - run: npm run build
+
+  e2e:
+    needs: check
+    runs-on: ubuntu-latest
+    container: node:24-bookworm
+    env:
+      # Playwright's own Chromium; locally the tests use the installed Chrome.
+      PW_CHANNEL: chromium
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e

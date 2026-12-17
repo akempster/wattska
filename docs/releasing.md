@@ -49,3 +49,12 @@ So, when choosing the next version:
    git push origin main --follow-tags
    ```
 5. Deploy: on the server, `git pull`, `npm run docker:build`, `docker compose up -d`.
+
+## Checks on every push
+
+`.gitea/workflows/check.yml` runs in Gitea Actions on every push to `main` (and on pull requests, or by hand from the Actions tab):
+
+1. **check:** `npm ci`, typecheck, unit tests (`vitest run`) and the client build.
+2. **e2e:** if that passes, the Playwright tests in Playwright's own Chromium (`PW_CHANNEL=chromium`), about a minute.
+
+Both jobs run in plain `node:24-bookworm` containers, so the runner only needs Docker and a runner registered for the repo's owner with the `ubuntu-latest` label. Before deploying, check the commit's status is green.
