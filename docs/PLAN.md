@@ -35,7 +35,7 @@
  └───────────────┬──────────────────────────────────────────────────────────────────────┘
                  │ HTTPS REST + WebSocket (RideSnapshot stream, 10–20 Hz)
  ┌───────────────▼─────────── Server (Docker) ──────────────────────────────────────────┐
- │ PWA static files · REST API · SQLite + /data (fit, routes, traces, dem-cache)        │
+ │ PWA static files · REST API · files in /data (fit, routes, traces, dem-cache)        │
  │ Route worker (GPX/FIT → DEM → grade) · WS relay · integrations (Home Assistant fan)  │
  └───────────────┬──────────────────────────────────────────────────────────────────────┘
                  │ WS (RideSnapshot)                    WebRTC video (optional)
@@ -113,20 +113,23 @@ Keeping `RideSnapshot` and the server API language-neutral (JSON, documented in 
 
 **Chosen stack** (confirmed 2026-12-04; C++ may come later as a render node, WASM or shaders):
 - Client: TypeScript, Vite, Preact (+ signals), Three.js and Canvas2D.
-- Server: Node 24 + Fastify + SQLite.
+- Server: Node 24 + Fastify. Storage is JSON indexes and plain files in `/data`, written atomically; SQLite can
+  replace the indexes if they outgrow that.
 - `@garmin/fitsdk` for FIT; Vitest and Playwright for tests.
-- pnpm monorepo, one Docker image.
+- npm workspaces monorepo, one Docker image.
 
 ### Repo layout
 
 ```
-apps/client      PWA: pairing, ride screen, views, setups
-apps/server      Fastify API, WS relay, route worker, integrations
-packages/core    physics, ride loop, control loop, FIT, ghosts (pure TS)
-packages/devices FTMS, HR, CSC, CP, Simulator, Replay, trace format
-packages/routes  GPX/FIT parsing, smoothing, DEM sampling, segments
-docker/          Dockerfile, compose.yaml, .env.example (no real values)
-docs/            PLAN.md, protocol.md, hardware-checklist.md
+apps/client      PWA: pairing, ride screen, views, setups; app state in src/store/ (one module per area)
+apps/server      Fastify API, live relay (SSE), file store, MQTT for Home Assistant
+packages/core    physics, ride loop, control loop, FIT, ghosts, routes, the world, exploring (pure TS)
+packages/devices FTMS, FE-C, HR, CSC, CP, Zwift Click, Simulator, Replay, trace format
+docker/          Dockerfile, Caddyfile (compose.yaml and .env.example sit at the root; no real values)
+docs/            PLAN.md, protocol.md, world.md, deploy.md, releasing.md, native-android.md,
+                 home-assistant.md, hardware-checklist.md
+e2e/             Playwright ride tests
+.gitea/          Gitea Actions workflow: checks on every push
 ```
 
 ## 4. Core modules
@@ -171,7 +174,7 @@ docs/            PLAN.md, protocol.md, hardware-checklist.md
 
 ### Server
 
-- **REST:** profile, setups, rides, routes, traces, stats.
+- **REST:** profile, setups, rides, routes, traces, stats, exploration (Gels and unlocked roads).
 - **Live relay:** `POST /api/live` from the ride client, `GET /api/live/stream` (Server-Sent Events) to watchers; see `docs/protocol.md`. A WebSocket for signalling and remote controls may come later.
 - **Rider profile** (weight, height and so on) lives in the server's `/data` and is editable in the UI. Before that UI exists, it is seeded from `.env`. It is never in the repo.
 - **Auth:** none. LAN or VPN only.
@@ -211,17 +214,25 @@ docs/            PLAN.md, protocol.md, hardware-checklist.md
 
 **Drop order if short on time:** gamepad → GPX import → ride list → Caddy/TLS (fall back to the Chrome flag).
 
-### Status (11 Dec 2026)
+### Status (17 Dec 2026)
 
-M0 shipped on 8 Dec and is deployed on the home server, ridden from the Android app. Much of M1 and M2 came
-forward after it. ✅ done · ◐ partly done · ☐ not started.
+M0 shipped on 8 Dec. The server runs in Docker behind HTTPS on a home server, and the bike is ridden from the Android
+app. Much of M1, M2 and M3 came forward after it: rides now happen in a connected world, Neutron Valley
+([world.md](world.md)). v0.1.0 was released on 4 Dec; everything since is in the changelog's Unreleased section, to
+go out as v0.2.0 (not cut yet). ✅ done · ◐ partly done · ☐ not started.
+
+- ✅ M0, "Basically works" (above).
 
 ### M1 — Daily driver
 
 - ✅ Setups editor and rider profile UI.
-- ☐ DEM elevation correction and route library. GPX/FIT import with smoothed GPS altitude works today.
+- ☐ DEM elevation correction and route library. GPX/FIT import with smoothed GPS altitude works today. The eight
+  standalone routes were replaced by Neutron Valley's courses; your own GPX routes stay locked until the second
+  region (NEU-17) unless everything is unlocked in Settings.
 - ✅ ERG workouts (.zwo, ramp test, 20-minute FTP test) with a heart-rate cap.
-- ☐ HA fan control.
+- ◐ HA fan control, built differently: the server publishes the live ride to Home Assistant as MQTT sensors with
+  discovery (NEU-7), so the fan can be a Home Assistant automation on them. The automation itself is still to do
+  (NEU-38).
 - ✅ Stand-up prompts.
 - ✅ Ride history with a power curve and personal bests.
 - ◐ Windows laptop client: the Watch page and the browser PWA should work in Chrome or Edge; not yet checked on the laptop.
@@ -236,14 +247,20 @@ forward after it. ✅ done · ◐ partly done · ☐ not started.
   out), in 2D or 3D. The **remote render node** with a WebRTC viewer is not built; it may not be needed now that
   any browser can render View B itself.
 - ☐ Phone as remote.
-- ☐ **Navigation** (NEU-4): switch lanes with Left/Right; an option to follow the racing line automatically; junctions
-  where Left/Right picks the next course mid-ride.
+- ✅ **Navigation** (NEU-4): lanes and a racing line in the 3D view; Neutron Valley's road network, where Left/Right
+  (or a tap) picks the way on at each junction; a village ring road (NEU-15), courses in reverse, turning round
+  (NEU-18) and a map of the valley (NEU-19). Junctions where your own GPX routes cross are not done.
 
 ### M3 — Progression
 
-- ◐ Gamification: the Career page has levels, XP and achievements. More design to come.
-- ☐ View C atlas hub.
-- ☐ More scenery variety in View B, and courses with tighter corners (NEU-5).
+- ◐ Gamification: the Career page has levels, XP and achievements. Rides earn **Gels**, spent mid-ride to unlock
+  roads behind barriers (NEU-16, NEU-24). **Bike shops** change how you and your bike look, with items unlocked by
+  career level (NEU-14, NEU-22). A second region (NEU-17) is not built.
+- ◐ View C atlas hub: not built as a view of its own, but the fog of war is there as mist over country you haven't
+  ridden, in the 3D view and on the valley maps, cleared by riding (NEU-16).
+- ✅ More scenery variety in View B (fields, animals, hedgerows, time of day and weather, skyline movement), and
+  courses with tighter corners: the hairpins (NEU-5). Courses start and finish at the village gate they leave by
+  (NEU-25).
 
 ### M4 — Polish and reach
 
@@ -252,12 +269,11 @@ forward after it. ✅ done · ◐ partly done · ☐ not started.
 - ☐ Strava API upload (today: download the FIT and upload it by hand).
 - ☐ Optional native or C++ render node.
 - ☐ OSM features.
-- ☐ Open-source release prep: licence, scrubbed history check.
+- ◐ Open-source release prep: home hostnames are out of the docs (NEU-26); licence and scrubbed history check to do.
 
 ### Ideas (to research or decide)
 
-- Garmin Edge 1040 as the sensor hub, reporting to the server (NEU-6).
-- Fan control in Home Assistant, from the ride's MQTT sensors ([home-assistant.md](home-assistant.md)).
+- ~~Garmin Edge 1040 as the sensor hub, reporting to the server~~: decided against (NEU-6).
 - A parent "garage" app (NEU-8).
 
 The working list of bugs and ideas lives in the home Vikunja, project **Neutron** (NEU).
@@ -269,7 +285,9 @@ The working list of bugs and ideas lives in the home Vikunja, project **Neutron*
 | Physics, control loop, FIT | Vitest; golden FIT files decoded with the official SDK; property tests |
 | Protocol parsers | Byte fixtures from the FTMS spec; scrubbed snippets from real traces |
 | Ride flow | Playwright with the Simulator: pair → ride → finish → valid FIT |
+| World | A fingerprint test pins down Neutron Valley's shape, so a change to the valley is made on purpose (NEU-35; [world.md](world.md)) |
 | Real hardware | `docs/hardware-checklist.md`: a scripted 15-minute session, with the trace uploaded to the server |
+| Every push | Gitea Actions (`.gitea/workflows/check.yml`): typecheck, unit tests and the client build, then the Playwright tests (NEU-36) |
 
 ## 7. Risks
 
