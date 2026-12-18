@@ -1,9 +1,9 @@
 import type { ReadonlySignal } from '@preact/signals';
-import { useEffect, useMemo, useRef } from 'preact/hooks';
-import { builtInWorld, ExploredGrid, isFreeRide, isRoadOpen, lockableRoads, roadPrice, pathPose, routePath, WorldNav, type RideSnapshot, type Route, type WorldPlace } from '@neutron/core';
-import { exploration, mapOpen, refreshExploration, snap } from '../../store.ts';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { builtInWorld, CURRENCY, ExploredGrid, fmtCurrency, isFreeRide, isRoadOpen, lockableRoads, roadById, roadPrice, pathPose, routePath, WorldNav, type RideSnapshot, type Route, type WorldPlace } from '@neutron/core';
+import { buyRoads, exploration, gelBalance, mapOpen, refreshExploration, snap } from '../../store.ts';
 import { DistanceFollower } from '../follow.ts';
-import { aheadLine, drawMap, fitWorld, followRider, legsLine, mapWorld, MistLayer, riddenPath, type MapLayers, type MapView } from './draw.ts';
+import { aheadLine, drawMap, fitWorld, followRider, legsLine, mapWorld, MistLayer, riddenPath, toScreen, type MapLayers, type MapView } from './draw.ts';
 
 /** Mist over what saved rides haven't reached. None with everything unlocked. */
 function savedMist(): MistLayer | null {
@@ -178,6 +178,8 @@ function OpenMap({ route, source }: { route: Route; source: ReadonlySignal<RideS
 /** On the start screen: the chosen course, or where a free ride will start from. */
 export function CourseMap({ routeId, place }: { routeId: string; place: WorldPlace }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const shownView = useRef<MapView | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
   const done = useRidden();
   const prices = usePrices();
   const world = builtInWorld();
@@ -199,17 +201,37 @@ export function CourseMap({ routeId, place }: { routeId: string; place: WorldPla
     const locked = v ? world.roads.filter((r) => !isRoadOpen(world, v, r.id)).map((r) => r.id) : [];
     const draw = () => {
       const c = sized(cv);
-      if (c) drawMap(c.ctx, c.w, c.h, c.dpr, m, fitWorld(m.bounds, c.w, c.h, 26), { ridden: done, course, start, mist, locked, prices, names: true });
+      if (!c) return;
+      shownView.current = fitWorld(m.bounds, c.w, c.h, 26);
+      drawMap(c.ctx, c.w, c.h, c.dpr, m, shownView.current, { ridden: done, course, start, mist, locked, prices, names: true });
     };
     draw();
     const watch = new ResizeObserver(draw);
     watch.observe(cv);
     return () => watch.disconnect();
   }, [routeId, done, prices, free ? `${place.leg.road}${place.leg.reverse}${place.alongM}` : '']);
+  // Tapping a price tag offers to buy that road.
+  const tap = (e: MouseEvent) => {
+    const v = shownView.current;
+    if (!v || !prices) return;
+    const box = (e.currentTarget as HTMLCanvasElement).getBoundingClientRect();
+    const x = e.clientX - box.left;
+    const y = e.clientY - box.top;
+    let best: string | null = null;
+    let bestD = 28; // px: a fingertip round the tag
+    for (const id of prices.keys()) {
+      const pts = roadById(world, id).pts;
+      const p = toScreen(v, pts[Math.floor(pts.length / 2)]!);
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (d < bestD) [best, bestD] = [id, d];
+    }
+    setPicked(best);
+  };
   if (!shown) return null;
   return (
     <figure class="course-map">
-      <canvas ref={ref} class="map-canvas" role="img" aria-label={free ? 'Map of the valley, with where the free ride starts' : 'Map of the valley, with this course marked'} />
+      {picked && prices?.has(picked) && <BuyRoad road={picked} close={() => setPicked(null)} />}
+      <canvas ref={ref} class="map-canvas" onClick={tap} role="img" aria-label={free ? 'Map of the valley, with where the free ride starts' : 'Map of the valley, with this course marked'} />
       <figcaption class="map-key">
         {free ? (
           <span>
@@ -224,5 +246,35 @@ export function CourseMap({ routeId, place }: { routeId: string; place: WorldPla
         <RiddenNote />
       </figcaption>
     </figure>
+  );
+}
+
+/** Buy one road off the map, after a tap on its price. */
+function BuyRoad({ road, close }: { road: string; close: () => void }) {
+  const v = exploration.value;
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  if (!v) return null;
+  const w = builtInWorld();
+  const price = roadPrice(w, road, v.unlocked.length);
+  const afford = price <= gelBalance.value;
+  const buy = async () => {
+    setBusy(true);
+    const why = await buyRoads([road]);
+    setBusy(false);
+    if (why) setErr(why);
+    else close();
+  };
+  return (
+    <div class="lock-note">
+      🔒 <b>{roadById(w, road).name}</b>: {fmtCurrency(price)}. You have {gelBalance.value}.
+      {err && <div class="hint">{err}</div>}
+      <div class="btns">
+        <button class="primary" disabled={!afford || busy} onClick={buy}>
+          {afford ? `Unlock for ${fmtCurrency(price)}` : `Not enough ${CURRENCY.many}`}
+        </button>
+        <button onClick={close}>Cancel</button>
+      </div>
+    </div>
   );
 }

@@ -2,6 +2,7 @@
 import { computed, signal } from '@preact/signals';
 import {
   builtInWorld,
+  CURRENCY,
   exits,
   type ExplorationView,
   fmtCurrency,
@@ -122,6 +123,28 @@ export function roadBought(u: Unlock, test: boolean): void {
   keepExploration({ ...v, unlocked: [...v.unlocked, u.road], spent: v.spent + u.price, balance: v.balance - u.price });
   localStorage.setItem(UNSENT_KEY, JSON.stringify([...(stored<string[]>(UNSENT_KEY) ?? []), u.road]));
   void refreshExploration();
+}
+
+/**
+ * Buy roads off the map, outside a ride: one at a time, cheapest price first as each makes the
+ * next dearer. Needs the server (it holds the balance). Says what went wrong, or null.
+ */
+export async function buyRoads(roads: string[]): Promise<string | null> {
+  if (!exploration.value) return 'Not connected to the server.';
+  const w = builtInWorld();
+  try {
+    for (const road of roads) {
+      if (!roadOpen(road) && !(await api.unlockRoad(road))) {
+        return `Not enough ${CURRENCY.many} for ${roadById(w, road).name}${rideUnsaved() ? ' until the last ride is saved' : ''}.`;
+      }
+      log(`unlocked ${roadById(w, road).name} from the map`);
+    }
+    return null;
+  } catch {
+    return 'Not connected to the server: try again when it is.';
+  } finally {
+    await refreshExploration();
+  }
 }
 
 /** Lock everything again, or open it all. */

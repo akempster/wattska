@@ -194,6 +194,7 @@ Most roads start locked, and riding earns a currency that opens them (core `expl
 - Where every way on is locked the plan turns round 45 m before the junction.
 - A test ride can open any road, for that ride only, and pays nothing.
 - Roads bought offline are kept on the device and sent later.
+- Off the bike, the start screen sells them too (`buyRoads`, needs the server): a locked course's note has a button that buys every road it still needs, and tapping a 🔒 price on its map offers that one road.
 
 **Seeing it**
 

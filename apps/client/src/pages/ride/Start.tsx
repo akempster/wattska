@@ -36,6 +36,7 @@ import {
   exploration,
   feel,
   freeStart,
+  buyRoads,
   gelBalance,
   ghostOffers,
   loadGhostOffers,
@@ -361,6 +362,8 @@ export function Setup({ go }: { go: (page: string) => void }) {
 
 /** What's in the rider's pocket, and what a locked route still needs. */
 function LockNote({ lock }: { lock: ReturnType<typeof routeLock> }) {
+  const busy = useSignal(false);
+  const err = useSignal<string | null>(null);
   const v = exploration.value;
   if (!v || v.openAll) return null;
   const w = builtInWorld();
@@ -379,10 +382,23 @@ function LockNote({ lock }: { lock: ReturnType<typeof routeLock> }) {
         🔒 Your own routes open with the second region, which isn't built yet. <a href="#settings/exploring">Unlock everything</a> to ride them now.
       </div>
     );
+  const roads = lock.roads;
+  const total = priceOfAll(w, v, roads);
+  const buyAll = async () => {
+    busy.value = true;
+    err.value = await buyRoads(roads);
+    busy.value = false;
+  };
   return (
     <div class="lock-note">
-      🔒 <b>Locked.</b> Still needs {lock.roads.map((r) => roadById(w, r).name).join(', ')}: {fmtCurrency(priceOfAll(w, v, lock.roads))} in all. You have {gelBalance.value}.
-      <div class="hint">To unlock a road, ride up to it with enough {CURRENCY.many} and pick it at the junction (tap it, or Left / Right).</div>
+      🔒 <b>Locked.</b> Still needs {lock.roads.map((r) => roadById(w, r).name).join(', ')}: {fmtCurrency(total)} in all. You have {gelBalance.value}.
+      {err.value && <div class="hint">{err.value}</div>}
+      <div class="btns">
+        <button class="primary" disabled={total > gelBalance.value || busy.value} onClick={buyAll}>
+          {total > gelBalance.value ? `Not enough ${CURRENCY.many}` : `Unlock for ${fmtCurrency(total)}`}
+        </button>
+      </div>
+      <div class="hint">Or tap a 🔒 price on the map to unlock one road, or ride up to it and pick it at the junction.</div>
     </div>
   );
 }
