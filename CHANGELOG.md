@@ -4,7 +4,17 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ## [Unreleased]
 
+The connected world arrives. **Neutron Valley** replaces the standalone routes: a valley of roads with junctions, a ring road, courses in both directions and free rides. Most of it starts locked under mist, and riding earns **Gels** to open it up, by picking a road at a junction or from the start screen's map. Also in this release:
+- three **bike shops** where you can change your look;
+- maps on the ride, Watch and start screens;
+- a much richer 3D view (time of day and weather, animals, hedges and landmarks);
+- heart-rate zones and drift;
+- Home Assistant sensors over MQTT;
+- test rides on the simulator;
+- checks on every push.
+
 ### Added
+- **Unlock roads from the start screen:** a locked course's note has an **Unlock** button that buys every road it still needs, and tapping a 🔒 price on the start screen's map offers that one road. Riding up to a road and picking it at the junction works as before.
 - **Courses start and finish at the edge of the village (NEU-25):** each valley course now has its line under an arch at the gate it leaves by, where the village meets the countryside, instead of in the middle of the village. Courses still come back through the centre to the gate, so they're the same length, except The hairpins, which goes out and back by the same gate and is now 0.5 km shorter. Bests and ghosts start again on the new courses, but your old rides stay in your history. Courses you'd already been round still count as done, so their first-time Gels aren't paid twice, and their mist stays clear. Your balance doesn't change.
 - **Gels as you ride (NEU-24):** a count of Gels to spend sits beside the round map, on the Watch screen too. A first time round a course pays out the moment you finish the lap, with a pop-up; the little every ride earns is added at the end of each lap and each stretch of a course, with a quick "+3". You can spend them straight away, on the same ride, and an unlock says what's left. The start page and the Career page show your balance too. Before, a ride's Gels only arrived once it was saved, so you set off with nothing to spend.
 - **Tap a way at a junction** to pick it, as well as Left / Right. Without a working remote there was no way to choose a road.
@@ -86,6 +96,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - `GET/PUT /api/setups`.
 
 ### Changed
+- **Zwift Click v2 right puck rides on its own (NEU-23):** by default Y shifts up, B shifts down, Z turns left and A turns right, laid out as on the puck. The Click v2's left puck stops sending presses about a minute after connecting unless Zwift has unlocked it, and the right puck doesn't. A, B, Y and Z used to pause, lap, skip the stand-up prompt and skip a workout step; those stay on the keyboard (Space, L, X, S) and can be given to any button in Settings.
 - **On-screen gear buttons are on by default**, also with a remote connected and in setups you already have. A Zwift Click v2 can stop sending presses while it still counts as connected, which left no way to shift. Turn them off per setup in Settings → Controls & remotes.
 - **Racing line at speed:** it now takes bends the way a fast rider does, from the outside edge, in to the apex, and back out to the outside edge. The faster you go, the more it swings: at climbing speed it's still the shortest way round, and from about 43 km/h it uses the whole road. The bike also points where it's going when it crosses the road.
 - **Junctions in the 3D view look like real ones:** the corner between neighbouring roads is filled to a rounded kerb with its own edge line, edge lines stop where the kerb starts instead of running into the junction, side roads end in give-way lines, the outside of a junction has a round kerb, and plain bends are marked through.
@@ -94,6 +105,14 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - **Gear shown once:** with a Zwift Click connected, the gear is in the HUD at the top; without one, shift buttons at the bottom show it and the HUD tile is hidden.
 - **Workout panel out of the way:** in the 3D view it's a slim panel (target, time left, step name, intensity) without the workout chart, so the road ahead stays visible. A countdown bar for the step runs down the right edge in portrait (bottom edge in landscape) with marks at 15, 10, 5 and 1 minutes left, and "10 minutes left" style call-outs as each passes. The 2D view keeps the chart.
 - Virtual shifting goes higher: the top gear is now about 7.5 (was 5.5), so descents no longer run out of gears at 40–55 km/h, and the pedals keep some resistance there. Gears are about 10 % apart instead of 9 %; your old top gear is now about gear 21, and rides start in gear 12, which feels like the old gear 14.
+- Default controls: Up/Down shift (harder/easier); Left/Right on the Click, arrow keys and d-pad no longer shift, and are kept for turning at junctions later.
+- Trainer difficulty now scales climbs only. Descents are sent in full, so the trainer's motor can keep the flywheel turning when you coast.
+- Trainer feel and stand-up prompt settings are now part of the active setup (carried over from earlier per-device settings).
+- Bluetooth connects now time out after 20 s with a hint (the device is usually held by another app) instead of hanging; they run one at a time, and each step (link up, services, ready) is logged to the trace.
+- Bluetooth devices get a 1 s pause after the link comes up before any requests. This made a Garmin HRM 200 work on Android Chrome; without it, heart-rate notifications never started. HR and cadence sensors also stay connected if Chrome doesn't confirm notifications, and log whether data arrives.
+- A trainer used for two roles (e.g. also as the cadence sensor, or FTMS then FE-C) shares one link; disconnecting one role no longer drops the other.
+- `npm run dev` stops with a clear message if its ports are taken or either process dies, and prints the server's version when it is up.
+- **For developers:** every push to `main` runs the typecheck, unit tests, build and browser tests in Gitea Actions (`.gitea/workflows/check.yml`). A test records the valley's shape, so a change to a road that would reset bests and ghosts is caught. The client store, the 3D scene, the ride screen and the server's routes are split into smaller files, with no change in behaviour.
 
 ### Fixed
 - Trees standing on the asphalt in the wide corners of junctions (two at Willows), and signposts standing in the road at the ring road's gates.
@@ -119,15 +138,6 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - Tacx trainer that accepts the Bluetooth link but never confirms data: no pause after link-up any more (the Neo connected straight away without one), and if Chrome doesn't confirm notifications the app waits 6 s for trainer data before giving up, since they may be on anyway, and sends nothing to the trainer until data flows (writes queue behind the stalled request and hang too). The final error now also points at a stale or missing Android pairing. Any sensor that still never sends data: the app drops the link, waits 3 s and connects once more by itself. If that stalls too, the error names the usual causes (another app, device or browser tab using the trainer) and how to free it.
 - Route profile: a road at exactly 5 % no longer flickers between yellow and orange, and the ground no longer shows thin vertical stripes.
 - Zwift Click v2 battery level (protobuf field 2) and repeated "unknown message" log lines; Z (bit 7) is mapped, and any unmapped button shows as `bitN` on the Devices page.
-
-### Changed
-- Default controls: Up/Down shift (harder/easier); Left/Right on the Click, arrow keys and d-pad no longer shift, and are kept for turning at junctions later.
-- Trainer difficulty now scales climbs only. Descents are sent in full, so the trainer's motor can keep the flywheel turning when you coast.
-- Trainer feel and stand-up prompt settings are now part of the active setup (carried over from earlier per-device settings).
-- Bluetooth connects now time out after 20 s with a hint (the device is usually held by another app) instead of hanging; they run one at a time, and each step (link up, services, ready) is logged to the trace.
-- Bluetooth devices get a 1 s pause after the link comes up before any requests. This made a Garmin HRM 200 work on Android Chrome; without it, heart-rate notifications never started. HR and cadence sensors also stay connected if Chrome doesn't confirm notifications, and log whether data arrives.
-- A trainer used for two roles (e.g. also as the cadence sensor, or FTMS then FE-C) shares one link; disconnecting one role no longer drops the other.
-- `npm run dev` stops with a clear message if its ports are taken or either process dies, and prints the server's version when it is up.
 
 ### Removed
 - **The eight standalone routes** (Flat loop, Rolling hills, The Climb, Valley loop, Coast road, Two climbs, Hill repeats, Endurance ramble). Rides already done on them are kept, with their stats and bests. A setup that used one now starts on River and coast.
