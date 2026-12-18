@@ -4,6 +4,8 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-18
+
 The connected world arrives. **Neutron Valley** replaces the standalone routes: a valley of roads with junctions, a ring road, courses in both directions and free rides. Most of it starts locked under mist, and riding earns **Gels** to open it up, by picking a road at a junction or from the start screen's map. Also in this release:
 - three **bike shops** where you can change your look;
 - maps on the ride, Watch and start screens;
