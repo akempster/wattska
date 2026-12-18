@@ -2,13 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { actionFor, bindingsFor, keyCode, normaliseBindings, normaliseSetup } from '../src/index.ts';
 
 describe('control bindings', () => {
-  it('defaults: Click up/down shift, left/right kept for navigation, A/B/Y/Z as before', () => {
+  it('defaults: Click up/down shift, left/right steer, Y/B shift and Z/A steer', () => {
     expect(actionFor({}, 'click:up')).toBe('up');
     expect(actionFor({}, 'click:down')).toBe('down');
     expect(actionFor({}, 'click:left')).toBe('turn-left');
     expect(actionFor({}, 'click:right')).toBe('turn-right');
-    expect(actionFor({}, 'click:a')).toBe('pause');
-    expect(actionFor({}, 'click:z')).toBe('skip');
+    expect(actionFor({}, 'click:y')).toBe('up');
+    expect(actionFor({}, 'click:b')).toBe('down');
+    expect(actionFor({}, 'click:z')).toBe('turn-left');
+    expect(actionFor({}, 'click:a')).toBe('turn-right');
     expect(actionFor({}, 'key:ArrowLeft')).toBe('turn-left');
     expect(actionFor({}, 'click:bit9')).toBeNull();
   });

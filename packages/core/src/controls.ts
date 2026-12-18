@@ -30,8 +30,8 @@ export type Bindings = Record<string, ControlActionId>;
 export const inputId = (source: InputSource, code: string | number) => `${source}:${code}`;
 
 /**
- * Defaults. Zwift controllers: up/down shift, left/right are kept for
- * navigation, A/B/Y/Z mirror a gamepad's face buttons. Keyboard and gamepad
+ * Defaults. Zwift controllers: up/down shift and left/right steer, on both
+ * the left puck's arrows and the right puck's Y/B and Z/A. Keyboard and gamepad
  * follow the same idea.
  */
 export const DEFAULT_BINDINGS: Readonly<Bindings> = {
@@ -46,10 +46,12 @@ export const DEFAULT_BINDINGS: Readonly<Bindings> = {
   'click:shiftDownRight': 'down',
   'click:left': 'turn-left',
   'click:right': 'turn-right',
-  'click:a': 'pause',
-  'click:b': 'lap',
-  'click:y': 'standup-skip',
-  'click:z': 'skip',
+  // The Click v2's right puck alone can ride (its left puck locks after a
+  // minute without Zwift): Y / B shift, Z / A steer, laid out as on the puck.
+  'click:y': 'up',
+  'click:b': 'down',
+  'click:z': 'turn-left',
+  'click:a': 'turn-right',
   // Keyboard and remotes that act as keyboards
   'key:ArrowUp': 'up',
   'key:ArrowDown': 'down',
