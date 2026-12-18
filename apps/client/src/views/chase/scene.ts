@@ -44,6 +44,7 @@ import {
   textSprite,
   trees,
   treeSpots,
+  treeTarget,
 } from './furniture.ts';
 // Moved out of this file; re-exported so tests and other views can keep importing them from here.
 export { type DetailPatch, Ground, groundMesh, groundSampler } from './ground.ts';
@@ -92,7 +93,11 @@ function sunDirection(elevDeg: number, azDeg: number, out: THREE.Vector3): THREE
 const SKY_RECHECK_MS = 5_000;
 const HILLS_RECOLOUR_MS = 60_000;
 /** Half the shadow box's width (m), and how far ahead of the rider its centre sits (most of what's seen is ahead). */
+/** One pixel's worth of space, for reading back when timing a frame. */
+const PIXEL = new Uint8Array(4);
 const SHADOW_HALF = 32;
+/** Ultra's trees, as a multiple of High's. */
+const ULTRA_TREES = 1.5;
 const SHADOW_AHEAD = 16;
 
 /**
@@ -183,6 +188,10 @@ export class ChaseScene {
   private camPos: THREE.Vector3 | null = null;
   private camLook = new THREE.Vector3();
   private disposables: { dispose(): void }[] = [];
+  /** How many trees High draws (Ultra draws them all). */
+  private treesHigh = 0;
+  /** Frames still to time for `drawTime`, the times so far, and who's waiting for the answer. */
+  private timing: { left: number; ms: number[]; done: (ms: number | null) => void } | null = null;
 
   private canvas: HTMLCanvasElement;
   private route: Route;
@@ -301,7 +310,9 @@ export class ChaseScene {
     // Nor do they hide the bike shops.
     const shops = (scenery?.landmarks ?? []).filter((l) => l.kind === 'bike-shop');
     const noTrees = (x: number, z: number) => shops.some((l) => Math.hypot(l.x - x, l.z - z) < 32) || inOrchard(x, z);
-    this.trees = trees(treeSpots(this.ground, roadLen, seed, scenery ? noTrees : undefined));
+    // Half as many trees again for Ultra; the levels below draw the first of them, as they always did.
+    this.trees = trees(treeSpots(this.ground, roadLen, seed, scenery ? noTrees : undefined, ULTRA_TREES));
+    this.treesHigh = Math.min(this.trees.userData.total as number, treeTarget(roadLen));
     // Finer ground round the bridge and the mill, so the river shows under the road.
     const patches: DetailPatch[] = [];
     const bridges: { x: number; z: number; r: number }[] = [];
@@ -429,12 +440,17 @@ export class ChaseScene {
     }
     if (this.scenery) this.scenery.detail.forEach((g, i) => (g.visible = i <= q.detail));
     const total = (this.trees.userData.total as number) ?? 0;
-    const share = q.detail === 2 ? 1 : q.detail === 1 ? 0.7 : 0.45;
-    for (const c of this.trees.children) if (c instanceof THREE.InstancedMesh) c.count = Math.round(total * share);
+    const count = q.detail === 3 ? total : Math.round(this.treesHigh * (q.detail === 2 ? 1 : q.detail === 1 ? 0.7 : 0.45));
+    for (const c of this.trees.children) if (c instanceof THREE.InstancedMesh) c.count = count;
     this.fogFar = q.fogFar;
     (this.scene.fog as THREE.Fog).far = q.fogFar * (this.look?.fogFarScale ?? 1);
-    this.detailView = [350, 600, 900][q.detail] ?? 600;
+    this.detailView = [350, 600, 900, 1300][q.detail] ?? 600;
     this.dprCap = q.maxDpr;
+  }
+
+  /** The phone's thermal headroom, for the quality governor (see QualityGovernor.heat). */
+  heat(headroom: number | undefined): void {
+    this.quality.heat(headroom);
   }
 
   /** The quality level drawn now (for the HUD or debugging). */
@@ -718,6 +734,9 @@ export class ChaseScene {
     }
 
     // Backdrop with a far reach, then the world on top, clipped just past the fog (beyond it is all haze).
+    // When timing a frame, start from an idle GPU so the time is this frame's alone.
+    if (this.timing) this.renderer.getContext().finish();
+    const t0 = performance.now();
     const cam = this.camera;
     cam.near = 10;
     cam.far = 9000;
@@ -729,9 +748,34 @@ export class ChaseScene {
     cam.updateProjectionMatrix();
     this.renderer.clearDepth();
     this.renderer.render(this.scene, cam);
+    if (this.timing) this.timeDraw(t0);
+  }
+
+  /**
+   * How long drawing a frame takes the device (ms, the median of a few), or null if it can't
+   * be timed. The frame rate alone can't say: it is held to the screen's refresh rate, so a
+   * frame that takes 5 ms and one that takes 15 ms both show 60 fps. Each timed frame waits for
+   * the GPU before and after drawing, so this is for an occasional reading, not every frame.
+   */
+  drawTime(frames = 5): Promise<number | null> {
+    this.timing?.done(null);
+    return new Promise((done) => (this.timing = { left: frames, ms: [], done }));
+  }
+
+  private timeDraw(t0: number): void {
+    const t = this.timing!;
+    // Reading a pixel back waits until the GPU has finished drawing this frame.
+    this.renderer.getContext().readPixels(0, 0, 1, 1, WebGL2RenderingContext.RGBA, WebGL2RenderingContext.UNSIGNED_BYTE, PIXEL);
+    t.ms.push(performance.now() - t0);
+    if (--t.left > 0) return;
+    this.timing = null;
+    const ms = t.ms.sort((a, b) => a - b);
+    t.done(ms[Math.floor(ms.length / 2)]!);
   }
 
   dispose(): void {
+    this.timing?.done(null);
+    this.timing = null;
     this.scenery?.dispose();
     this.mist?.dispose();
     this.skyTex?.dispose();

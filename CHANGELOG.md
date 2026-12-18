@@ -4,6 +4,17 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ## [Unreleased]
 
+### Added
+- **Ultra 3D quality:** two levels above High:
+  - **More scenery:** half as many trees again, hedges, fields and animals drawn out to 1.3 km (was 900 m), and a 3.4 km view (was 2.6 km).
+  - **Full resolution:** the same scenery at the screen's full resolution (up to 3×).
+
+  On Auto, the 3D view climbs to Ultra when frames come fast enough and drops back if they slow down. It can also be fixed in Settings.
+- **Draw time in the trace:** every 30 s the 3D log says how long a frame takes to draw and how much of the frame that is ("60 fps at High · draw 9.8 ms (59% of a frame)"). The frame rate alone stops at the screen's 60 fps, so it couldn't show how much room is left.
+
+### Changed
+- **3D quality minds the phone's heat:** on Auto it doesn't step up while Android says the phone is warm (thermal headroom 0.75 or more), and steps down a level when it's hot (0.9).
+
 ## [0.2.0] - 2026-12-18
 
 The connected world arrives. **Neutron Valley** replaces the standalone routes: a valley of roads with junctions, a ring road, courses in both directions and free rides. Most of it starts locked under mist, and riding earns **Gels** to open it up, by picking a road at a junction or from the start screen's map. Also in this release:

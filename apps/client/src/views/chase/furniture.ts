@@ -72,10 +72,17 @@ export function junctions(world: World, g: Ground): THREE.Object3D {
   return group;
 }
 
-/** Where wild trees stand: off the roads and junctions, out of the water, thinning out up high. */
-export function treeSpots(g: Ground, lengthM: number, seed: number, skip?: (x: number, z: number) => boolean): { x: number; y: number; z: number; s: number; c: number }[] {
+/** How many trees High draws for this much road. */
+export const treeTarget = (lengthM: number) => Math.min(12000, Math.round(lengthM * 0.35) + 1500);
+
+/**
+ * Where wild trees stand: off the roads and junctions, out of the water, thinning out up high.
+ * `more` asks for that many times the usual number: the first ones are the same trees as without
+ * it, so a level that draws fewer shows exactly the woods it always did.
+ */
+export function treeSpots(g: Ground, lengthM: number, seed: number, skip?: (x: number, z: number) => boolean, more = 1): { x: number; y: number; z: number; s: number; c: number }[] {
   // Most trees go where you can see them: within a few hundred metres of the road.
-  const want = Math.min(12000, Math.round(lengthM * 0.35) + 1500);
+  const want = Math.round(treeTarget(lengthM) * more);
   const rnd = seededRandom(seed ^ 0x5eed);
   const spots: { x: number; y: number; z: number; s: number; c: number }[] = [];
   for (let tries = 0; spots.length < want && tries < want * 6; tries++) {

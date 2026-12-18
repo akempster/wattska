@@ -73,7 +73,9 @@ export function ChaseView({
           tracer.event('3d', msg);
           void readPhone().then((p) => {
             const phone = describePhone(p);
-            if (phone && !gone) tracer.event('3d', `Phone at start: ${phone}`);
+            if (gone) return;
+            sc.heat(p.headroom);
+            if (phone) tracer.event('3d', `Phone at start: ${phone}`);
           });
         }
         sc.onQuality = (q, fps) => {
@@ -89,10 +91,13 @@ export function ChaseView({
           setQuality({ name: describeLevel(sc.qualityLevel).name, dpr: sc.qualityLevel.maxDpr, auto: sc.qualityAuto, fps: sc.fps });
           if (++ticks % 60 === 0) {
             const at = `${sc.fps} fps at ${describeLevel(sc.qualityLevel).name}`;
-            void readPhone().then((p) => {
+            void Promise.all([readPhone(), sc.drawTime()]).then(([p, ms]) => {
               if (gone) return;
+              sc.heat(p.headroom);
               const phone = describePhone(p);
-              tracer.event('3d', phone ? `${at} · ${phone}` : at);
+              // How much of each frame the drawing takes: the headroom a steady 60 fps hides.
+              const draw = ms == null ? '' : ` · draw ${ms.toFixed(1)} ms (${Math.round((ms * sc.fps) / 10)}% of a frame)`;
+              tracer.event('3d', `${at}${draw}${phone ? ` · ${phone}` : ''}`);
               // A change in heat goes to the ride log too, so it shows without a trace.
               if (p.heat != null && p.heat !== lastHeat) {
                 if (lastHeat != null || p.heat > 0) log(`Phone heat: ${heatName(p.heat)} (${at})`);

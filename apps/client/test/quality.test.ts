@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LEVELS, QualityGovernor, startTier } from '../src/views/chase/quality.ts';
+import { firstOf, HOT_HEADROOM, LEVELS, QualityGovernor, startTier, WARM_HEADROOM } from '../src/views/chase/quality.ts';
 
 const desktop = { coarse: false, cores: 16, memoryGb: 8, gpu: 'NVIDIA GeForce RTX 3070' };
 const phone = { coarse: true, cores: 8, memoryGb: 6, gpu: 'Mali-G78' };
@@ -50,7 +50,7 @@ describe('3D quality', () => {
     // Fine at this level, too slow one up: it should not keep bouncing.
     let changes = 0;
     for (let s = 0; s < 300; s++) {
-      const ms = g.index < 2 ? 30 : 15;
+      const ms = g.index < firstOf('high') + 2 ? 30 : 15;
       for (let t = 0; t < 1000; t += ms) if (g.frame(ms)) changes++;
     }
     expect(changes).toBeLessThan(10);
@@ -60,7 +60,7 @@ describe('3D quality', () => {
     const g = new QualityGovernor('auto', desktop);
     // 30 fps whatever it draws.
     run(g, 1000 / 30, 120);
-    expect(g.index).toBe(0);
+    expect(g.index).toBe(firstOf('high'));
   });
 
   it('leaves a chosen level alone', () => {
@@ -72,6 +72,40 @@ describe('3D quality', () => {
   it('ignores stalls (a hidden tab)', () => {
     const g = new QualityGovernor('auto', desktop);
     for (let i = 0; i < 20; i++) g.frame(2000);
+    expect(g.index).toBe(firstOf('high'));
+  });
+
+  it('climbs to Ultra with headroom, adding scenery before full resolution', () => {
+    const g = new QualityGovernor('auto', desktop);
+    run(g, 1000 / 60, 120);
     expect(g.index).toBe(0);
+    expect(LEVELS[0]!.tier).toBe('ultra');
+    expect(LEVELS[1]!).toMatchObject({ tier: 'ultra', maxDpr: 2, detail: 3 });
+    expect(LEVELS[firstOf('high')]!.maxDpr).toBe(2);
+  });
+
+  it('does not step up while the phone is warm, and steps down when it is hot', () => {
+    const g = new QualityGovernor('auto', phone);
+    const start = g.index;
+    g.heat(WARM_HEADROOM);
+    run(g, 1000 / 60, 120);
+    expect(g.index).toBe(start);
+    g.heat(0.4);
+    run(g, 1000 / 60, 120);
+    expect(g.index).toBeLessThan(start);
+    const up = g.index;
+    g.heat(HOT_HEADROOM);
+    run(g, 1000 / 60, 3);
+    expect(g.index).toBe(up + 1);
+    // Once per reading: still at 60 fps but warm, it stays put.
+    run(g, 1000 / 60, 60);
+    expect(g.index).toBe(up + 1);
+  });
+
+  it('a chosen Ultra stays Ultra', () => {
+    const g = new QualityGovernor('ultra', phone);
+    g.heat(HOT_HEADROOM);
+    run(g, 60, 30);
+    expect(g.level.tier).toBe('ultra');
   });
 });

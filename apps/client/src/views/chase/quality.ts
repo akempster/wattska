@@ -2,17 +2,19 @@
  * How much the 3D view draws, scaled to the device: a starting level from what
  * the device says about itself, then a governor that watches the frame rate and
  * steps down (resolution first, then shadows, detail and draw distance) when
- * frames come too slowly, and back up when there's headroom. No Three.js here,
+ * frames come too slowly, and back up when there's headroom (but not into a hot
+ * phone: see `heat`). No Three.js here,
  * so it can be tested on its own.
  */
 
-export type Quality = 'low' | 'medium' | 'high';
+export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 export type QualityPref = 'auto' | Quality;
 export const QUALITY_PREFS: { id: QualityPref; label: string }[] = [
   { id: 'auto', label: 'Auto (adjusts to this device)' },
   { id: 'low', label: 'Low' },
   { id: 'medium', label: 'Medium' },
   { id: 'high', label: 'High' },
+  { id: 'ultra', label: 'Ultra (more trees and scenery, further view, full resolution)' },
 ];
 
 export interface QualityLevel {
@@ -21,14 +23,23 @@ export interface QualityLevel {
   maxDpr: number;
   /** Shadow map size, or 0 for no shadows. */
   shadowMap: number;
-  /** Landmarks up to this detail level are shown (see core scenery.ts). */
-  detail: 0 | 1 | 2;
+  /**
+   * How much scenery: landmarks up to this level (core scenery.ts has 0 to 2), and with it the
+   * share of the trees and how far hedges, fields and animals are drawn. 3 adds more trees and
+   * draws those further out still.
+   */
+  detail: 0 | 1 | 2 | 3;
   /** Where the fog closes in (m): how far you can see. */
   fogFar: number;
 }
 
-/** Best first. Each step costs less than the one above it. */
+/**
+ * Best first. Each step costs less than the one above it. Ultra adds scenery and view first,
+ * and full resolution only on top of that (the dearest step on a phone's dense screen).
+ */
 export const LEVELS: QualityLevel[] = [
+  { tier: 'ultra', maxDpr: 3, shadowMap: 4096, detail: 3, fogFar: 3400 },
+  { tier: 'ultra', maxDpr: 2, shadowMap: 4096, detail: 3, fogFar: 3400 },
   { tier: 'high', maxDpr: 2, shadowMap: 4096, detail: 2, fogFar: 2600 },
   { tier: 'high', maxDpr: 1.5, shadowMap: 2048, detail: 2, fogFar: 2600 },
   { tier: 'medium', maxDpr: 1.5, shadowMap: 1024, detail: 1, fogFar: 2300 },
@@ -37,7 +48,8 @@ export const LEVELS: QualityLevel[] = [
   { tier: 'low', maxDpr: 0.75, shadowMap: 0, detail: 0, fogFar: 1400 },
 ];
 
-const firstOf = (t: Quality) => LEVELS.findIndex((l) => l.tier === t);
+/** The best level of a tier. */
+export const firstOf = (t: Quality) => LEVELS.findIndex((l) => l.tier === t);
 
 export interface DeviceHints {
   /** Touch screen (a phone or tablet). */
@@ -68,6 +80,12 @@ const FAST_MS = 1000 / 58;
 const WINDOW_MS = 2000;
 /** Ignore the first frames after a change (shader compiles, new textures). */
 const SETTLE_MS = 3000;
+/**
+ * Android's thermal headroom (1 = throttling about to start). From this warm, no stepping up;
+ * from HOT, step down a level, then wait for the next reading.
+ */
+export const WARM_HEADROOM = 0.75;
+export const HOT_HEADROOM = 0.9;
 
 /**
  * Picks the quality level as you ride. In auto it starts at the device's tier
@@ -89,6 +107,9 @@ export class QualityGovernor {
   private check: { from: number; avg: number } | null = null;
   /** Never step below this (a level that didn't help: the frame rate is capped, not the GPU). */
   private floor = LEVELS.length - 1;
+  /** The phone is warm (no stepping up), or hot (step down once). */
+  private warm = false;
+  private hot = false;
 
   constructor(pref: QualityPref, hints: DeviceHints) {
     this.auto = pref === 'auto';
@@ -97,6 +118,15 @@ export class QualityGovernor {
 
   get level(): QualityLevel {
     return LEVELS[this.index]!;
+  }
+
+  /**
+   * The phone's thermal headroom, as read every 30 s (undefined where the device doesn't say).
+   * A fast frame rate alone doesn't mean a level can last a long ride: heat catches up later.
+   */
+  heat(headroom: number | undefined): void {
+    this.warm = headroom != null && headroom >= WARM_HEADROOM;
+    this.hot = headroom != null && headroom >= HOT_HEADROOM;
   }
 
   /** Feed one frame's time (ms). Returns the new level when it changes, else null. */
@@ -125,6 +155,11 @@ export class QualityGovernor {
         return this.level;
       }
     }
+    if (this.hot && this.index < LEVELS.length - 1) {
+      this.hot = false;
+      this.fastWindows = 0;
+      return this.step(1);
+    }
     this.slowWindows = avg > SLOW_MS ? this.slowWindows + 1 : 0;
     // Two slow windows running, so a blip doesn't count (and the second is all slow frames, to compare against).
     if (this.slowWindows >= 2 && this.index < this.floor) {
@@ -135,7 +170,7 @@ export class QualityGovernor {
       this.check = { from: this.index, avg };
       return this.step(1);
     }
-    if (avg < FAST_MS) {
+    if (avg < FAST_MS && !this.warm) {
       if (++this.fastWindows >= this.upAfter && this.index > 0) {
         this.fastWindows = 0;
         const l = this.step(-1);
@@ -160,7 +195,7 @@ const KEY = 'neutron.quality3d';
 export function qualityPref(): QualityPref {
   try {
     const v = localStorage.getItem(KEY);
-    return v === 'low' || v === 'medium' || v === 'high' ? v : 'auto';
+    return v === 'low' || v === 'medium' || v === 'high' || v === 'ultra' ? v : 'auto';
   } catch {
     return 'auto';
   }
