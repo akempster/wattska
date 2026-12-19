@@ -14,7 +14,7 @@ import {
   type ShopAhead,
 } from '@neutron/core';
 import { useEffect, useState } from 'preact/hooks';
-import { gelBalance, pickWay, shiftFlash, unlockedRoad } from '../../store.ts';
+import { gelBalance, pickWay, pressFlash, shiftFlash, unlockedRoad } from '../../store.ts';
 import { gradeColour } from '../../views/ProfileView.tsx';
 
 const climbCache = new WeakMap<Route, Climb[]>();
@@ -192,6 +192,24 @@ export function UnlockNote() {
 }
 
 /** Brief "▲ 15 · Click up" after each shift, so you learn which button does what. */
+/** A press on the Click that wasn't a virtual shift: which button, and what it did. */
+export function PressFlash() {
+  const f = pressFlash.value;
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!f) return;
+    const t = setTimeout(() => tick((n) => n + 1), 1300);
+    return () => clearTimeout(t);
+  }, [f?.at]);
+  if (!f || Date.now() - f.at > 1200) return null;
+  return (
+    <div class="shift-flash press" key={f.at} role="status">
+      <span class="kbd">{/^[a-z]$/.test(f.button) ? f.button.toUpperCase() : f.button}</span>
+      <span>{f.did}</span>
+    </div>
+  );
+}
+
 export function ShiftFlash() {
   const f = shiftFlash.value;
   const [, tick] = useState(0);

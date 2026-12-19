@@ -12,6 +12,7 @@ export * from './standup.ts';
 export * from './version.ts';
 export * from './setup.ts';
 export * from './shifting.ts';
+export * from './gears.ts';
 export * from './controls.ts';
 export * from './career.ts';
 export * from './ghost.ts';

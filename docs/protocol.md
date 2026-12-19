@@ -17,6 +17,8 @@ The ride client is authoritative. It produces about 10 snapshots a second.
 | `mode` | `sim \| erg \| resistance \| workout` | Ride mode. `workout` sends ERG at the step target, or sim on free-ride steps |
 | `ergWatts` | number | ERG target |
 | `difficultyPct` | number | Trainer difficulty setting |
+| `gear` | `{n, of, ratio}` \| null (optional) | Virtual gear; null with real gears |
+| `realGear` | `{ratio, ring, cog}` \| null (optional) | The bike's own gear, worked out from cadence and `trainerSpeedKmh`. `ring` and `cog` are null while it could be one of several gears. Null when there's nothing to go on (coasting); absent with virtual shifting or no trainer speed |
 | `routeId` | string | `GET /api/routes/:id` returns the route geometry |
 | `distanceM` / `routeLengthM` | number | Position along the route (loops wrap) |
 | `lapDistanceM`, `lapCount` | number | Lap info |

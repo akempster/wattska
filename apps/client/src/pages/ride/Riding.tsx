@@ -46,6 +46,7 @@ import {
   GelAwardNote,
   GelCount,
   JunctionCallout,
+  PressFlash,
   ShiftFlash,
   ShopCallout,
   UnlockNote,
@@ -281,6 +282,7 @@ export function Riding() {
         gearTile={remoteOn}
       />
       <ShiftFlash />
+      <PressFlash />
       <div class="ride-controls">
         <ViewToggle view={activeSetup.value.view} set={(view) => updateActiveSetup({ view })} />
         {activeSetup.value.view === 'chase' && eng.mode === 'sim' && (

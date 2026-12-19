@@ -885,6 +885,13 @@ dl.about dd {
   animation: shift-fade 1.2s ease-out forwards;
   z-index: 5;
 }
+.shift-flash.press {
+  align-items: center;
+  padding: 8px 16px;
+  font-size: 22px;
+  font-weight: 600;
+  white-space: nowrap;
+}
 .shift-flash.limit {
   border-color: #ffa94d;
 }

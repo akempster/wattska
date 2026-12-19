@@ -10,6 +10,8 @@ export interface DeviceData {
   cadenceRpm?: number;
   heartRateBpm?: number;
   speedKmh?: number;
+  /** Wheel circumference `speedKmh` is based on (m), where known. */
+  wheelM?: number;
   distanceM?: number;
   resistance?: number;
 }

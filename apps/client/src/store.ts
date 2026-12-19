@@ -19,6 +19,7 @@ export {
   workouts,
   lastInput,
   shiftFlash,
+  pressFlash,
   type FinishedRide,
   finished,
   recovery,

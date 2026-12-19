@@ -44,7 +44,7 @@ function ClickPanel() {
   if (!dev) return null;
   const li = lastInput.value;
   const fromClick = li && li.raw != null ? li : null;
-  const battery = (dev as { battery?: number | null }).battery;
+  const { battery, puck } = dev as { battery?: number | null; puck?: 'left' | 'right' | 'both' | null };
   return (
     <div class="click-panel">
       Press a button on the controller:{' '}
@@ -54,6 +54,12 @@ function ClickPanel() {
         </>
       ) : (
         <span class="hint">nothing yet</span>
+      )}
+      {puck && (
+        <span>
+          {' '}
+          · <b>{puck === 'both' ? 'both pucks' : `${puck} puck`}</b>
+        </span>
       )}
       {battery != null && <span class="hint"> · battery {battery}%</span>}
     </div>

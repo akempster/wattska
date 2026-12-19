@@ -220,6 +220,13 @@ export class ZwiftButtonTracker {
 
 // ------------------------------------------------------------ device
 
+/** Buttons that only one puck of a Click v2 has. */
+const LEFT_PUCK: readonly ZwiftButton[] = ['left', 'up', 'right', 'down', 'shiftUpLeft'];
+const RIGHT_PUCK: readonly ZwiftButton[] = ['a', 'b', 'y', 'z', 'shiftUpRight'];
+
+/** Which puck a button is on (null: not one that tells). */
+export const puckOf = (b: ZwiftButton): 'left' | 'right' | null => (LEFT_PUCK.includes(b) ? 'left' : RIGHT_PUCK.includes(b) ? 'right' : null);
+
 /**
  * A Zwift Click (or Play/Ride) used as a remote. It emits 'button' events;
  * what a button does is decided by the app (see the control mapping).
@@ -231,6 +238,8 @@ export class ZwiftController extends BleDevice {
   /** Last raw notification (hex), shown on the device page. */
   lastRaw: string | null = null;
   private tracker = new ZwiftButtonTracker();
+  /** Which puck's buttons have been seen since connecting: a Click v2's two pucks connect separately. */
+  puck: 'left' | 'right' | 'both' | null = null;
   private rideOnSeen = false;
   /** Unknown message types already logged (each is logged once; all stay in the trace). */
   private seenUnknown = new Set<number>();
@@ -249,6 +258,7 @@ export class ZwiftController extends BleDevice {
 
   protected async setup(server: BluetoothRemoteGATTServer): Promise<void> {
     this.tracker.reset();
+    this.puck = null;
     this.rideOnSeen = false;
     this.seenUnknown.clear();
     let svc: BluetoothRemoteGATTService;
@@ -308,6 +318,11 @@ export class ZwiftController extends BleDevice {
       return;
     }
     for (const button of this.tracker.update(m)) {
+      const side = puckOf(button);
+      if (side && this.puck !== side && this.puck !== 'both') {
+        this.puck = this.puck ? 'both' : side;
+        this.log(this.puck === 'both' ? 'buttons from both pucks' : `${side} puck`);
+      }
       tracer.event(this.kind, `button ${button}`); // trace only: lets a trace show which press was which
       this.emit('button', { button, raw });
     }

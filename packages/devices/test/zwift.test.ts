@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { decodeZwift, protoVarints, RIDE_ON, ZwiftButtonTracker } from '../src/index.ts';
+import { decodeZwift, protoVarints, puckOf, RIDE_ON, ZwiftButtonTracker } from '../src/index.ts';
 
 const msg = (...b: number[]) => new Uint8Array(b);
 
 describe('Zwift controllers', () => {
+  it('tells a Click v2 puck by its buttons', () => {
+    expect((['left', 'up', 'right', 'down', 'shiftUpLeft'] as const).map(puckOf)).toEqual(Array(5).fill('left'));
+    expect((['a', 'b', 'y', 'z', 'shiftUpRight'] as const).map(puckOf)).toEqual(Array(5).fill('right'));
+    expect(puckOf('plus')).toBeNull();
+  });
+
   it('reads protobuf varints and skips other wire types', () => {
     // field 1 = 300 (varint), field 2 = bytes "hi", field 3 = 0
     const f = protoVarints(msg(0x08, 0xac, 0x02, 0x12, 0x02, 0x68, 0x69, 0x18, 0x00));

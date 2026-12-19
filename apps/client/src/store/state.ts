@@ -51,6 +51,8 @@ export const lastInput = signal<{
 } | null>(null);
 /** Shown briefly on the ride screen after each shift. */
 export const shiftFlash = signal<{ gear: number; dir: 1 | -1; by: string; at: number; limit: boolean } | null>(null);
+/** Shown briefly on the ride screen for other presses on the Click: proof that it arrived, and what it did. */
+export const pressFlash = signal<{ button: string; did: string; at: number } | null>(null);
 
 export interface FinishedRide {
   record: RideRecord;

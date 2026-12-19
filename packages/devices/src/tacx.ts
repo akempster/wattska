@@ -11,6 +11,7 @@ import { requestDevice } from './bluetooth.ts';
 export const DATA_WAIT_MS = 6000;
 import {
   FEC_UUID,
+  FEC_WHEEL_DIAMETER_M,
   fecBasicResistance,
   fecCommandStatus,
   fecDecode,
@@ -96,6 +97,7 @@ export class TacxFecTrainer extends BleDevice implements Trainer {
     }
     const d = fecDecode(p);
     if (Object.keys(d).length === 0) return;
+    if (d.speedKmh != null && this.rider) d.wheelM = Math.PI * FEC_WHEEL_DIAMETER_M;
     this.merged = { ...this.merged, ...d };
     this.emit('data', d);
   }

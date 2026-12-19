@@ -1,3 +1,4 @@
+import type { RealGear } from './gears.ts';
 import type { NavSnapshot, TurnRound } from './nav.ts';
 
 /**
@@ -50,6 +51,11 @@ export interface RideSnapshot {
   difficultyPct: number;
   /** Virtual gear, when virtual shifting is on (added in 0.2; optional for older senders). */
   gear?: { n: number; of: number; ratio: number } | null;
+  /**
+   * The bike's own gear, worked out from cadence and trainer speed (added in 0.3; optional). Absent
+   * with virtual shifting or a trainer that gives no speed; null when there's nothing to go on.
+   */
+  realGear?: RealGear | null;
   routeId: string;
   distanceM: number;
   routeLengthM: number;

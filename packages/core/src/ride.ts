@@ -12,6 +12,7 @@ import { elevationAt, gradeAt, positionAt, type Route } from './route.ts';
 import { clampLane, DEFAULT_LANE, FastLine, fastShare, LANES, nearestLane, racingLine, racingLineAt, steerToward } from './lanes.ts';
 import { routePath } from './path.ts';
 import { WorldNav, type CourseSection, type TurnRound, type WorldPlace } from './nav.ts';
+import { GearEstimator } from './gears.ts';
 import type { GhostState, RideSnapshot } from './snapshot.ts';
 import { CORNER_R, courseRoute } from './world.ts';
 import { computeStats, type RideStats } from './stats.ts';
@@ -23,8 +24,10 @@ export interface Telemetry {
   powerW?: number;
   cadenceRpm?: number;
   heartRateBpm?: number;
-  /** Speed reported by the trainer (km/h); informational only. */
+  /** Speed reported by the trainer (km/h): informational, and used to work out the real gear. */
   trainerSpeedKmh?: number;
+  /** Wheel circumference that speed is based on (m), where the trainer's is known. */
+  trainerWheelM?: number;
 }
 
 export interface Sample {
@@ -137,6 +140,8 @@ const AUTOPAUSE_MS = 3000;
 const DOOR_BRAKE_MS2 = 1.6;
 const DOOR_CREEP_MS = 0.6;
 
+const gearsFor = (p: RiderProfile): GearEstimator | null => (p.shifting === 'real' ? new GearEstimator(p.chainrings, p.cassette) : null);
+
 export class RideEngine {
   /** The road being ridden. In a connected world it grows and changes as you choose ways at junctions. */
   route: Route;
@@ -162,6 +167,8 @@ export class RideEngine {
   private phys: PhysicsParams;
   private tel: Telemetry = {};
   private telAt = { power: -Infinity, cadence: -Infinity, hr: -Infinity };
+  /** Works out the bike's own gear; null with virtual shifting. */
+  private gears: GearEstimator | null = null;
   private lastTick = 0;
   private nextSampleAt = 0;
   private lowSince: number | null = null;
@@ -209,6 +216,7 @@ export class RideEngine {
     this.nav = opts.nav === undefined ? WorldNav.forRoute(opts.route) : opts.nav;
     this.route = this.nav ? this.nav.route() : opts.route;
     this.profile = opts.profile;
+    this.gears = gearsFor(opts.profile);
     this.feel = opts.feel ?? { ...DEFAULT_FEEL };
     this.mode = opts.mode ?? 'sim';
     this.ergWatts = opts.ergWatts ?? 150;
@@ -477,6 +485,8 @@ export class RideEngine {
   }
 
   setProfile(p: RiderProfile): void {
+    const was = this.profile;
+    if (p.shifting !== was.shifting || String(p.chainrings) !== String(was.chainrings) || String(p.cassette) !== String(was.cassette)) this.gears = gearsFor(p);
     this.profile = p;
     this.phys = this.physicsFor(p);
   }
@@ -495,7 +505,11 @@ export class RideEngine {
       this.tel.heartRateBpm = t.heartRateBpm;
       this.telAt.hr = nowMs;
     }
-    if (t.trainerSpeedKmh != null) this.tel.trainerSpeedKmh = t.trainerSpeedKmh;
+    if (t.trainerWheelM != null) this.tel.trainerWheelM = t.trainerWheelM;
+    if (t.trainerSpeedKmh != null) {
+      this.tel.trainerSpeedKmh = t.trainerSpeedKmh;
+      this.gears?.push({ ...this.current(nowMs), speedKmh: t.trainerSpeedKmh }, this.tel.trainerWheelM ?? this.profile.wheelCircumferenceM, nowMs);
+    }
   }
 
   private fresh(kind: 'power' | 'cadence' | 'hr', now: number): boolean {
@@ -782,6 +796,7 @@ export class RideEngine {
       ergWatts: this.ergWatts,
       difficultyPct: this.feel.difficultyPct,
       gear: this.virtualShifting ? { n: this.gear, of: GEAR_COUNT, ratio: gearRatio(this.gear) } : null,
+      ...(this.gears && this.tel.trainerSpeedKmh != null ? { realGear: this.gears.current(now) } : {}),
       routeId: this.routeId,
       distanceM: this.distanceM,
       routeLengthM: this.route.lengthM,

@@ -15,12 +15,12 @@ import {
   ZwiftController,
 } from '@neutron/devices';
 import { rideNow } from './clock.ts';
-import { controlAction } from './controls.ts';
+import { controlAction, describeAction } from './controls.ts';
 import { forget, remember } from './known.ts';
 import { log } from './log.ts';
 import { throttle } from './rides.ts';
 import { activeSetup } from './setups.ts';
-import { devices, deviceStates, lastCommand, lastInput, live, profile, ride, trainer } from './state.ts';
+import { devices, deviceStates, lastCommand, lastInput, live, pressFlash, profile, ride, shiftFlash, trainer } from './state.ts';
 
 const lastFrom: Record<DeviceKind, number> = { trainer: 0, hr: 0, cadence: 0, controller: 0 };
 
@@ -35,7 +35,7 @@ function onDeviceData(kind: DeviceKind, data: DeviceData): void {
   }
   live.value = { ...live.value, ...d, at: now };
   ride.value?.pushTelemetry(
-    { powerW: d.powerW, cadenceRpm: d.cadenceRpm, heartRateBpm: d.heartRateBpm, trainerSpeedKmh: d.speedKmh },
+    { powerW: d.powerW, cadenceRpm: d.cadenceRpm, heartRateBpm: d.heartRateBpm, trainerSpeedKmh: d.speedKmh, trainerWheelM: d.wheelM },
     rideNow(),
   );
 }
@@ -56,7 +56,10 @@ export function attach(kind: DeviceKind, dev: Device): void {
     const input = inputId('click', button);
     const action = actionFor(activeSetup.value.controls, input);
     lastInput.value = { source: dev.name, code: button, input, action, at: Date.now(), raw };
+    const shifted = shiftFlash.peek();
     if (action) controlAction(action, `Click ${button}`);
+    // A virtual shift has its own flash.
+    if (shiftFlash.peek() === shifted) pressFlash.value = { button, did: describeAction(action), at: Date.now() };
   });
 }
 

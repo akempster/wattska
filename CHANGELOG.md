@@ -5,6 +5,8 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ## [Unreleased]
 
 ### Added
+- **Your real gear on the ride screen:** with **Real gears** chosen in Settings → Rider, a Gear tile shows the gear you're in ("50×17"), worked out from cadence, the trainer's speed and your chainrings and cassette. It takes a few seconds to follow a shift, and shows just the ratio ("≈2.6 : 1") while it could be one of several gears.
+- **See every Click press (NEU-23):** a press flashes the button and what it did ("Y  Difficulty 60%") on the ride screen, and the Devices page says which puck of a Click v2 is connected once you've pressed a button.
 - **Ultra 3D quality:** two levels above High:
   - **More scenery:** half as many trees again, hedges, fields and animals drawn out to 1.3 km (was 900 m), and a 3.4 km view (was 2.6 km).
   - **Full resolution:** the same scenery at the screen's full resolution (up to 3×).

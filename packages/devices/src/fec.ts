@@ -79,11 +79,14 @@ export function fecTrackResistance(grade: number, crr: number): Uint8Array {
   return fecMessage([PAGE.TRACK_RESISTANCE, 0xff, 0xff, 0xff, 0xff, g & 0xff, (g >> 8) & 0xff, c]);
 }
 
+/** The wheel the trainer is told to base its speed on (a Neo 2T does: checked against a ride). */
+export const FEC_WHEEL_DIAMETER_M = 0.7;
+
 /**
  * Page 55: user configuration. Rider weight 0.01 kg, bike weight 0.05 kg
  * (12-bit), wheel diameter 0.01 m. Gear ratio left invalid.
  */
-export function fecUserConfig(riderKg: number, bikeKg: number, wheelDiameterM = 0.7): Uint8Array {
+export function fecUserConfig(riderKg: number, bikeKg: number, wheelDiameterM = FEC_WHEEL_DIAMETER_M): Uint8Array {
   const user = clamp(Math.round(riderKg * 100), 0, 0xfffe);
   const bike = clamp(Math.round(bikeKg / 0.05), 0, 0xffe);
   const wheel = clamp(Math.round(wheelDiameterM * 100), 0, 254);

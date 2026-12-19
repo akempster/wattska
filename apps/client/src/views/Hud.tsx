@@ -47,6 +47,11 @@ function GearTile({ n, of }: { n: number; of: number }) {
   );
 }
 
+/** The bike's own gear as worked out from cadence and trainer speed; only its ratio while it could be one of several. */
+function RealGearTile({ g }: { g: NonNullable<RideSnapshot['realGear']> | null }) {
+  return <Tile label="Gear" value={!g ? '–' : g.ring ? `${g.ring}×${g.cog}` : `≈${g.ratio.toFixed(1)}`} unit={g && !g.ring ? ': 1' : undefined} />;
+}
+
 const dash = (v: number | null | undefined, digits = 0) => (v == null ? '–' : v.toFixed(digits));
 
 function gradeTone(raw: number): string | undefined {
@@ -81,6 +86,7 @@ export function Hud({ s, ftp, tiles, gear = true }: { s: RideSnapshot; ftp?: num
         } value={dash(s.power3sW)} unit="W" big tone={powerTone} />}
       {/* The gear is how virtual shifting talks back, so it always shows while shifting with a remote. */}
       {gear && shifting(s) && <GearTile n={s.gear!.n} of={s.gear!.of} />}
+      {s.realGear !== undefined && <RealGearTile g={s.realGear} />}
       {show('hr') && (
         <Tile
           label="Heart rate"

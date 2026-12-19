@@ -74,6 +74,39 @@ export function controlAction(a: ControlAction, by = 'screen'): void {
   }
 }
 
+/** What an action just did, in a few words, for the flash on the ride screen. */
+export function describeAction(a: ControlAction | null): string {
+  const eng = ride.value;
+  if (!a) return 'does nothing';
+  switch (a) {
+    case 'up':
+    case 'down':
+      if (eng?.mode === 'workout' && eng.workoutTarget() != null) return `Intensity ${eng.intensityPct}%`;
+      return eng?.mode === 'erg' ? `ERG ${eng.ergWatts} W` : `Difficulty ${feel.value.difficultyPct}%`;
+    case 'turn-left':
+      return 'Left';
+    case 'turn-right':
+      return 'Right';
+    case 'racing-line':
+      return `Racing line ${eng?.racingLine ? 'on' : 'off'}`;
+    case 'lap':
+      return 'Lap';
+    case 'map':
+      return 'Map';
+    case 'skip':
+      return 'Skip step';
+    case 'standup-skip':
+      return 'Skip stand-up';
+    case 'turn-round':
+      return 'Turn round';
+    case 'mark':
+      return 'Marker';
+    case 'start':
+    case 'pause':
+      return eng?.state === 'paused' ? 'Paused' : 'Riding';
+  }
+}
+
 /** Racing line on or off, for this ride and as the setup's default. */
 export function setRacingLine(on: boolean): void {
   ride.value?.setRacingLine(on);
