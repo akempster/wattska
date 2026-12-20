@@ -5,6 +5,10 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ## [Unreleased]
 
 ### Added
+- **Achievements you can earn again (NEU-55):** the badge counts them ("×3") and opens to show the dates. Repeats give a fifth of the XP. Your past rides count towards them.
+  - **Every time you do it:** Century (now 100 miles), Metric century (100 km, which used to be called Century) and Vertical kilometre.
+  - **Every month:** Big month (300 km) and Mountain month (3,000 m climbed).
+  - **Every year:** Season opener (your first ride of the year), Full calendar (a ride in every month) and Biggest year yet.
 - **Achievements and level-ups during the ride (NEU-50):** they pop up on the ride screen, and on a Watch screen, within a few seconds of being earned. They come one at a time, and wait while there's a junction to choose at. Ones for finishing a number of rides still wait for the finish screen. Test rides show them marked as not kept. The bike shops know about a new level straight away.
 - **Change settings without ending the ride (NEU-52):** pause, then **Settings** or **Devices** on the ride screen. Trainer feel, tiles, view, weight, gears and which setup you use take effect at once, and devices can be paired or disconnected. The ride waits, held even if you pedal, with **Back to your ride** on every page. Keys and the Click leave the ride alone meanwhile, and the simulator can't be picked, as it would turn the ride into a test ride.
 - **Difficulty is saved with each ride:** how steep the hills felt along it, for achievements later (NEU-54).

@@ -32,9 +32,10 @@ export function rideRoutes(app: FastifyInstance, { store, build, ix: { profileFt
     const id = `${stamp}-${hash.slice(0, 8)}`;
     const file = `fit/${start.getUTCFullYear()}/${String(start.getUTCMonth() + 1).padStart(2, '0')}/${id}.fit`;
     await store.writeAtomic(file, bytes);
-    const q = req.query as { name?: string; route?: string; sections?: string; difficulty?: string };
+    const q = req.query as { name?: string; route?: string; sections?: string; difficulty?: string; tz?: string };
     const sections = parseSections(q.sections);
     const difficulty = parseDifficulty(q.difficulty);
+    const tzMin = q.tz && /^-?\d{1,3}$/.test(q.tz) && Math.abs(Number(q.tz)) <= 840 ? Number(q.tz) : null;
     const entry: RideIndexEntry = {
       id,
       file,
@@ -44,6 +45,7 @@ export function rideRoutes(app: FastifyInstance, { store, build, ix: { profileFt
       routeId: typeof q.route === 'string' && ID_RE.test(q.route) ? q.route : undefined,
       ...(sections.length ? { sections } : {}),
       ...(difficulty.length ? { difficulty } : {}),
+      ...(tzMin != null ? { tzMin } : {}),
       summary,
       ...analyse(bytes, ftpFor(await profileFtp(), rides)),
       clientVersion: clientVersionOf(req.headers),

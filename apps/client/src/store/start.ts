@@ -9,6 +9,7 @@ import { connectKnown, KNOWN_TRY_EVERY_MS } from './known.ts';
 import { refreshRoutes, refreshWorkouts } from './library.ts';
 import { log } from './log.ts';
 import { saveLocal } from './persist.ts';
+import { refreshCareer } from './rewards.ts';
 import { uploadPending, uploadTestRide } from './saving.ts';
 import { checkServer, serverOnline } from './server.ts';
 import { syncSetups } from './setups.ts';
@@ -53,6 +54,7 @@ export async function init(): Promise<void> {
       const fit = await kv.get<Uint8Array>(k);
       if (fit) await uploadPending(k.slice('pending-upload:'.length), fit);
     }
+    await refreshCareer(); // kept for a ride started offline
     for (const k of await kv.keys()) {
       if (!k.startsWith('pending-test:')) continue;
       const r = await kv.get<RideRecord>(k);

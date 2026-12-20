@@ -136,3 +136,45 @@ describe('career', () => {
     expect(d.newRecords.find((r) => r.id === 'effort-40000')).toMatchObject({ previous: null });
   });
 });
+
+describe('achievements that come round again', () => {
+  const on = (date: string, km: number, extra: Partial<CareerRide> = {}): CareerRide => ({ id: date, date: date.length > 10 ? date : `${date}T09:00:00Z`, distanceM: km * 1000, movingS: 3600, ascentM: 0, workKj: 0, ...extra });
+  const at = (rides: CareerRide[], now = '2026-12-20') => Object.fromEntries(computeCareer(rides, Date.parse(`${now}T12:00:00Z`)).achievements.map((a) => [a.id, a]));
+  const when = (a: { times?: { rideId: string }[] }) => a.times!.map((t) => t.rideId);
+
+  it('counts every 100 km and 100 mile ride, with less XP for repeats', () => {
+    const rides = [on('2026-03-01', 101), on('2026-04-01', 161), on('2026-05-01', 99)];
+    const a = at(rides);
+    expect(when(a['ride-100']!)).toEqual(['2026-03-01', '2026-04-01']);
+    expect(when(a['ride-100mi']!)).toEqual(['2026-04-01']);
+    const d = careerDelta(computeCareer(rides.slice(0, 1)), computeCareer(rides.slice(0, 2)), '2026-04-01');
+    expect(d.newAchievements.find((x) => x.id === 'ride-100')).toMatchObject({ xp: 80 });
+    expect(d.newAchievements.find((x) => x.id === 'ride-100mi')).toMatchObject({ xp: 400 });
+    expect(d.xp.achievements).toBe(d.newAchievements.reduce((s, x) => s + x.xp, 0));
+  });
+
+  it('gives the first ride of each year once, by the rider\'s own calendar', () => {
+    expect(when(at([on('2025-05-01', 10), on('2026-01-02', 10), on('2026-01-03', 10)])['year-first']!)).toEqual(['2025-05-01', '2026-01-02']);
+    // 23:30 UTC on New Year's Eve is already the new year an hour ahead.
+    const eve = '2025-12-31T23:30:00Z';
+    expect(when(at([on('2025-05-01', 10), on(eve, 10)])['year-first']!)).toHaveLength(1);
+    expect(when(at([on('2025-05-01', 10), on(eve, 10, { tzMin: 60 })])['year-first']!)).toHaveLength(2);
+  });
+
+  it('gives monthly targets once a month, and shows how this month is going', () => {
+    const rides = [on('2026-10-01', 200), on('2026-10-20', 150), on('2026-10-25', 150), on('2026-11-05', 310), on('2026-12-01', 60)];
+    const a = at(rides)['month-300']!;
+    expect(when(a)).toEqual(['2026-10-20', '2026-11-05']);
+    expect(a.progress).toEqual({ value: 60_000, target: 300_000 });
+    expect(at(rides, '2027-01-02')['month-300']!.progress!.value).toBe(0);
+  });
+
+  it('needs all twelve months, and an earlier year to beat', () => {
+    const months = Array.from({ length: 12 }, (_, i) => on(`2025-${String(i + 1).padStart(2, '0')}-05`, 10));
+    expect(when(at(months)['year-months']!)).toEqual(['2025-12-05']);
+    expect(when(at(months.slice(1))['year-months']!)).toEqual([]);
+    expect(at(months, '2025-12-20')['year-best']).toMatchObject({ unlocked: null });
+    expect(at(months, '2025-12-20')['year-best']).not.toHaveProperty('progress');
+    expect(when(at([...months, on('2026-02-01', 120), on('2026-03-01', 1), on('2026-04-01', 5)])['year-best']!)).toEqual(['2026-03-01']);
+  });
+});

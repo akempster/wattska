@@ -299,10 +299,11 @@ describe('ghosts', () => {
     // A ride that followed one course for its first 2 km, then another from its start line.
     const fit = Buffer.from(fakeRideFit(300, 600, 16, 0));
     const sections = 'valley-pass-2:0:2000:0:250;valley-beeches-2:0:4000:0:500;valley-orchard-2:2500:4000:900:180;bad:x';
-    let r = await app.inject({ method: 'POST', url: `/api/rides?route=valley-pass-2&sections=${encodeURIComponent(sections)}&difficulty=${encodeURIComponent('0:50;812:100;900:-')}`, headers, payload: fit });
+    let r = await app.inject({ method: 'POST', url: `/api/rides?route=valley-pass-2&sections=${encodeURIComponent(sections)}&difficulty=${encodeURIComponent('0:50;812:100;900:-')}&tz=60`, headers, payload: fit });
     expect(r.statusCode).toBe(201);
     // The malformed one is dropped.
     expect(r.json().ride.sections.map((x: { courseId: string }) => x.courseId)).toEqual(['valley-pass-2', 'valley-beeches-2', 'valley-orchard-2']);
+    expect(r.json().ride.tzMin).toBe(60);
     expect(r.json().ride.difficulty).toEqual([{ fromM: 0, pct: 50 }, { fromM: 812, pct: 100 }, { fromM: 900, pct: null }]);
     r = await app.inject({ method: 'GET', url: '/api/ghosts?route=valley-pass-2' });
     const pass = r.json().ghosts as { kind: string; d: number[] }[];

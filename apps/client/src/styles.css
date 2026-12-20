@@ -1009,6 +1009,13 @@ dl.about dd {
   min-width: 0;
   flex: 1;
 }
+.badge .times {
+  color: var(--gold);
+}
+.badge details a {
+  display: block;
+  padding: 4px 0;
+}
 .career-gains {
   margin-top: 10px;
 }

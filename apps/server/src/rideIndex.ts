@@ -29,6 +29,8 @@ export interface RideIndexEntry {
   sections?: CourseSection[];
   /** How steep the hills felt along the ride, in % of real (sent since 0.2.1). */
   difficulty?: DifficultyStep[];
+  /** The rider's clock at the start, in minutes ahead of UTC (sent since 0.2.1). */
+  tzMin?: number;
   summary: FitSummary;
   /** Mean-maximal power by duration (s → W). */
   curve?: Record<string, number>;
@@ -108,6 +110,7 @@ export function careerRide(r: RideIndexEntry): CareerRide {
   return {
     id: r.id,
     date: r.summary.startTime,
+    ...(r.tzMin != null ? { tzMin: r.tzMin } : {}),
     name: r.name,
     distanceM: t.distance,
     movingS: t.duration,

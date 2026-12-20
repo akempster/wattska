@@ -1,4 +1,4 @@
-import { fmtDuration, fmtKm, fmtKmh, type AchievementStatus, type Career, type RecordEntry } from '@neutron/core';
+import { fmtDuration, fmtKm, fmtKmh, timesEarned, type AchievementStatus, type Career, type RecordEntry } from '@neutron/core';
 
 export function LevelBar({ level, gained, parts }: { level: Career['level']; gained?: number; parts?: string }) {
   const pct = Math.round(level.progress * 100);
@@ -39,7 +39,10 @@ export function recordValue(r: Pick<RecordEntry, 'kind' | 'value'>): string {
 
 export const TIER_ICON = { bronze: '🥉', silver: '🥈', gold: '🥇' } as const;
 
+const day = (date?: string) => (date ? new Date(date).toLocaleDateString('en-GB', { dateStyle: 'medium' }) : 'Earned');
+
 export function AchievementBadge({ a }: { a: AchievementStatus }) {
+  const n = timesEarned(a);
   const p = a.progress;
   const pct = p ? Math.min(100, Math.round((p.value / p.target) * 100)) : 0;
   return (
@@ -48,18 +51,32 @@ export function AchievementBadge({ a }: { a: AchievementStatus }) {
         {a.unlocked ? TIER_ICON[a.tier] : '🔒'}
       </div>
       <div class="badge-text">
-        <b>{a.name}</b>
+        <b>
+          {a.name}
+          {n > 1 && <span class="times"> ×{n}</span>}
+        </b>
         <span class="hint">{a.description}</span>
-        {a.unlocked ? (
-          <span class="hint">
-            {a.unlocked.date ? new Date(a.unlocked.date).toLocaleDateString('en-GB', { dateStyle: 'medium' }) : 'Earned'} · +{a.xp} XP
-          </span>
+        {n > 1 ? (
+          <details class="hint">
+            <summary>Last: {day(a.times!.at(-1)!.date)}</summary>
+            {[...a.times!].reverse().map((t) => (
+              <a key={t.rideId} href={`#rides/${encodeURIComponent(t.rideId)}`}>
+                {day(t.date)}
+              </a>
+            ))}
+          </details>
         ) : (
-          p && (
-            <span class="badge-progress" aria-label={`${pct}%`}>
-              <span style={{ width: `${pct}%` }} />
+          a.unlocked && (
+            <span class="hint">
+              {day(a.unlocked.date)} · +{a.xp} XP
             </span>
           )
+        )}
+        {/* One that comes round again shows how this month or year is going, until it's earned in it. */}
+        {p && (!a.unlocked || (a.times && pct < 100)) && (
+          <span class="badge-progress" aria-label={`${pct}%`}>
+            <span style={{ width: `${pct}%` }} />
+          </span>
         )}
       </div>
     </div>

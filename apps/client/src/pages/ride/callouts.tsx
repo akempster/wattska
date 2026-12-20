@@ -181,7 +181,7 @@ export function RewardNote({ n }: { n: RideNote }) {
     <div class="climb-callout reward-note" role="status" key={n.kind === 'level' ? n.level : n.id}>
       <span class="icon" aria-hidden="true">{n.kind === 'level' ? '⭐' : TIER_ICON[n.tier]}</span>
       <span class="what">
-        <b>{n.kind === 'level' ? `Level ${n.level}` : n.name}</b>
+        <b>{n.kind === 'level' ? `Level ${n.level}` : `${n.name}${n.times ? ` ×${n.times}` : ''}`}</b>
         <span class="hint">{n.test ? 'Test ride: not kept' : n.kind === 'level' ? 'Level up!' : n.description}</span>
       </span>
       {n.kind === 'achievement' && <span class="gain">+{n.xp} XP</span>}

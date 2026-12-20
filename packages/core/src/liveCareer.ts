@@ -3,7 +3,7 @@
  * (career.ts) over the stored rides plus the ride so far. The server still has the last word: it works
  * them out again when the ride is saved, so nothing shown here is awarded, or awarded twice.
  */
-import { ACHIEVEMENTS, computeCareer, levelFor, rideFacts, TIER_XP, type CareerRide, type Tier } from './career.ts';
+import { ACHIEVEMENTS, computeCareer, levelFor, newlyEarned, rideFacts, timesEarned, type CareerRide, type Tier } from './career.ts';
 import type { Sample } from './ride.ts';
 import { powerCurve } from './stats.ts';
 
@@ -18,10 +18,13 @@ export interface CareerSoFar {
 
 /** Something to celebrate on the ride screen. */
 export type RideNote =
-  | { kind: 'achievement'; id: string; name: string; description: string; tier: Tier; xp: number; test?: boolean }
+  | { kind: 'achievement'; id: string; name: string; description: string; tier: Tier; xp: number; /** Which time this is, if it's not the first. */ times?: number; test?: boolean }
   | { kind: 'level'; level: number; test?: boolean };
 
-/** A ride's samples (one a second) as the career sees the stored ride. */
+/** This device's clock at a moment, in minutes ahead of UTC. */
+export const tzMinAt = (ms: number): number => -new Date(ms).getTimezoneOffset() || 0;
+
+/** A ride's samples (one a second) as the career sees the stored ride. Runs on the rider's device, so by its clock. */
 export function careerRideOf(id: string, startedAt: number, samples: readonly Sample[], ftpW: number | null): CareerRide {
   const power = samples.map((s) => s.powerW);
   let ascentM = 0;
@@ -33,6 +36,7 @@ export function careerRideOf(id: string, startedAt: number, samples: readonly Sa
   return {
     id,
     date: new Date(startedAt).toISOString(),
+    tzMin: tzMinAt(startedAt),
     distanceM: samples.at(-1)?.distanceM ?? 0,
     movingS: samples.length,
     ascentM,
@@ -55,14 +59,14 @@ export function careerRideOf(id: string, startedAt: number, samples: readonly Sa
 const AT_THE_END = new Set(ACHIEVEMENTS.filter((a) => a.atEnd).map((a) => a.id));
 
 export class LiveCareer {
-  private readonly had: Set<string>;
+  private readonly had: Map<string, number>;
   private level: number;
   private readonly soFar: CareerSoFar;
 
   constructor(soFar: CareerSoFar) {
     this.soFar = soFar;
     const before = computeCareer(soFar.rides);
-    this.had = new Set(before.achievements.filter((a) => a.unlocked).map((a) => a.id));
+    this.had = new Map(before.achievements.map((a) => [a.id, timesEarned(a)]));
     this.level = before.level.n;
   }
 
@@ -72,14 +76,14 @@ export class LiveCareer {
     const now = computeCareer([...this.soFar.rides, ride]);
     const out: RideNote[] = [];
     let xp = now.level.xp;
-    for (const a of now.achievements) {
-      if (!a.unlocked || this.had.has(a.id)) continue;
+    for (const a of newlyEarned(this.had, now)) {
       if (AT_THE_END.has(a.id)) {
-        xp -= TIER_XP[a.tier];
+        xp -= a.xp;
         continue;
       }
-      this.had.add(a.id);
-      out.push({ kind: 'achievement', id: a.id, name: a.name, description: a.description, tier: a.tier, xp: a.xp });
+      const times = timesEarned(a);
+      this.had.set(a.id, times);
+      out.push({ kind: 'achievement', id: a.id, name: a.name, description: a.description, tier: a.tier, xp: a.xp, ...(times > 1 ? { times } : {}) });
     }
     const n = levelFor(xp).n;
     if (n > this.level) out.push({ kind: 'level', level: (this.level = n) });

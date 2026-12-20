@@ -1,5 +1,5 @@
 /** Saving finished rides: to this device first, then the server, retried until it takes. */
-import { decodeFit, encodeDifficulty, encodeFit, encodeSections, ftpTestEstimate, peakHr, type RideRecord } from '@neutron/core';
+import { decodeFit, encodeDifficulty, encodeFit, encodeSections, ftpTestEstimate, peakHr, type RideRecord, tzMinAt } from '@neutron/core';
 import { api } from '../api.ts';
 import { BUILD } from '../build.ts';
 import { kv } from '../idb.ts';
@@ -40,7 +40,9 @@ export async function uploadPending(id: string, fit: Uint8Array): Promise<void> 
     const routeId = await kv.get<string>(`pending-route:${id}`);
     const sections = await kv.get<string>(`pending-sections:${id}`);
     const difficulty = await kv.get<string>(`pending-difficulty:${id}`);
-    const res = await api.uploadRide(fit, { name, route: routeId, sections, difficulty });
+    const start = decodeFit(fit).startTime;
+    const tz = start ? String(tzMinAt(Date.parse(start))) : null;
+    const res = await api.uploadRide(fit, { name, route: routeId, sections, difficulty, tz });
     await kv.del(`pending-upload:${id}`);
     await kv.del(`pending-name:${id}`);
     await kv.del(`pending-route:${id}`);

@@ -105,7 +105,7 @@ export function CareerPage() {
         <p class="hint">
           {c.level.xp.toLocaleString()} XP: {(c.xpFromRides - c.xpFromEffort).toLocaleString()} from riding (2 per minute, 5 per
           km, 1 per 10 m climbed) + {c.xpFromEffort.toLocaleString()} for hard efforts (per minute: tempo +1, threshold +3,
-          above threshold +5, against your FTP) + {c.xpFromAchievements.toLocaleString()} from achievements. Levels keep going.
+          above threshold +5, against your FTP) + {c.xpFromAchievements.toLocaleString()} from achievements (a fifth as much for earning one again). Levels keep going.
           {c.weekStreak > 0 && ` Weekly streak: ${c.weekStreak} week${c.weekStreak > 1 ? 's' : ''} in a row.`}
         </p>
         <TotalsRow t={c.totals} title="All time" />

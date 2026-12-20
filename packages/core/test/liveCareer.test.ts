@@ -39,4 +39,10 @@ describe('achievements during the ride', () => {
     expect(keys).not.toContain('rides-1');
     expect(keys).not.toContain('level-2');
   });
+
+  it('say which time it is when one is earned again', () => {
+    const got = rideAlong([past('a', 101)], samples(10_100, 10));
+    expect(got.map((g) => g.note).find((n) => key(n) === 'ride-100')).toMatchObject({ times: 2, xp: 80 });
+    expect(got.map((g) => key(g.note))).not.toContain('year-first'); // already had this year
+  });
 });

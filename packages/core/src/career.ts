@@ -125,6 +125,8 @@ export interface CareerRide {
   id: string;
   /** ISO start time. Rides without one are counted but not dated. */
   date?: string;
+  /** The rider's clock then, in minutes ahead of UTC: years and months go by their date. Left out, UTC. */
+  tzMin?: number;
   name?: string;
   distanceM: number;
   movingS: number;
@@ -182,6 +184,8 @@ export function levelFor(xp: number): { n: number; xp: number; floor: number; ne
 
 export type Tier = 'bronze' | 'silver' | 'gold';
 export const TIER_XP: Record<Tier, number> = { bronze: 50, silver: 150, gold: 400 };
+/** XP for earning one again: a fifth, so repeats don't swamp the XP from riding. */
+export const REPEAT_XP: Record<Tier, number> = { bronze: 10, silver: 30, gold: 80 };
 
 /** Running state while replaying rides in date order. */
 interface Tally {
@@ -193,6 +197,28 @@ interface Tally {
   weekStreak: number;
   /** Rides in this ride's week. */
   ridesThisWeek: number;
+  /** The rider's calendar month and year at this ride ('2026-12'), and what's been done in them. */
+  month: string | null;
+  year: string | null;
+  ridesThisYear: number;
+  /** Months of this year with a ride. */
+  monthsRidden: number;
+  monthDistanceM: number;
+  monthAscentM: number;
+  yearDistanceM: number;
+  /** Most distance in any earlier year. */
+  bestYearM: number;
+}
+
+/** Move the tally into the month and year of t, starting their counts afresh if they're new. */
+function rollTo(t: Tally, ms: number, tzMin: number): void {
+  const month = new Date(ms + tzMin * 60_000).toISOString().slice(0, 7);
+  const year = month.slice(0, 4);
+  if (year !== t.year) {
+    t.bestYearM = Math.max(t.bestYearM, t.yearDistanceM);
+    Object.assign(t, { year, ridesThisYear: 0, monthsRidden: 0, yearDistanceM: 0 });
+  }
+  if (month !== t.month) Object.assign(t, { month, monthDistanceM: 0, monthAscentM: 0 });
 }
 
 interface AchievementRule {
@@ -203,8 +229,10 @@ interface AchievementRule {
   /** Earned by finishing the ride, so not shown during it. */
   atEnd?: boolean;
   /** Cumulative goals show progress; one-ride goals just unlock. */
-  progress?: (t: Tally) => { value: number; target: number };
+  progress?: (t: Tally) => { value: number; target: number } | null;
   test: (t: Tally, r: CareerRide) => boolean;
+  /** Can be earned again: once for each different answer (the ride, its month, its year). Null: not this time. */
+  again?: (t: Tally, r: CareerRide) => string | null;
 }
 
 const km = (n: number) => n * 1000;
@@ -223,6 +251,13 @@ function cumulative(
 function single(id: string, name: string, description: string, tier: Tier, test: (r: CareerRide) => boolean): AchievementRule {
   return { id, name, description, tier, test: (_t, r) => test(r) };
 }
+
+const eachRide = (a: AchievementRule): AchievementRule => ({ ...a, again: (_t, r) => r.id });
+const eachMonth = (a: AchievementRule): AchievementRule => ({ ...a, again: (t) => t.month });
+const eachYear = (a: AchievementRule): AchievementRule => ({ ...a, again: (t) => t.year });
+
+/** 100 miles. */
+const MILES_100_M = 160_934;
 
 const effort = (r: CareerRide, d: number) => r.facts?.efforts[String(d)];
 const power = (r: CareerRide, s: number) => r.curve?.[String(s)] ?? 0;
@@ -253,10 +288,24 @@ export const ACHIEVEMENTS: AchievementRule[] = [
   cumulative('time-100h', 'Hundred hours', 'Ride 100 hours in total', 'silver', (t) => t.movingS / 3600, 100),
   // One ride
   single('ride-40', 'Forty', 'Ride 40 km in one go', 'bronze', (r) => r.distanceM >= km(40)),
-  single('ride-100', 'Century', 'Ride 100 km in one go', 'gold', (r) => r.distanceM >= km(100)),
+  eachRide(single('ride-100', 'Metric century', 'Ride 100 km in one go', 'gold', (r) => r.distanceM >= km(100))),
+  eachRide(single('ride-100mi', 'Century', 'Ride 100 miles in one go', 'gold', (r) => r.distanceM >= MILES_100_M)),
   single('ride-2h', 'Long one', 'Ride for 2 hours in one go', 'silver', (r) => r.movingS >= 7200),
-  single('ride-climb-1000', 'Vertical kilometre', 'Climb 1,000 m in one ride', 'silver', (r) => r.ascentM >= 1000),
+  eachRide(single('ride-climb-1000', 'Vertical kilometre', 'Climb 1,000 m in one ride', 'silver', (r) => r.ascentM >= 1000)),
   single('ride-1000kj', 'Furnace', 'Do 1,000 kJ of work in one ride', 'silver', (r) => r.workKj >= 1000),
+  // Each month and year (the rider's calendar)
+  eachYear(cumulative('year-first', 'Season opener', 'Take your first ride of the year', 'bronze', (t) => t.ridesThisYear, 1)),
+  eachMonth(cumulative('month-300', 'Big month', 'Ride 300 km in a calendar month', 'silver', (t) => t.monthDistanceM, km(300))),
+  eachMonth(cumulative('month-climb-3000', 'Mountain month', 'Climb 3,000 m in a calendar month', 'silver', (t) => t.monthAscentM, 3000)),
+  eachYear(cumulative('year-months', 'Full calendar', 'Ride in every month of a year', 'gold', (t) => t.monthsRidden, 12)),
+  eachYear({
+    id: 'year-best',
+    name: 'Biggest year yet',
+    description: 'Ride further in a year than in any before it',
+    tier: 'silver',
+    progress: (t) => (t.bestYearM > 0 ? { value: t.yearDistanceM, target: t.bestYearM } : null),
+    test: (t) => t.bestYearM > 0 && t.yearDistanceM > t.bestYearM,
+  }),
   // Speed (virtual)
   single('tt40-75', 'Time trialist', 'Cover 40 km in under 1 h 15', 'silver', (r) => (effort(r, 40000) ?? Infinity) < 4500),
   single('tt40-60', 'The hour', 'Cover 40 km in under 1 hour', 'gold', (r) => (effort(r, 40000) ?? Infinity) < 3600),
@@ -274,8 +323,12 @@ export interface AchievementStatus {
   name: string;
   description: string;
   tier: Tier;
+  /** For earning it the first time; just gained, when it's in a CareerDelta. */
   xp: number;
+  /** The first time it was earned. */
   unlocked: { date?: string; rideId: string } | null;
+  /** Every time, oldest first, for one that can be earned again. */
+  times?: { date?: string; rideId: string }[];
   progress?: { value: number; target: number };
 }
 
@@ -361,8 +414,8 @@ const dateMs = (r: CareerRide) => (r.date ? Date.parse(r.date) : NaN);
 export function computeCareer(input: CareerRide[], now = Date.now()): Career {
   // Oldest first; undated rides go first so they still count.
   const rides = [...input].sort((a, b) => (dateMs(a) || 0) - (dateMs(b) || 0));
-  const unlocked = new Map<string, { date?: string; rideId: string }>();
-  const tally: Tally = { rides: 0, distanceM: 0, ascentM: 0, movingS: 0, weekStreak: 0, ridesThisWeek: 0 };
+  const earned = new Map<string, { key: string | null; date?: string; rideId: string }[]>();
+  const tally: Tally = { rides: 0, distanceM: 0, ascentM: 0, movingS: 0, weekStreak: 0, ridesThisWeek: 0, month: null, year: null, ridesThisYear: 0, monthsRidden: 0, monthDistanceM: 0, monthAscentM: 0, yearDistanceM: 0, bestYearM: 0 };
   let lastWeek: number | null = null;
   let xpFromRides = 0;
   let xpFromEffort = 0;
@@ -381,26 +434,50 @@ export function computeCareer(input: CareerRide[], now = Date.now()): Career {
         tally.weekStreak = lastWeek != null && w === lastWeek + 1 ? tally.weekStreak + 1 : 1;
         lastWeek = w;
       }
+      const month = tally.month;
+      rollTo(tally, t, r.tzMin ?? 0);
+      if (tally.month !== month) tally.monthsRidden++;
+      tally.ridesThisYear++;
+      tally.monthDistanceM += r.distanceM;
+      tally.monthAscentM += r.ascentM;
+      tally.yearDistanceM += r.distanceM;
     }
     xpFromRides += rideXp(r);
     xpFromEffort += effortXp(r);
-    for (const a of ACHIEVEMENTS) if (!unlocked.has(a.id) && a.test(tally, r)) unlocked.set(a.id, { date: r.date, rideId: r.id });
+    for (const a of ACHIEVEMENTS) {
+      const had = earned.get(a.id);
+      if ((had && !a.again) || !a.test(tally, r)) continue;
+      const key = a.again?.(tally, r) ?? null;
+      // Rides are in date order, so a month or year already counted is the last one.
+      if (a.again && (key == null || had?.at(-1)!.key === key)) continue;
+      const e = { key, date: r.date, rideId: r.id };
+      if (had) had.push(e);
+      else earned.set(a.id, [e]);
+    }
   }
+
+  // Progress towards this month's and this year's is as of today, not the last ride.
+  if (tally.month) rollTo(tally, Math.max(now, dateMs(rides.at(-1)!)), rides.at(-1)!.tzMin ?? 0);
 
   // The streak only counts if it reaches this week or last week.
   const nowWeek = weekIndex(now);
   const weekStreak = lastWeek != null && nowWeek - lastWeek <= 1 ? tally.weekStreak : 0;
 
-  const achievements: AchievementStatus[] = ACHIEVEMENTS.map((a) => ({
-    id: a.id,
-    name: a.name,
-    description: a.description,
-    tier: a.tier,
-    xp: TIER_XP[a.tier],
-    unlocked: unlocked.get(a.id) ?? null,
-    ...(a.progress ? { progress: a.progress(tally) } : {}),
-  }));
-  const xpFromAchievements = achievements.reduce((s, a) => s + (a.unlocked ? a.xp : 0), 0);
+  const achievements: AchievementStatus[] = ACHIEVEMENTS.map((a) => {
+    const times = (earned.get(a.id) ?? []).map(({ date, rideId }) => ({ date, rideId }));
+    const progress = a.progress?.(tally);
+    return {
+      id: a.id,
+      name: a.name,
+      description: a.description,
+      tier: a.tier,
+      xp: TIER_XP[a.tier],
+      unlocked: times[0] ?? null,
+      ...(a.again ? { times } : {}),
+      ...(progress ? { progress } : {}),
+    };
+  });
+  const xpFromAchievements = achievements.reduce((s, a) => s + (a.unlocked ? a.xp + ((a.times?.length ?? 1) - 1) * REPEAT_XP[a.tier] : 0), 0);
   const yearRides = rides.filter((r) => now - dateMs(r) <= 365 * 86400_000);
 
   return {
@@ -430,14 +507,23 @@ export interface CareerDelta {
   newYearRecords: (RecordEntry & { previous: number | null })[];
 }
 
+/** How many times it has been earned. */
+export const timesEarned = (a: AchievementStatus): number => a.times?.length ?? (a.unlocked ? 1 : 0);
+
+/** Achievements earned between two careers, for the first time or again, each with the XP it just gave. */
+export function newlyEarned(had: ReadonlyMap<string, number>, after: Career): AchievementStatus[] {
+  return after.achievements
+    .filter((a) => timesEarned(a) > (had.get(a.id) ?? 0))
+    .map((a) => ((had.get(a.id) ?? 0) > 0 ? { ...a, xp: REPEAT_XP[a.tier] } : a));
+}
+
 export function careerDelta(before: Career, after: Career, rideId: string): CareerDelta {
-  const was = new Set(before.achievements.filter((a) => a.unlocked).map((a) => a.id));
   const changed = (prev: RecordEntry[], next: RecordEntry[]) =>
     next
       .filter((r) => r.rideId === rideId)
       .map((r) => ({ ...r, previous: prev.find((p) => p.id === r.id)?.value ?? null }));
   const newRecords = changed(before.records.allTime, after.records.allTime);
-  const newAchievements = after.achievements.filter((a) => a.unlocked && !was.has(a.id));
+  const newAchievements = newlyEarned(new Map(before.achievements.map((a) => [a.id, timesEarned(a)])), after);
   const effort = after.xpFromEffort - before.xpFromEffort;
   const achievements = after.xpFromAchievements - before.xpFromAchievements;
   const xpGained = after.level.xp - before.level.xp;
