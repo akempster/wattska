@@ -50,7 +50,7 @@ export async function uploadPending(id: string, fit: Uint8Array): Promise<void> 
     await kv.del(`pending-difficulty:${id}`);
     if (routeId && ghostOffers.value?.routeId === routeId) ghostOffers.value = null; // a new best or last ride
     if (finished.value?.record.id === id)
-      finished.value = { ...finished.value, upload: 'ok', serverId: res.ride.id, pbs: res.pbs, career: res.career, earned: res.earned };
+      finished.value = { ...finished.value, upload: 'ok', serverId: res.ride.id, pbs: res.pbs, career: res.career, earned: res.earned, joins: res.joins };
     // The server has this ride's Gels now.
     if (!ride.value) rideGels.value = { earned: 0, award: null };
     void refreshExploration();

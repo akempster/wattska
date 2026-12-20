@@ -1,4 +1,4 @@
-import type { GhostTrack, LiveFrame, RideRecord, TestRideSummary, BuildInfo, Career, CareerDelta, CareerSoFar, FitDetail, FitSummary, RiderProfile, Route, RouteSummary, Setup, Workout, WorkoutSummary, ExplorationView, RideEarning, WorldPlace } from '@neutron/core';
+import type { GhostTrack, LiveFrame, RideRecord, TestRideSummary, BuildInfo, Career, CareerDelta, CareerSoFar, FitDetail, FitSummary, JoinOffer, RiderProfile, Route, RouteSummary, Setup, Workout, WorkoutSummary, ExplorationView, RideEarning, WorldPlace } from '@neutron/core';
 import { BUILD } from './build.ts';
 import type { Trace } from '@neutron/devices';
 
@@ -11,6 +11,8 @@ export interface RideIndexEntry {
   curve?: Record<string, number>;
   clientVersion?: string;
   serverVersion?: string;
+  /** The two rides it was joined from. */
+  joined?: RideIndexEntry[];
 }
 
 /** A past ride offered as a ghost, with its thinned track. */
@@ -93,7 +95,7 @@ export const api = {
       method: 'POST',
       headers: { 'content-type': 'application/octet-stream' },
       body: fit as Uint8Array<ArrayBuffer>,
-    }).then((r) => json<{ ride: RideIndexEntry; duplicate: boolean; pbs: PersonalBest[]; career?: CareerDelta; earned?: RideEarning }>(r)),
+    }).then((r) => json<{ ride: RideIndexEntry; duplicate: boolean; pbs: PersonalBest[]; career?: CareerDelta; earned?: RideEarning; joins?: JoinOffer | null }>(r)),
   exploration: () => call('/api/exploration', { cache: 'no-store' }).then((r) => json<ExplorationView>(r)),
   setOpenAll: (openAll: boolean) =>
     call('/api/exploration', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ openAll }) }).then((r) => json<ExplorationView>(r)),
@@ -113,7 +115,7 @@ export const api = {
   career: () => call('/api/career').then((r) => json<Career>(r)),
   rideDetail: (id: string) =>
     call(`/api/rides/${encodeURIComponent(id)}/detail`).then((r) =>
-      json<{ ride: RideIndexEntry; detail: FitDetail; allTime: CurveBest }>(r),
+      json<{ ride: RideIndexEntry; detail: FitDetail; allTime: CurveBest; joins: JoinOffer | null }>(r),
     ),
   bests: () => call('/api/stats/bests').then((r) => json<Bests>(r)),
   maxHr: () => call('/api/stats/max-hr').then((r) => json<{ best: { bpm: number; id: string; date?: string } | null }>(r)),
@@ -126,6 +128,9 @@ export const api = {
     ),
   deleteWorkout: (id: string) => call(`/api/workouts/${encodeURIComponent(id)}`, { method: 'DELETE' }).then((r) => json(r)),
   listRides: () => call('/api/rides').then((r) => json<{ rides: RideIndexEntry[] }>(r)),
+  /** Join a ride to the one just before it. */
+  joinRide: (id: string) => call(`/api/rides/${encodeURIComponent(id)}/join`, { method: 'POST' }).then((r) => json<{ ride: RideIndexEntry }>(r)),
+  splitRide: (id: string) => call(`/api/rides/${encodeURIComponent(id)}/split`, { method: 'POST' }).then((r) => json<{ rides: RideIndexEntry[] }>(r)),
   deleteRide: (id: string) => call(`/api/rides/${encodeURIComponent(id)}`, { method: 'DELETE' }).then((r) => json(r)),
   saveTestRide: (r: RideRecord) =>
     call('/api/test-rides', {

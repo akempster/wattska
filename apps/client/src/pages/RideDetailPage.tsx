@@ -1,8 +1,9 @@
 import { useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
-import { fmtDuration, fmtKm, guessFtp, hrDrift, normalizedPower, powerCurve, type FitDetail } from '@neutron/core';
+import { fmtDuration, fmtKm, guessFtp, hrDrift, normalizedPower, powerCurve, type FitDetail, type JoinOffer } from '@neutron/core';
 import { api, type CurveBest, type RideIndexEntry } from '../api.ts';
-import { profile } from '../store.ts';
+import { profile, splitRide } from '../store.ts';
+import { JoinRides } from '../views/JoinRides.tsx';
 import { HrZones } from '../views/HrZones.tsx';
 import { PowerCurveChart, powerZone, TimeSeries, ZONE_COLOURS, type Panel } from '../views/Charts.tsx';
 
@@ -44,7 +45,7 @@ function Zones({ power, ftp }: { power: (number | null)[]; ftp: number }) {
 }
 
 export function RideDetailPage({ id }: { id: string }) {
-  const data = useSignal<{ ride: RideIndexEntry; detail: FitDetail; allTime: CurveBest } | null>(null);
+  const data = useSignal<{ ride: RideIndexEntry; detail: FitDetail; allTime: CurveBest; joins: JoinOffer | null } | null>(null);
   const err = useSignal<string | null>(null);
   const smooth = useSignal(5);
   useEffect(() => {
@@ -102,12 +103,28 @@ export function RideDetailPage({ id }: { id: string }) {
         <a class="button" href={`/api/rides/${encodeURIComponent(ride.id)}/fit`} download>
           Download FIT
         </a>
+        {ride.joined && (
+          <button
+            onClick={async () => {
+              if (!confirm('Split this back into the two rides it was joined from?')) return;
+              try {
+                await splitRide(ride.id);
+                location.hash = 'rides';
+              } catch (e) {
+                err.value = (e as Error).message;
+              }
+            }}
+          >
+            Split into {ride.joined.length} rides
+          </button>
+        )}
       </div>
       <section class="card">
         <h3>
           {ride.name ?? 'Ride'} ·{' '}
           {s.startTime ? new Date(s.startTime).toLocaleString('en-GB', { dateStyle: 'full', timeStyle: 'short' }) : ''}
         </h3>
+        {d.joins && <JoinRides key={ride.id} id={ride.id} offer={d.joins} onJoined={(id) => (location.hash = `rides/${encodeURIComponent(id)}`)} />}
         <div class="summary-grid">
           <div>
             <b>{fmtDuration((s.totalTimerS ?? 0) * 1000)}</b>moving

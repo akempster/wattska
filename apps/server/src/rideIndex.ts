@@ -41,7 +41,12 @@ export interface RideIndexEntry {
   /** App version that recorded the ride, and server version that stored it. */
   clientVersion?: string;
   serverVersion?: string;
+  /** The two rides this one was joined from, as they were (routes/joining.ts). Their files are kept. */
+  joined?: RideIndexEntry[];
 }
+
+/** A ride and, if it was joined, every ride it was made from. */
+export const withParts = (r: RideIndexEntry): RideIndexEntry[] => [r, ...(r.joined ?? []).flatMap(withParts)];
 
 export type PersonalBest =
   | { kind: 'power'; durationS: number; value: number; previous: number | null }

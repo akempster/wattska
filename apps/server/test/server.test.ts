@@ -20,7 +20,7 @@ afterAll(async () => {
 
 function fakeRideFit(watts = 200, seconds = 150, startHour = 9, routeIndex = 1): Uint8Array {
   const eng = new RideEngine({ route: allRoutes()[routeIndex]!, profile: DEFAULT_PROFILE });
-  let now = Date.UTC(2026, 11, 5, startHour);
+  let now = Date.UTC(2026, 11, 5) + startHour * 3600_000;
   eng.start(now);
   for (let i = 0; i < seconds * 10; i++) {
     now += 100;
@@ -314,6 +314,62 @@ describe('ghosts', () => {
     // A section that started part way round a course can't be a ghost.
     r = await app.inject({ method: 'GET', url: '/api/ghosts?route=valley-orchard-2' });
     expect(r.json().ghosts).toEqual([]);
+  });
+});
+
+describe('joining rides', () => {
+  it('joins a ride to the one just before it, counts it once, and splits it again', async () => {
+    const d = await mkdtemp(join(tmpdir(), 'neutron-join-'));
+    const a2 = await buildApp({ dataDir: d });
+    await writeFile(join(d, 'exploration.json'), JSON.stringify({ v: 1, since: 0, unlocked: [], openAll: false }));
+    const h = { 'content-type': 'application/octet-stream' };
+    const post = async (startHour: number, seconds: number) => (await a2.inject({ method: 'POST', url: '/api/rides?route=valley-beeches-2&name=Beeches', headers: h, payload: Buffer.from(fakeRideFit(200, seconds, startHour)) })).json();
+    const rides = async () => (await a2.inject({ method: 'GET', url: '/api/rides' })).json().rides as { id: string; joined?: unknown[] }[];
+    const career = async () => (await a2.inject({ method: 'GET', url: '/api/career' })).json();
+
+    const far = await post(5, 150);
+    expect(far.joins).toBeNull();
+    const first = await post(9, 150);
+    expect(first.joins).toBeNull(); // hours after the last
+    const second = await post(9 + 180 / 3600, 300); // 30 s after the first ended
+    expect(second.joins).toMatchObject({ id: first.ride.id, name: 'Beeches', timerS: 151, gapS: 30 });
+    const was = await career();
+
+    let r = await a2.inject({ method: 'POST', url: `/api/rides/${second.ride.id}/join` });
+    expect(r.statusCode).toBe(201);
+    const ride = r.json().ride;
+    expect(ride.summary.totalTimerS).toBe(452);
+    expect(ride.sections).toHaveLength(2);
+    expect((await rides()).map((x) => x.id)).toEqual([ride.id, far.ride.id]);
+    const now = await career();
+    expect(now.totals.rides).toBe(was.totals.rides - 1);
+    expect(now.totals.movingS).toBe(was.totals.movingS);
+    expect(now.totals.distanceM).toBeCloseTo(was.totals.distanceM, 0);
+    // Its FIT file is the joined one, and sending an original again doesn't bring it back.
+    expect((await a2.inject({ method: 'GET', url: `/api/rides/${ride.id}/fit` })).rawPayload.length).toBeGreaterThan(1000);
+    expect((await post(9, 150)).duplicate).toBe(true);
+    expect(await rides()).toHaveLength(2);
+    // Nothing is near enough now.
+    expect((await a2.inject({ method: 'POST', url: `/api/rides/${ride.id}/join` })).statusCode).toBe(409);
+
+    r = await a2.inject({ method: 'POST', url: `/api/rides/${ride.id}/split` });
+    expect(r.statusCode).toBe(200);
+    expect((await rides()).map((x) => x.id)).toEqual([second.ride.id, first.ride.id, far.ride.id]);
+    expect(await career()).toEqual(was);
+    await a2.close();
+    await rm(d, { recursive: true, force: true });
+  });
+
+  it("won't join across the moment exploring began, which would lose the second ride's Gels", async () => {
+    const d = await mkdtemp(join(tmpdir(), 'neutron-join-'));
+    const a2 = await buildApp({ dataDir: d });
+    await writeFile(join(d, 'exploration.json'), JSON.stringify({ v: 1, since: Date.UTC(2026, 11, 5, 9, 1), unlocked: [], openAll: false }));
+    const h = { 'content-type': 'application/octet-stream' };
+    await a2.inject({ method: 'POST', url: '/api/rides', headers: h, payload: Buffer.from(fakeRideFit(200, 150, 9)) });
+    const r = await a2.inject({ method: 'POST', url: '/api/rides', headers: h, payload: Buffer.from(fakeRideFit(200, 150, 9 + 180 / 3600)) });
+    expect(r.json().joins).toBeNull();
+    await a2.close();
+    await rm(d, { recursive: true, force: true });
   });
 });
 

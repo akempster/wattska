@@ -42,7 +42,7 @@ The ride client is authoritative. It produces about 10 snapshots a second.
 
 In a connected world the snapshot's `routeId` stays the starting course, while `routeLengthM` is the ride road's (it grows as you ride).
 
-Ride uploads (`POST /api/rides`) may carry `sections=` for world rides: `courseId:fromM:toM:courseFromM:movingS` joined by `;`. Ghosts for a course use only sections that start at the course's start line.
+Ride uploads (`POST /api/rides`) may carry `sections=` for world rides: `courseId:fromM:toM:courseFromM:movingS` joined by `;`. `POST /api/rides/:id/join` joins a ride to the one that ended up to 15 minutes before it, and `/split` undoes it: the original rides are kept in the joined one's `joined`, and their files stay. Ghosts for a course use only sections that start at the course's start line.
 
 Renderers interpolate along `d`.
 

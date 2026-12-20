@@ -168,6 +168,7 @@ export function RidesPage() {
                     ? new Date(r.summary.startTime).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
                     : r.id}
                   {r.name && <div class="hint">{r.name}</div>}
+                  {r.joined && <div class="hint">Joined from {r.joined.length} rides</div>}
                   {(r.summary.totalTimerS ?? 0) < MIN_COUNTED_S && <div class="hint">False start: not counted in bests or career</div>}
                 </td>
                 <td>{fmtDuration((r.summary.totalTimerS ?? 0) * 1000)}</td>

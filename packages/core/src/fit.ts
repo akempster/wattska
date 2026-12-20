@@ -16,6 +16,8 @@ const PRODUCT_ID = 1;
 export interface FitEncodeOptions {
   /** App version (semver) written into the creator's device info, so a file can be traced to a build. */
   software?: string;
+  /** Climbing (m), when it isn't simply what the samples climb (two rides joined). */
+  ascentM?: number;
 }
 
 /** FIT software_version is major.minor with two decimals (scale 100); the full version goes in product_name. */
@@ -140,6 +142,7 @@ export function encodeFit(ride: RideRecord, opts: FitEncodeOptions = {}): Uint8A
     firstLapIndex: 0,
     numLaps: laps.length,
     ...session,
+    ...(opts.ascentM != null ? { totalAscent: opts.ascentM } : {}),
     totalDistance: ride.samples.length ? ride.samples[ride.samples.length - 1]!.distanceM : 0,
   });
   enc.onMesg(Profile.MesgNum.ACTIVITY, {

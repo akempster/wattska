@@ -19,6 +19,7 @@ export * from './bests.ts';
 export * from './career.ts';
 export * from './ghost.ts';
 export * from './climbs.ts';
+export * from './join.ts';
 export * from './live.ts';
 export * from './liveCareer.ts';
 export * from './path.ts';

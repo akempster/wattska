@@ -12,8 +12,9 @@ import {
   parseSections,
   type RideEarning,
 } from '@neutron/core';
-import { analyse, bestCurve, careerRide, ftpFor, newBests, type RideIndexEntry, totals } from '../rideIndex.ts';
+import { analyse, bestCurve, careerRide, ftpFor, newBests, type RideIndexEntry, totals, withParts } from '../rideIndex.ts';
 import { sha256 } from '../store.ts';
+import { joinOffer } from './joining.ts';
 import { clientVersionOf, type Ctx, ID_RE } from './context.ts';
 
 export function rideRoutes(app: FastifyInstance, { store, build, ix: { profileFtp, loadRides, counts, countedRides, minCountedS }, ex: { world, readExploration, earningRide } }: Ctx): void {
@@ -25,7 +26,7 @@ export function rideRoutes(app: FastifyInstance, { store, build, ix: { profileFt
     if (!summary.ok) return reply.code(422).send({ error: 'invalid FIT file', details: summary.errors });
     const hash = sha256(bytes);
     const rides = await loadRides();
-    const dup = rides.find((r) => r.sha256 === hash);
+    const dup = rides.find((r) => withParts(r).some((p) => p.sha256 === hash));
     if (dup) return { ride: dup, duplicate: true, pbs: [] };
     const start = summary.startTime ? new Date(summary.startTime) : new Date();
     const stamp = start.toISOString().replace(/[:.]/g, '-').slice(0, 19);
@@ -58,8 +59,9 @@ export function rideRoutes(app: FastifyInstance, { store, build, ix: { profileFt
     rides.sort((a, b) => (b.summary.startTime ?? '').localeCompare(a.summary.startTime ?? ''));
     await store.writeJson('rides.json', rides);
     const career = careerDelta(before, computeCareer(rides.filter(counts).map(careerRide)), entry.id);
-    const earned: RideEarning | undefined = earnings(world, rides.filter(counts).map(earningRide), (await readExploration()).since).find((e) => e.id === entry.id);
-    return reply.code(201).send({ ride: entry, duplicate: false, pbs, career, ...(earned ? { earned } : {}) });
+    const { since } = await readExploration();
+    const earned: RideEarning | undefined = earnings(world, rides.filter(counts).map(earningRide), since).find((e) => e.id === entry.id);
+    return reply.code(201).send({ ride: entry, duplicate: false, pbs, career, ...(earned ? { earned } : {}), joins: joinOffer(rides, entry, since) });
   });
 
   app.get('/api/rides', async () => ({ rides: await loadRides() }));
@@ -95,7 +97,7 @@ export function rideRoutes(app: FastifyInstance, { store, build, ix: { profileFt
     if (!ride) return reply.code(404).send({ error: 'not found' });
     const detail = decodeFitDetail(new Uint8Array(await store.read(ride.file)));
     const others = rides.filter((r) => r.id !== id && counts(r));
-    return { ride, detail, allTime: bestCurve(others) };
+    return { ride, detail, allTime: bestCurve(others), joins: joinOffer(rides, ride, (await readExploration()).since) };
   });
 
   app.get('/api/stats/curve', async (req) => {
@@ -134,7 +136,7 @@ export function rideRoutes(app: FastifyInstance, { store, build, ix: { profileFt
     const i = rides.findIndex((r) => r.id === id);
     if (i < 0) return reply.code(404).send({ error: 'not found' });
     const [ride] = rides.splice(i, 1);
-    await store.moveToTrash(ride!.file); // recoverable from data/trash
+    for (const r of withParts(ride!)) await store.moveToTrash(r.file); // recoverable from data/trash
     await store.writeJson('rides.json', rides);
     return { ok: true };
   });

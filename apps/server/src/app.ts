@@ -11,6 +11,7 @@ import { openRideIndex } from './rideIndex.ts';
 import { clientVersionOf, type Ctx } from './routes/context.ts';
 import { explorationRoutes, openExploring } from './routes/exploration.ts';
 import { ghostRoutes } from './routes/ghosts.ts';
+import { joiningRoutes } from './routes/joining.ts';
 import { libraryRoutes } from './routes/library.ts';
 import { profileRoutes } from './routes/profile.ts';
 import { rideRoutes } from './routes/rides.ts';
@@ -96,6 +97,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   profileRoutes(app, ctx);
   explorationRoutes(app, ctx);
   rideRoutes(app, ctx);
+  joiningRoutes(app, ctx);
   ghostRoutes(app, ctx);
   testRideRoutes(app, ctx);
   libraryRoutes(app, ctx);

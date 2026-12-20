@@ -101,3 +101,4 @@ export { type ControlAction, controlAction, setRacingLine, keyAction, pollGamepa
 export { init } from './store/start.ts';
 export type { Trainer } from '@neutron/devices';
 export { rideLevel, rideNote } from './store/rewards.ts';
+export { joinRide, splitRide } from './store/joining.ts';

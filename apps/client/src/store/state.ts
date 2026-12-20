@@ -3,6 +3,7 @@ import { computed, signal } from '@preact/signals';
 import {
   BUILTIN_WORKOUTS,
   type CareerDelta,
+  type JoinOffer,
   DEFAULT_PROFILE,
   normaliseProfile,
   type RideEarning,
@@ -75,6 +76,9 @@ export interface FinishedRide {
   upload: 'pending' | 'ok' | 'error' | 'offline';
   error?: string;
   serverId?: string;
+  /** The ride just before it, if they could be joined; true once they are. */
+  joins?: JoinOffer | null;
+  joined?: boolean;
 }
 export const finished = signal<FinishedRide | null>(null);
 export const recovery = signal<RideRecord | null>(null);

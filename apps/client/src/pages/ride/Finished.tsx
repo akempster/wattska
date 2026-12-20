@@ -6,6 +6,7 @@ import { BUILD } from '../../build.ts';
 import { exploration, finished, gelBalance, profile, saveProfile } from '../../store.ts';
 import { AchievementBadge, LevelBar, recordValue } from '../../views/Career.tsx';
 import { HrZones } from '../../views/HrZones.tsx';
+import { JoinRides } from '../../views/JoinRides.tsx';
 import { MaxHrOffer } from '../../views/MaxHrOffer.tsx';
 import { TestRideMarkers } from '../../views/TestRide.tsx';
 
@@ -84,6 +85,14 @@ export function Finished() {
         </div>
       )}
       {test && <TestRideMarkers key={f.record.id} r={f.record} app={BUILD.version} />}
+      {f.serverId && f.joins && (
+        <JoinRides
+          id={f.serverId}
+          offer={f.joins}
+          onJoined={(serverId) => (finished.value = { ...f, serverId, joins: null, joined: true })}
+        />
+      )}
+      {f.joined && <p class="hint">Joined to the ride before ✓ The figures here are for the second part; Details has the whole ride.</p>}
       {f.career && <CareerGains d={f.career} />}
       {f.earned && !exploration.value?.openAll && (
         <div class="pbs">
