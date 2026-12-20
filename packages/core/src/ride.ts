@@ -321,10 +321,14 @@ export class RideEngine {
     return this.atDoor != null;
   }
 
-  /** Ride on from a shop's door: the bike is free to go, round the end of the lane and back out. */
+  /** Ride on from a shop's door: the bike is free to go, already facing back up the lane. */
   leaveShop(): void {
     const door = this.nav?.doorAhead(this.distanceM) ?? null;
     if (door != null) this.leftDoor = door;
+    if (this.atDoor != null) {
+      this.nav!.turnAtDoor(this.distanceM);
+      this.rerouted();
+    }
     this.atDoor = null;
   }
 

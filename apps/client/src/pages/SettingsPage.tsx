@@ -283,7 +283,7 @@ export function SettingsPage({ section }: { section?: string | null }) {
         </label>
         <p class="hint">
           Part of the active setup. Game speed always uses the full real gradient; this only changes what your legs feel.
-          Difficulty scales climbs only: descents are sent in full so the trainer can spin you downhill.
+          100% is the real road: with real gears, climbs feel as they would outside. Difficulty scales climbs only: descents are sent in full so the trainer can spin you downhill.
         </p>
       </section>
       <StandUpSettingsCard />

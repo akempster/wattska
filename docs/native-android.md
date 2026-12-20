@@ -140,7 +140,9 @@ logcat` shows the plugin's Bluetooth calls, which is better than anything Chrome
 
 - **`server.url` is meant for live reload.** Capacitor documents it as not for production. For a sideloaded personal
   app it works, but if it gets in the way, fall back to the bundled option above.
-- **Plugin quirks with several devices connected at once (trainer, HR and Click).** The plugin serialises operations
-  per device. Our queue already serialises too, so there's no conflict.
+- **Plugin quirks with several devices connected at once (trainer, HR and Click).** The plugin's JS side
+  has one queue for *all* devices, and a connect holds it until it's answered or times out. On 20 Dec 2026 a Click
+  that was switched off was tried every 15 s for 25 s at a time, so the queue only grew and the trainer got no
+  gradients all ride. The adapter (`bluetooth.ts`) now turns that queue off and keeps one per device.
 - **Open source later.** Nothing private goes in the shell config: the URL, keystore and signing passwords stay out of
   git, the same as `.env`.

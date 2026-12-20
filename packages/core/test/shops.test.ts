@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { atShop, builtInWorld, DEFAULT_PROFILE, freeRideRoute, lockableRoads, RideEngine, roadKey, SHOP_LANE_M, junctionCurves, LOOKS, normaliseLook, normalisePlace, normaliseProfile, riderLook, roadById, seaDepth, shopPlace, unlockedBetween, worldScenery, worldShops, WorldNav, DEFAULT_JERSEY_COLOUR, riverNear } from '../src/index.ts';
+import { pathPose, routePath, atShop, builtInWorld, DEFAULT_PROFILE, freeRideRoute, lockableRoads, RideEngine, roadKey, SHOP_LANE_M, junctionCurves, LOOKS, normaliseLook, normalisePlace, normaliseProfile, riderLook, roadById, seaDepth, shopPlace, unlockedBetween, worldScenery, worldShops, WorldNav, DEFAULT_JERSEY_COLOUR, riverNear } from '../src/index.ts';
 
 const world = builtInWorld();
 const shops = worldShops(world);
@@ -94,6 +94,26 @@ describe('bike shops', () => {
     expect(back.options.some((o) => o.leg.road === s.road && !o.leg.reverse)).toBe(false);
   });
 
+  it('left and right at the junction are as the rider sees them coming out, whichever way they came in', () => {
+    const vc = shop('village-cycles');
+    const roads = world.roads.filter((r) => r.id.endsWith('-end') && (r.from === 'village' || r.to === 'village'));
+    expect(roads).toHaveLength(4);
+    for (const road of roads) {
+      const nav = WorldNav.free({ v: 2, world: world.id, leg: { road: road.id, reverse: road.to !== 'village' }, alongM: 0, at: 0 });
+      const j = nav.junction(0)!;
+      expect(nav.pick(0, j.options.findIndex((o) => o.shop))).toBe(true);
+      const straightOn = j.options.filter((o) => !o.shop).reduce((a, b) => (Math.abs(b.turn) < Math.abs(a.turn) ? b : a));
+      const door = nav.doorAhead(j.atD)!;
+      nav.turnAtDoor(door);
+      const back = nav.junction(door + 5)!;
+      const direct = WorldNav.free(shopPlace(vc)).junction(0)!;
+      expect(back.options.map((o) => [o.road, o.turn]), road.id).toEqual(direct.options.map((o) => [o.road, o.turn]));
+      for (const [i, o] of back.options.entries()) if (i) expect(o.turn).toBeGreaterThan(back.options[i - 1]!.turn);
+      // Not picking still carries on the way they were going.
+      expect(back.options[back.choice]!.road, road.id).toBe(straightOn.road);
+    }
+  });
+
   it('stop the bike at the door, and let it go when you leave', () => {
     // Along the coast road, 300 m short of the harbour.
     const coast = roadById(world, 'coast-road');
@@ -121,9 +141,15 @@ describe('bike shops', () => {
     pedal(10); // still held, however hard you push
     expect(eng.snapshot(t).distanceM).toBeCloseTo(door, 3);
     eng.leaveShop();
+    // Facing back up the lane at once, not riding on past the door to turn.
+    const out = nav.legList.find((l) => l.road === lane.road && l.reverse)!;
+    expect(out.startD).toBeCloseTo(door, 3);
+    const heading = (d: number) => pathPose(nav.route(), routePath(nav.route()), d).heading;
+    const turned = heading(door) - heading(door - 5);
+    expect(Math.cos(turned)).toBeCloseTo(-1, 2);
     pedal(60);
     expect(eng.atShopDoor).toBe(false);
-    // Round the end of the lane, back out and on along the estuary road.
+    // Back out and on along the estuary road.
     expect(eng.snapshot(t).distanceM).toBeGreaterThan(door + 200);
     expect(nav.legList.map((l) => l.road)).toContain('estuary-road');
   });

@@ -330,20 +330,23 @@ export class WorldNav {
     return i < 0 ? null : this.course.legs[(i + 1) % n]!;
   }
 
-  /** Ways on from the end of a leg, left to right; then turning round, if every one of them is locked. */
+  /** The turn from the end of one leg onto another (radians, negative left). */
+  private turnOnto(from: Leg, to: Leg): number {
+    const turn = legHeading(this.world, to) - legHeading(this.world, from, true);
+    return Math.atan2(Math.sin(turn), Math.cos(turn));
+  }
+
   /**
-   * The ways on at the end of a leg. `via`: coming out of a shop's lane, the leg ridden before it,
-   * so the ways on (and which carries on along the course) are as if the rider had never stopped.
+   * Ways on from the end of a leg, left to right as the rider sees them; then turning round, if
+   * every one of them is locked. `via`: coming out of a shop's lane, the leg ridden before it, so
+   * the way along the course is the one it would have been without the stop.
    */
   options(leg: Leg, via: Leg | null = null): JunctionOption[] {
     const { to } = legEnds(this.world, leg);
-    const inH = legHeading(this.world, via ?? leg, true);
     const next = this.courseNext(via ?? leg);
     const ways: JunctionOption[] = exits(this.world, to)
       .filter((l) => l.road !== leg.road)
       .map((l) => {
-        let turn = legHeading(this.world, l) - inH;
-        turn = Math.atan2(Math.sin(turn), Math.cos(turn));
         const road = this.world.roads.find((r) => r.id === l.road)!;
         const end = legToward(this.world, l).node;
         const starts = coursesAlong(this.world, l).map((c) => c.name);
@@ -351,7 +354,7 @@ export class WorldNav {
           leg: l,
           road: road.name,
           toward: end.name ?? end.id,
-          turn,
+          turn: this.turnOnto(leg, l),
           course: !!next && sameLeg(next, l),
           ...(starts.length ? { starts } : {}),
           ...(road.shop ? { shop: true } : {}),
@@ -379,12 +382,15 @@ export class WorldNav {
     if (this.isShopLane(leg.road) && !leg.reverse) return { leg: { road: leg.road, reverse: true }, turnBack: true };
     // The rest of a road that's been picked (the far side of the ring road) will be open by then.
     // A shop's lane is only ever taken when picked.
-    const opts = this.options(leg, this.cameIn(leg, sofar)).filter((o) => !o.shop && (!o.locked || this.onRoad(sofar, o.leg.road)));
+    const via = this.cameIn(leg, sofar);
+    const opts = this.options(leg, via).filter((o) => !o.shop && (!o.locked || this.onRoad(sofar, o.leg.road)));
     const c = opts.find((o) => o.course);
     if (c) return c;
     // A dead end: turn round.
     if (!opts.length) return { leg: { road: leg.road, reverse: !leg.reverse } };
-    return opts.reduce((a, b) => (Math.abs(b.turn) < Math.abs(a.turn) ? b : a));
+    // Out of a shop's lane, straight on is the way the rider was going before the stop.
+    const off = (o: JunctionOption) => Math.abs(this.turnOnto(via ?? leg, o.leg));
+    return opts.reduce((a, b) => (off(b) < off(a) ? b : a));
   }
 
   isShopLane(road: string): boolean {
@@ -554,6 +560,26 @@ export class WorldNav {
     return along < TURN_CLEAR_M || legLength(this.world, l) - along < TURN_CLEAR_M ? 'junction' : 'ok';
   }
 
+  /** Leaving a shop: turn round at its door, so the rider sets off facing back up the lane. */
+  turnAtDoor(d: number): void {
+    const k = this.legAt(d);
+    const l = this.legs[k]!;
+    if (!this.isShopLane(l.road) || l.reverse) return;
+    this.turnAt(d, k);
+  }
+
+  /** Cut leg k at d and go back along it. */
+  private turnAt(d: number, k: number): void {
+    const l = this.legs[k]!;
+    const along = l.beginM + d - l.startD;
+    const legs = this.legs.slice(0, k).map(plainLeg);
+    legs.push({ ...plainLeg(l), toM: along }, { road: l.road, reverse: !l.reverse, fromM: legLength(this.world, l) - along });
+    this.legs = place(this.world, legs);
+    this.extend(d, k + 2);
+    this.cached = null;
+    this.version++;
+  }
+
   /** Turn round at d and head back the way you came. Returns true if it could. */
   turnRound(d: number): boolean {
     if (this.canTurn(d) !== 'ok') return false;
@@ -566,14 +592,11 @@ export class WorldNav {
       delete prev.toM;
       this.legs = place(this.world, before);
       this.extend(d, k);
+      this.cached = null;
+      this.version++;
     } else {
-      const along = l.beginM + d - l.startD;
-      before.push({ ...plainLeg(l), toM: along }, { road: l.road, reverse: !l.reverse, fromM: legLength(this.world, l) - along });
-      this.legs = place(this.world, before);
-      this.extend(d, k + 2);
+      this.turnAt(d, k);
     }
-    this.cached = null;
-    this.version++;
     return true;
   }
 

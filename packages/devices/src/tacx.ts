@@ -9,6 +9,8 @@ import { requestDevice } from './bluetooth.ts';
 
 /** After an unconfirmed notification request, how long to wait for the first FE-C packet. */
 export const DATA_WAIT_MS = 6000;
+/** A command not taken for this long is worth a line in the log and the trace. */
+export const STALLED_MS = 5000;
 import {
   FEC_UUID,
   FEC_WHEEL_DIAMETER_M,
@@ -34,6 +36,7 @@ export class TacxFecTrainer extends BleDevice implements Trainer {
   private rider: { riderKg: number; bikeKg: number } | null = null;
   private merged: DeviceData = {};
   private lastStatus = '';
+  private sending: Promise<void> | null = null;
   private packets = 0;
   // The Neo connected first time on Dec 6 with no pause after link-up; every stall since had the 1 s pause.
   protected override settleMs = 0;
@@ -65,6 +68,7 @@ export class TacxFecTrainer extends BleDevice implements Trainer {
     this.packets = 0;
     await this.subscribe(svc, FEC_UUID.RX, (dv) => this.onPacket(dv), { unconfirmedOk: true });
     this.lastCw = null;
+    this.sending = null;
     if (this.unconfirmed) {
       // The Neo sends a status page every couple of seconds even before the first command, so a few seconds
       // of silence means notifications really are off.
@@ -116,9 +120,37 @@ export class TacxFecTrainer extends BleDevice implements Trainer {
     });
   }
 
+  /** Only the newest command matters: ones that come while a write is under way replace each other, not queue up. */
   async send(cmd: TrainerCommand): Promise<void> {
     this.lastCmd = cmd;
     if (this.state !== 'connected') return;
+    if (this.sending) return this.sending;
+    const p: Promise<void> = this.sendLatest().finally(() => {
+      if (this.sending === p) this.sending = null;
+    });
+    this.sending = p;
+    return p;
+  }
+
+  private async sendLatest(): Promise<void> {
+    const t0 = Date.now();
+    let stalled = false;
+    const watch = setTimeout(() => {
+      stalled = true;
+      this.log(`the trainer hasn't taken a command for ${STALLED_MS / 1000} s: hills and power targets aren't reaching it`);
+    }, STALLED_MS);
+    try {
+      for (let sent: TrainerCommand | null = null; sent !== this.lastCmd && this.state === 'connected'; ) {
+        sent = this.lastCmd!;
+        await this.apply(sent);
+      }
+    } finally {
+      clearTimeout(watch);
+      if (stalled) this.log(`the trainer is taking commands again after ${Math.round((Date.now() - t0) / 1000)} s`);
+    }
+  }
+
+  private async apply(cmd: TrainerCommand): Promise<void> {
     switch (cmd.kind) {
       case 'sim': {
         const cw = +cmd.params.cw.toFixed(2);

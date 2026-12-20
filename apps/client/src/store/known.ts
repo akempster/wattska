@@ -13,6 +13,7 @@ import {
 import { attach } from './devices.ts';
 import { log } from './log.ts';
 import { loadLocal, saveLocal } from './persist.ts';
+import { activeSetup } from './setups.ts';
 import { devices, deviceStates, profile } from './state.ts';
 
 /** Which driver a remembered device was connected with. */
@@ -75,6 +76,9 @@ const KNOWN_TRY_TIMEOUT_MS = 8000;
 export const KNOWN_TRY_EVERY_MS = 15_000;
 const trying = new Set<DeviceKind>();
 
+/** Whether the setup in use has this device: one it leaves out isn't looked for. */
+const wanted = (kind: DeviceKind): boolean => kind === 'trainer' || activeSetup.value.devices[kind];
+
 /**
  * In the shell app, connect remembered devices that aren't connected: at start and then every 15 s,
  * so one switched on (or woken) mid-ride joins on its own. A device that drops after connecting is
@@ -84,7 +88,7 @@ export async function connectKnown(): Promise<void> {
   for (const kind of ['trainer', 'hr', 'controller', 'cadence'] as DeviceKind[]) {
     const k = known[kind];
     const cur = devices.value[kind];
-    if (!k || trying.has(kind)) continue;
+    if (!k || trying.has(kind) || !wanted(kind)) continue;
     if (cur && deviceStates.value[kind] !== 'error' && deviceStates.value[kind] !== 'disconnected') continue;
     const dev = deviceFor(k);
     if (!dev) return; // not the shell app

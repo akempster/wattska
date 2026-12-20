@@ -7,6 +7,7 @@ import {
   isNativeShell,
   NativeBluetooth,
   shell,
+  TacxFecTrainer,
   uuidString,
   type NativeBleClient,
 } from '../src/index.ts';
@@ -217,6 +218,77 @@ describe('native adapter: GATT', () => {
     finish();
     expect(((await p) as Error).name).toBe('AbortError');
     expect(dev.gatt!.connected).toBe(false);
+  });
+});
+
+describe('native adapter: several devices', () => {
+  /** A client with the real plugin's queue: one for every device, until it's turned off. */
+  function queued() {
+    const f = fakeClient({ services: [fecService] });
+    let on = true;
+    let tail: Promise<unknown> = Promise.resolve();
+    const q = <A extends unknown[], R>(fn: (...a: A) => Promise<R>) => (...a: A): Promise<R> => {
+      if (!on) return fn(...a);
+      const p = tail.then(() => fn(...a));
+      tail = p.catch(() => {});
+      return p;
+    };
+    const c = f.client;
+    const connect = async (id: string) => (id === 'asleep' ? new Promise<void>(() => {}) : undefined);
+    return { c, client: { ...c, disableQueue: () => void (on = false), connect: q(connect), disconnect: q(c.disconnect), write: q(c.write), getServices: q(c.getServices), requestDevice: q(c.requestDevice) } as NativeBleClient };
+  }
+
+  it('a device that never answers holds up neither the trainer nor the picker', async () => {
+    const { c, client } = queued();
+    const bt = adapter(client);
+    const svc = await (await bt.known('trainer').gatt!.connect()).getPrimaryService(FEC_UUID.SERVICE);
+    const tx = await svc.getCharacteristic(FEC_UUID.TX);
+    const click = bt.known('asleep');
+    void click.gatt!.connect().catch(() => {});
+    await new Promise((r) => setTimeout(r, 0));
+    await tx.writeValueWithResponse(new Uint8Array([1]));
+    expect(c.write).toHaveBeenCalledTimes(1);
+    click.gatt!.disconnect(); // and it can be cancelled at once
+    await vi.waitFor(() => expect(c.disconnect).toHaveBeenCalledWith('asleep'));
+    await bt.requestDevice({ acceptAllDevices: true });
+  });
+
+  it('still does one operation at a time on each device', async () => {
+    const { client } = fakeClient({ services: [fecService] });
+    const done: (() => void)[] = [];
+    client.write.mockImplementation(() => new Promise<void>((r) => done.push(r)));
+    const svc = await (await adapter(client).known('trainer').gatt!.connect()).getPrimaryService(FEC_UUID.SERVICE);
+    const tx = await svc.getCharacteristic(FEC_UUID.TX);
+    const a = tx.writeValueWithResponse(new Uint8Array([1]));
+    const b = tx.writeValueWithResponse(new Uint8Array([2]));
+    await vi.waitFor(() => expect(done).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(client.write).toHaveBeenCalledTimes(1);
+    done[0]!();
+    await a;
+    await vi.waitFor(() => expect(done).toHaveLength(2));
+    done[1]!();
+    await b;
+  });
+
+  it('a slow trainer gets the newest gradient next, not every one it missed', async () => {
+    const { client, send } = fakeClient({ services: [fecService] });
+    const t = new TacxFecTrainer(adapter(client).known('trainer', 'Tacx'));
+    await t.connect();
+    send(FEC_UUID.RX, [0]);
+    const sim = (grade: number) => ({ kind: 'sim' as const, params: { grade, crr: 0.004, cw: 0.23, windMs: 0 } });
+    await t.send(sim(0));
+    client.write.mockClear();
+    const done: (() => void)[] = [];
+    client.write.mockImplementation(() => new Promise<void>((r) => done.push(r)));
+    const all = [0.01, 0.02, 0.03, 0.04].map((g) => t.send(sim(g)));
+    await vi.waitFor(() => expect(done).toHaveLength(1));
+    done[0]!();
+    await vi.waitFor(() => expect(done).toHaveLength(2));
+    done[1]!();
+    await Promise.all(all);
+    const grades = client.write.mock.calls.map((c) => ((c[3] as DataView).getUint16(9, true) - 20000) / 10000);
+    expect(grades).toEqual([0.01, 0.04]);
   });
 });
 

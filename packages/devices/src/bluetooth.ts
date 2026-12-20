@@ -16,6 +16,8 @@ import type {
 
 /** The part of the plugin's BleClient the adapter uses (a fake one in tests). */
 export interface NativeBleClient {
+  /** Turn off the plugin's own queue: one for all devices, so a connect nobody answers holds up every other device. */
+  disableQueue?(): void;
   initialize(options?: InitializeOptions): Promise<void>;
   requestDevice(options?: RequestBleDeviceOptions): Promise<PluginDevice>;
   connect(deviceId: string, onDisconnect?: (deviceId: string) => void, options?: { timeout?: number }): Promise<void>;
@@ -119,6 +121,8 @@ export class NativeBluetooth {
 
   ble(): Promise<NativeBleClient> {
     this.client ??= this.load().then(async (c) => {
+      // Each device queues its own operations instead (NativeDevice.run).
+      c.disableQueue?.();
       await c.initialize({ androidNeverForLocation: true });
       return c;
     });
@@ -171,6 +175,20 @@ class NativeDevice extends EventTarget {
   readonly name: string | undefined;
   readonly gatt: NativeGatt;
   readonly bt: NativeBluetooth;
+  private tail: Promise<unknown> = Promise.resolve();
+
+  /** One operation at a time on this device, as Android needs. Connecting and disconnecting don't wait their turn. */
+  run<T>(fn: () => Promise<T>): Promise<T> {
+    const p = this.tail.then(fn);
+    this.tail = p.catch(() => {});
+    return p;
+  }
+
+  /** The link went: whatever was waiting on it must not hold up the next one. */
+  freshQueue(): void {
+    this.tail = Promise.resolve();
+  }
+
   constructor(bt: NativeBluetooth, d: PluginDevice) {
     super();
     this.bt = bt;
@@ -206,6 +224,7 @@ class NativeGatt {
       { timeout: NATIVE_CONNECT_TIMEOUT_MS },
     );
     if (cancelled()) throw domError('AbortError', 'Connection cancelled.');
+    this.device.freshQueue();
     this.connected = true;
     // Android 17: straight after connecting the service list can be empty. Wait and rediscover.
     let list = await ble.getServices(id);
@@ -299,7 +318,7 @@ class NativeCharacteristic extends EventTarget {
 
   private async call<T>(fn: (ble: NativeBleClient, id: string, svc: string) => Promise<T>): Promise<T> {
     const ble = await this.service.device.bt.ble();
-    return fn(ble, this.service.device.id, this.service.uuid);
+    return this.service.device.run(() => fn(ble, this.service.device.id, this.service.uuid));
   }
 
   async startNotifications(): Promise<NativeCharacteristic> {

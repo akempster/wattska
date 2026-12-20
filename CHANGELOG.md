@@ -17,6 +17,11 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ### Changed
 - **3D quality minds the phone's heat:** on Auto it doesn't step up while Android says the phone is warm (thermal headroom 0.75 or more), and steps down a level when it's hot (0.9).
 
+### Fixed
+- **Hills reach the trainer when another device is switched off:** in the Android app, a remembered device that didn't answer (a Click left off) held up every Bluetooth command, so the trainer could go a whole ride without a gradient, and the pairing pop-up got stuck too. Each device now has its own queue, the trainer is sent only the newest command, and the log says so if it stops taking them.
+- **Devices left out of the setup aren't looked for:** unticking one under **Also pair** stops the app trying to connect to it.
+- **Leaving a bike shop:** you set off already facing the road, with no U-turn past the door, and left and right at the junction are as you see them. They were worked out from the way you'd come in, so a right turn could go left.
+
 ## [0.2.0] - 2026-12-18
 
 The connected world arrives. **Neutron Valley** replaces the standalone routes: a valley of roads with junctions, a ring road, courses in both directions and free rides. Most of it starts locked under mist, and riding earns **Gels** to open it up, by picking a road at a junction or from the start screen's map. Also in this release:
