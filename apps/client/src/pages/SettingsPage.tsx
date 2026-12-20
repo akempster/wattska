@@ -112,30 +112,52 @@ function SkyChoice() {
   );
 }
 
+/**
+ * A text box that leaves what's being typed alone ("70." on the way to 70.5) and shows the stored
+ * value again on leaving it.
+ */
+function TypedInput({ value, onText, ...rest }: { value: string; onText: (raw: string) => void; placeholder?: string; inputMode?: 'decimal' | 'numeric' }) {
+  const typing = useSignal<string | null>(null);
+  return (
+    <input
+      {...rest}
+      type="text"
+      autocomplete="off"
+      value={typing.value ?? value}
+      onInput={(e) => {
+        typing.value = (e.target as HTMLInputElement).value;
+        onText(typing.value);
+      }}
+      onBlur={() => (typing.value = null)}
+    />
+  );
+}
+
+/** A number box. `required`: emptied, it keeps the last number; otherwise empty means not known. */
 function Num({
   label,
   value,
-  step = 1,
+  decimals = 0,
+  required,
   onChange,
   placeholder,
 }: {
   label: string;
   value: number | undefined;
-  step?: number;
-  onChange: (v: number | undefined) => void;
+  decimals?: number;
   placeholder?: string;
-}) {
+} & ({ required: true; onChange: (v: number) => void } | { required?: false; onChange: (v: number | undefined) => void })) {
   return (
     <label>
       {label}
-      <input
-        type="number"
-        step={step}
-        value={value ?? ''}
+      <TypedInput
+        inputMode={decimals ? 'decimal' : 'numeric'}
+        value={value == null ? '' : String(value)}
         placeholder={placeholder}
-        onInput={(e) => {
-          const raw = (e.target as HTMLInputElement).value;
-          onChange(raw === '' ? undefined : Number(raw));
+        onText={(raw) => {
+          const t = raw.trim().replace(',', '.');
+          if (/^(\d+\.?\d*|\.\d+)$/.test(t)) onChange(+Number(t).toFixed(decimals));
+          else if (!t && !required) onChange(undefined);
         }}
       />
     </label>
@@ -200,9 +222,9 @@ export function SettingsPage({ section }: { section?: string | null }) {
           repository.
         </p>
         <div class="form-grid">
-          <Num label="Rider weight (kg)" value={p.riderMassKg} step={0.1} onChange={(v) => set({ riderMassKg: v ?? 0 })} />
-          <Num label="Bike weight (kg)" value={p.bikeMassKg} step={0.1} onChange={(v) => set({ bikeMassKg: v ?? 0 })} />
-          <Num label="Height (cm)" value={p.heightCm} onChange={(v) => set({ heightCm: v ?? 0 })} />
+          <Num label="Rider weight (kg)" value={p.riderMassKg} decimals={1} required onChange={(v) => set({ riderMassKg: v })} />
+          <Num label="Bike weight (kg)" value={p.bikeMassKg} decimals={1} required onChange={(v) => set({ bikeMassKg: v })} />
+          <Num label="Height (cm)" value={p.heightCm} decimals={1} required onChange={(v) => set({ heightCm: v })} />
           <Num label="FTP (W), if known" value={p.ftpW} onChange={(v) => set({ ftpW: v })} placeholder="unknown" />
           <Num label="Max heart rate (bpm), for HR zones" value={p.maxHrBpm} onChange={(v) => set({ maxHrBpm: v })} placeholder="unknown" />
           <RideMaxHr />
@@ -220,19 +242,19 @@ export function SettingsPage({ section }: { section?: string | null }) {
           <Num
             label="Drag area CdA (m²)"
             value={p.cdaM2}
-            step={0.005}
+            decimals={3}
             onChange={(v) => set({ cdaM2: v })}
             placeholder={`auto: ${estimateCdA(p.heightCm, p.riderMassKg)}`}
           />
-          <Num label="Rolling resistance Crr" value={p.crr} step={0.0005} onChange={(v) => set({ crr: v ?? 0.004 })} />
+          <Num label="Rolling resistance Crr" value={p.crr} decimals={4} required onChange={(v) => set({ crr: v })} />
         </div>
         <label>
           Chainrings (teeth, comma separated)
-          <input value={p.chainrings.join(', ')} onChange={(e) => set({ chainrings: parseTeeth((e.target as HTMLInputElement).value) ?? p.chainrings })} />
+          <TypedInput value={p.chainrings.join(', ')} onText={(t) => set({ chainrings: parseTeeth(t) ?? p.chainrings })} />
         </label>
         <label>
           Cassette (teeth, smallest first)
-          <input value={p.cassette.join(', ')} onChange={(e) => set({ cassette: parseTeeth((e.target as HTMLInputElement).value) ?? p.cassette })} />
+          <TypedInput value={p.cassette.join(', ')} onText={(t) => set({ cassette: parseTeeth(t) ?? p.cassette })} />
         </label>
         <label>
           Shifting
@@ -243,7 +265,7 @@ export function SettingsPage({ section }: { section?: string | null }) {
         </label>
         {p.shifting === 'virtual' && (
           <div class="form-grid">
-            <Num label="Cog teeth (fixed gear)" value={p.cogTeeth} onChange={(v) => set({ cogTeeth: v ?? 14 })} />
+            <Num label="Cog teeth (fixed gear)" value={p.cogTeeth} required onChange={(v) => set({ cogTeeth: v })} />
             <p class="hint">
               Physical gear {p.chainrings[0]}×{p.cogTeeth}. Use the chainring you ride on (first in the list above). 24 virtual
               gears; you start in gear 14.

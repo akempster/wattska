@@ -398,16 +398,11 @@ table.rides td {
   padding: 6px 10px;
   min-width: 0;
 }
-.tile-chip {
-  display: inline-block;
+.tile-after {
   margin-left: 6px;
-  padding: 0 5px;
-  border-radius: 6px;
-  color: #0d1117;
-  font-size: 0.55em;
-  font-weight: 700;
-  vertical-align: middle;
-  line-height: 1.5;
+  color: var(--text);
+  font-size: 0.7em;
+  font-weight: 600;
 }
 .tile-label {
   font-size: 11px;
@@ -419,6 +414,7 @@ table.rides td {
   text-overflow: ellipsis;
 }
 .tile-value {
+  white-space: nowrap;
   font-size: clamp(20px, 3.2vw, 34px);
   font-weight: 650;
   font-variant-numeric: tabular-nums;

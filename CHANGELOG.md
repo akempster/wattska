@@ -17,9 +17,11 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - **Draw time in the trace:** every 30 s the 3D log says how long a frame takes to draw and how much of the frame that is ("60 fps at High · draw 9.8 ms (59% of a frame)"). The frame rate alone stops at the screen's 60 fps, so it couldn't show how much room is left.
 
 ### Changed
+- **Heart rate tile:** the zone is now the main figure, followed by bpm ("Z2.4 124 bpm"). Without a max heart rate in Settings it shows just bpm (NEU-57).
 - **3D quality minds the phone's heat:** on Auto it doesn't step up while Android says the phone is warm (thermal headroom 0.75 or more), and steps down a level when it's hot (0.9).
 
 ### Fixed
+- **Typing decimals in Settings (NEU-56):** weight, height, drag area and rolling resistance keep the point while you type (a comma works too), and weight is kept to 0.1 kg. An emptied weight box keeps the last weight; it used to be saved as the default. Chainrings and cassette can be typed normally too.
 - **Hills reach the trainer when another device is switched off:** in the Android app, a remembered device that didn't answer (a Click left off) held up every Bluetooth command, so the trainer could go a whole ride without a gradient, and the pairing pop-up got stuck too. Each device now has its own queue, the trainer is sent only the newest command, and the log says so if it stops taking them.
 - **Devices left out of the setup aren't looked for:** unticking one under **Also pair** stops the app trying to connect to it.
 - **Leaving a bike shop:** you set off already facing the road, with no U-turn past the door, and left and right at the junction are as you see them. They were worked out from the way you'd come in, so a right turn could go left.
