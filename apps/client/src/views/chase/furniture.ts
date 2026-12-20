@@ -12,6 +12,7 @@ import {
   seededRandom,
   type World,
 } from '@neutron/core';
+import { rising, shadeByHeight } from './shade.ts';
 import { Ground, MOOR_FROM } from './ground.ts';
 import { LIFT, ROAD_W } from './roads.ts';
 
@@ -114,8 +115,11 @@ export function trees(spots: { x: number; y: number; z: number; s: number; c: nu
   crownGeo.translate(0, 5.5, 0);
   const trunkGeo = new THREE.CylinderGeometry(0.25, 0.35, 2.6, 5);
   trunkGeo.translate(0, 1.3, 0);
-  const crowns = new THREE.InstancedMesh(crownGeo, new THREE.MeshLambertMaterial({ flatShading: true }), spots.length);
-  const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: '#6b4a2f', flatShading: true }), spots.length);
+  // Light comes from above: the skirts are darker than the tip, and the trunk stands in their shade.
+  shadeByHeight(crownGeo, (y) => rising(0.6, 1.15, 6)(y - 2.5));
+  shadeByHeight(trunkGeo, () => 0.72);
+  const crowns = new THREE.InstancedMesh(crownGeo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), spots.length);
+  const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: '#6b4a2f', vertexColors: true, flatShading: true }), spots.length);
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const v = new THREE.Vector3();

@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { addMist } from './mist.ts';
 import { xorshift } from './random.ts';
+import { rising } from './shade.ts';
 import { InstanceBlocks, type InstanceHandle } from './blocks.ts';
 
 export interface FieldOptions {
@@ -25,6 +26,8 @@ export interface FieldOptions {
   /** Woods here (no fields), from the same noise the trees use. */
   wooded(x: number, z: number): boolean;
   skip(x: number, z: number): boolean;
+  /** Told where each bale stands, to shade the ground under it. */
+  onBale?(x: number, z: number): void;
 }
 
 export interface Fields {
@@ -67,13 +70,16 @@ function model(parts: { geo: THREE.BufferGeometry; colour: string; head?: boolea
   const col: number[] = [];
   const head: number[] = [];
   const c = new THREE.Color();
+  const light = rising(0.55, 1.04, 0.95);
   for (const p of parts) {
     const g = p.geo.index ? p.geo.toNonIndexed() : p.geo;
     const a = g.attributes.position!;
     c.set(p.colour);
     for (let i = 0; i < a.count; i++) {
       pos.push(a.getX(i), a.getY(i), a.getZ(i));
-      col.push(c.r, c.g, c.b);
+      // Darker towards the ground: legs and bellies, and the foot of a bale.
+      const s = light(a.getY(i));
+      col.push(c.r * s, c.g * s, c.b * s);
       head.push(typeof p.head === 'function' ? Math.max(0, Math.min(1, p.head(a.getX(i)))) : p.head ? 1 : 0);
     }
     g.dispose();
@@ -347,6 +353,7 @@ export function fieldLife(o: FieldOptions): Fields {
           if (!open(x, z) || inCrop(x, z)) continue;
           const pal = wrapped ? WRAP : STRAW;
           put(2, x, z, dir + (rand() - 0.5) * 0.6, 0.95 + rand() * 0.1, pal[Math.floor(rand() * pal.length)]!.clone());
+          o.onBale?.(x, z);
           counts.bales++;
         }
       continue;

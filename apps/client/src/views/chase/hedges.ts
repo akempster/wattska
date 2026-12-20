@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { xorshift } from './random.ts';
 import { InstanceBlocks } from './blocks.ts';
+import { rising, shadeByHeight } from './shade.ts';
 import type { RoadLine } from './scene.ts';
 
 export interface BoundaryOptions {
@@ -20,6 +21,8 @@ export interface BoundaryOptions {
   roadDist(x: number, z: number): number;
   /** Ground to keep clear: water, bridges, buildings, beaches. */
   skip(x: number, z: number): boolean;
+  /** Told where each unbroken run goes, to shade the ground along it. */
+  onRun?(pts: { x: number; z: number }[], wall: boolean): void;
 }
 
 export interface Boundaries {
@@ -67,12 +70,12 @@ function run(lump: number, top: number, n: number): THREE.BufferGeometry {
 }
 
 /** One piece of hedge or wall: where it goes, its colour, and its middle (for culling). */
-type Piece = { m: THREE.Matrix4; c: THREE.Color; wall: boolean; x: number; z: number };
+type Piece = { m: THREE.Matrix4; c: THREE.Color; wall: boolean; x: number; z: number; a: { x: number; z: number }; b: { x: number; z: number } };
 
 export function fieldBoundaries(o: BoundaryOptions): Boundaries {
   const rand = xorshift(o.seed ^ 0x4ed6e);
-  const hedgeGeo = run(0.22, 0.75, 7);
-  const wallGeo = run(0.05, 0.6, 5);
+  const hedgeGeo = shadeByHeight(run(0.22, 0.75, 7), rising(0.5, 1.12, 1));
+  const wallGeo = shadeByHeight(run(0.05, 0.6, 5), rising(0.6, 1.06, 1));
   const counts = { hedge: 0, wall: 0 };
 
   const euler = new THREE.Euler(0, 0, 0, 'YZX');
@@ -81,8 +84,8 @@ export function fieldBoundaries(o: BoundaryOptions): Boundaries {
 
   // Double-sided: the pieces are thin shells, and flat shading lights them the same either way.
   const blocks = new InstanceBlocks([
-    { geo: hedgeGeo, mat: new THREE.MeshLambertMaterial({ flatShading: true, side: THREE.DoubleSide }) },
-    { geo: wallGeo, mat: new THREE.MeshLambertMaterial({ flatShading: true, side: THREE.DoubleSide }) },
+    { geo: hedgeGeo, mat: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }) },
+    { geo: wallGeo, mat: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }) },
   ]);
   const place = (p: Piece) => {
     blocks.add(p.wall ? 1 : 0, p.m, p.c, p.x, p.z);
@@ -116,7 +119,10 @@ export function fieldBoundaries(o: BoundaryOptions): Boundaries {
       // Pieces in a row; a run shorter than MIN_RUN pieces (a stub between houses or gates) is dropped.
       let runPieces: Piece[] = [];
       const flush = () => {
-        if (runPieces.length >= MIN_RUN) for (const p of runPieces) place(p);
+        if (runPieces.length >= MIN_RUN) {
+          for (const p of runPieces) place(p);
+          o.onRun?.([runPieces[0]!.a, ...runPieces.map((p) => p.b)], runPieces[0]!.wall);
+        }
         runPieces = [];
       };
       // Stretches: open, or a hedge or wall (by height), and how far each runs.
@@ -172,7 +178,7 @@ export function fieldBoundaries(o: BoundaryOptions): Boundaries {
         const m = new THREE.Matrix4().compose(new THREE.Vector3(ax, ay - 0.15, az), q, new THREE.Vector3(len + 0.35, h, w));
         const pal = wall ? STONE : HEDGE;
         const c = pal[Math.floor(rand() * pal.length)]!.clone().multiplyScalar(0.92 + rand() * 0.16);
-        runPieces.push({ m, c, wall, x: mx, z: mz });
+        runPieces.push({ m, c, wall, x: mx, z: mz, a: { x: ax, z: az }, b: { x: bx, z: bz } });
       }
       flush();
     }

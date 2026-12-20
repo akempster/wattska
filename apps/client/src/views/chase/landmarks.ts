@@ -6,6 +6,7 @@
  * the finer ones on a struggling device.
  */
 import * as THREE from 'three';
+import { type GroundShade, rising, shadeByHeight } from './shade.ts';
 import { builtInWorld, worldShops, coastZAt, riverNear, seaDepth, tarnNear, type Landmark, type LandmarkKind, type Scenery, type Water } from '@neutron/core';
 
 /** Where the 3D view finds ground height (Ground.surface, falling back to Ground.height). */
@@ -46,28 +47,31 @@ interface Part {
 
 /** The parts each kind is built from, in its own frame: x along `rot`, y up, standing on y = 0. */
 function kindParts(): Record<Exclude<LandmarkKind, 'boat' | 'mill' | 'quay' | 'lighthouse' | 'bike-shop'>, Part[]> {
-  const wall = mat('#ffffff');
-  const stone = mat('#b5ab97');
+  // Walls darken towards the ground over a couple of metres, crowns towards their undersides.
+  const shaded = { vertexColors: true };
+  const wall = mat('#ffffff', shaded);
+  const stone = mat('#b5ab97', shaded);
+  const foot = rising(0.62, 1, 2.4);
   return {
     house: [
-      { geo: new THREE.BoxGeometry(8, 5, 6).translate(0, 2.5, 0), mat: wall, colours: ['#efe6d2', '#e6d6b0', '#d8c4a4', '#f3f0ea'], shadow: true },
+      { geo: shadeByHeight(new THREE.BoxGeometry(8, 5, 6, 1, 4, 1).translate(0, 2.5, 0), foot), mat: wall, colours: ['#efe6d2', '#e6d6b0', '#d8c4a4', '#f3f0ea'], shadow: true },
       { geo: roofGeo(8.6, 6.8, 2.8).translate(0, 5, 0), mat: mat('#ffffff'), colours: ['#9b4a3a', '#5b616b', '#8a4434', '#6a5a4c'], shadow: true },
     ],
     church: [
-      { geo: new THREE.BoxGeometry(16, 7, 8).translate(0, 3.5, 0), mat: stone, shadow: true },
+      { geo: shadeByHeight(new THREE.BoxGeometry(16, 7, 8, 1, 5, 1).translate(0, 3.5, 0), foot), mat: stone, shadow: true },
       { geo: roofGeo(16.6, 8.8, 4).translate(0, 7, 0), mat: mat('#5b616b'), shadow: true },
-      { geo: new THREE.BoxGeometry(4.5, 14, 4.5).translate(9.5, 7, 0), mat: stone, shadow: true },
+      { geo: shadeByHeight(new THREE.BoxGeometry(4.5, 14, 4.5, 1, 10, 1).translate(9.5, 7, 0), foot), mat: stone, shadow: true },
       { geo: new THREE.ConeGeometry(3.4, 10, 4).rotateY(Math.PI / 4).translate(9.5, 19, 0), mat: mat('#4d535c'), shadow: true },
     ],
     barn: [
-      { geo: new THREE.BoxGeometry(14, 6, 9).translate(0, 3, 0), mat: mat('#8e3b2f'), shadow: true },
+      { geo: shadeByHeight(new THREE.BoxGeometry(14, 6, 9, 1, 4, 1).translate(0, 3, 0), foot), mat: mat('#8e3b2f', shaded), shadow: true },
       { geo: roofGeo(14.6, 9.8, 3.6).translate(0, 6, 0), mat: mat('#4a4d52'), shadow: true },
     ],
     'fruit-tree': [
       { geo: new THREE.CylinderGeometry(0.14, 0.2, 1.6, 5).translate(0, 0.8, 0), mat: mat('#6b4a2f') },
-      { geo: new THREE.IcosahedronGeometry(1.5, 0).scale(1, 0.85, 1).translate(0, 2.4, 0), mat: mat('#ffffff'), colours: ['#4f8f3a', '#5c9a40', '#477f35'], shadow: true },
+      { geo: shadeByHeight(new THREE.IcosahedronGeometry(1.5, 0).scale(1, 0.85, 1).translate(0, 2.4, 0), (y) => rising(0.6, 1.12, 2.4)(y - 1.2)), mat: mat('#ffffff', shaded), colours: ['#4f8f3a', '#5c9a40', '#477f35'], shadow: true },
     ],
-    rock: [{ geo: new THREE.DodecahedronGeometry(1, 0).scale(1.2, 0.7, 1).translate(0, 0.2, 0), mat: mat('#8a877c'), shadow: true }],
+    rock: [{ geo: shadeByHeight(new THREE.DodecahedronGeometry(1, 0).scale(1.2, 0.7, 1).translate(0, 0.2, 0), rising(0.6, 1.05, 0.8)), mat: mat('#8a877c', shaded), shadow: true }],
     snow: [{ geo: new THREE.IcosahedronGeometry(1, 1).scale(1, 0.05, 0.7), mat: mat('#f4f7fb') }],
     cairn: [
       { geo: new THREE.DodecahedronGeometry(0.9, 0).translate(0, 0.6, 0), mat: mat('#8f8b80'), shadow: true },
@@ -76,9 +80,23 @@ function kindParts(): Record<Exclude<LandmarkKind, 'boat' | 'mill' | 'quay' | 'l
     ],
     willow: [
       { geo: new THREE.CylinderGeometry(0.3, 0.45, 3.2, 5).translate(0, 1.6, 0), mat: mat('#6e5a3c') },
-      { geo: new THREE.ConeGeometry(3.6, 6.5, 7).translate(0, 4.6, 0), mat: mat('#8fae5a'), shadow: true },
+      { geo: shadeByHeight(new THREE.ConeGeometry(3.6, 6.5, 7).translate(0, 4.6, 0), (y) => rising(0.6, 1.12, 6.5)(y - 1.35)), mat: mat('#8fae5a', shaded), shadow: true },
     ],
   };
+}
+
+/** Soft dark ground under the landmarks of one detail level. */
+export function shadeLandmarks(items: Landmark[], detail: number, shade: GroundShade): void {
+  for (const l of items) {
+    const s = l.scale;
+    if (l.detail !== detail) continue;
+    if (l.kind === 'house') shade.walls(l.x, l.z, l.rot, 8 * s, 6 * s, 1.8, 0.5);
+    else if (l.kind === 'church') shade.walls(l.x, l.z, l.rot, 16 * s, 8 * s, 2.2, 0.5);
+    else if (l.kind === 'barn') shade.walls(l.x, l.z, l.rot, 14 * s, 9 * s, 2, 0.5);
+    else if (l.kind === 'willow') shade.disc(l.x, l.z, 4.2 * s, 0.55);
+    else if (l.kind === 'fruit-tree') shade.disc(l.x, l.z, 1.9 * s, 0.5);
+    else if (l.kind === 'rock') shade.disc(l.x, l.z, 1.9 * s, 0.6);
+  }
 }
 
 /** Instanced meshes for every landmark of the instanced kinds, split by detail level. */

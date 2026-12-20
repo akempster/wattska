@@ -21,7 +21,7 @@ import {
   seaDepth,
   worldScenery,
 } from '@neutron/core';
-import { bank, carveForWater, sceneryMeshes, wet, type SceneryMeshes } from './landmarks.ts';
+import { bank, carveForWater, sceneryMeshes, shadeLandmarks, wet, type SceneryMeshes } from './landmarks.ts';
 import { distantHills, type HillsOptions } from './hills.ts';
 import { Rain } from './rain.ts';
 import { turbineSites, turbines, type Turbines } from './turbines.ts';
@@ -30,6 +30,7 @@ import { Birds } from './birds.ts';
 import { skyLook, skyPref, type SkyLook, type SkyPref } from './sky.ts';
 import { fieldBoundaries, type Boundaries } from './hedges.ts';
 import { fieldLife, type Fields } from './fields.ts';
+import { GroundShade } from './shade.ts';
 import { Lean } from './lean.ts';
 import { makeCyclist, type Cyclist } from './rider.ts';
 import { QualityGovernor, qualityPref, type DeviceHints, type QualityLevel } from './quality.ts';
@@ -96,6 +97,9 @@ const HILLS_RECOLOUR_MS = 60_000;
 /** One pixel's worth of space, for reading back when timing a frame. */
 const PIXEL = new Uint8Array(4);
 const SHADOW_HALF = 32;
+/** Trees this near a road have shaded ground under them, and how far off any shaded ground is drawn (m). */
+const SHADE_TREES_M = 120;
+const SHADE_VIEW_M = 250;
 /** Ultra's trees, as a multiple of High's. */
 const ULTRA_TREES = 1.5;
 const SHADOW_AHEAD = 16;
@@ -142,6 +146,10 @@ export class ChaseScene {
   private hills: THREE.Mesh;
   /** Hedges and stone walls. */
   private boundaries!: Boundaries;
+  /** Soft dark ground under trees, hedges and buildings. */
+  private shade!: GroundShade;
+  /** The same under the landmarks of the finer detail levels, shown along with them. */
+  private finerShade: GroundShade[] = [];
   /** Sheep, cows and hay bales. */
   private fields!: Fields;
   private turbines!: Turbines;
@@ -311,7 +319,8 @@ export class ChaseScene {
     const shops = (scenery?.landmarks ?? []).filter((l) => l.kind === 'bike-shop');
     const noTrees = (x: number, z: number) => shops.some((l) => Math.hypot(l.x - x, l.z - z) < 32) || inOrchard(x, z);
     // Half as many trees again for Ultra; the levels below draw the first of them, as they always did.
-    this.trees = trees(treeSpots(this.ground, roadLen, seed, scenery ? noTrees : undefined, ULTRA_TREES));
+    const spots = treeSpots(this.ground, roadLen, seed, scenery ? noTrees : undefined, ULTRA_TREES);
+    this.trees = trees(spots);
     this.treesHigh = Math.min(this.trees.userData.total as number, treeTarget(roadLen));
     // Finer ground round the bridge and the mill, so the river shows under the road.
     const patches: DetailPatch[] = [];
@@ -359,6 +368,7 @@ export class ChaseScene {
         built.some((l) => (x - l.x) ** 2 + (z - l.z) ** 2 < buildingR * buildingR);
       const height = (x: number, z: number) => g.surfaceAt(x, z);
       const roadDist = (x: number, z: number) => g.roadDistance(x, z);
+      this.shade = new GroundShade(height);
       this.boundaries = fieldBoundaries({
         lines: lines.filter((l) => !!l.marks),
         roadWidth: ROAD_W,
@@ -366,6 +376,7 @@ export class ChaseScene {
         height,
         roadDist,
         skip: (x, z) => keepClear(x, z, 16),
+        onRun: (pts, wall) => this.shade.strip(pts, wall ? 0.6 : 1, 1.3, wall ? 0.45 : 0.55),
       });
       this.scene.add(this.boundaries.group);
       // Sheep, cows and hay bales in the open fields beyond.
@@ -377,8 +388,16 @@ export class ChaseScene {
         roadDist,
         wooded: (x, z) => g.wooded(x, z),
         skip: (x, z) => keepClear(x, z, 25),
+        onBale: (x, z) => this.shade.disc(x, z, 1.5, 0.55),
       });
       this.scene.add(this.fields.group);
+      shadeLandmarks(scenery?.landmarks ?? [], 0, this.shade);
+      // Trees last, and only those near a road: further off the patches are too small to see.
+      spots.forEach((t, i) => {
+        if (g.roadDistance(t.x, t.z, SHADE_TREES_M) < SHADE_TREES_M) this.shade.tree(i, t.x, t.z, 2.9 * t.s, 0.6);
+      });
+      this.shade.build();
+      this.scene.add(this.shade.group);
       // A wind farm or two on the high ground, a flag at the top of the climb, birds overhead.
       const sites = turbineSites({
         seed,
@@ -400,6 +419,12 @@ export class ChaseScene {
     if (scenery) {
       const g = this.ground;
       this.scenery = sceneryMeshes(scenery, (x, z) => g.surfaceAt(x, z), { minX: g.minX, maxX: g.maxX }, ROAD_W);
+      for (const lv of [1, 2]) {
+        const shade = new GroundShade((x, z) => g.surfaceAt(x, z));
+        shadeLandmarks(scenery.landmarks, lv, shade);
+        this.scenery.detail[lv]!.add(shade.build().group);
+        this.finerShade.push(shade);
+      }
       this.scene.add(this.scenery.group);
     }
     this.rider = makeCyclist(opts.look ?? { jersey: DEFAULT_JERSEY_COLOUR });
@@ -442,6 +467,7 @@ export class ChaseScene {
     const total = (this.trees.userData.total as number) ?? 0;
     const count = q.detail === 3 ? total : Math.round(this.treesHigh * (q.detail === 2 ? 1 : q.detail === 1 ? 0.7 : 0.45));
     for (const c of this.trees.children) if (c instanceof THREE.InstancedMesh) c.count = count;
+    this.shade.setTrees(count);
     this.fogFar = q.fogFar;
     (this.scene.fog as THREE.Fog).far = q.fogFar * (this.look?.fogFarScale ?? 1);
     this.detailView = [350, 600, 900, 1300][q.detail] ?? 600;
@@ -696,6 +722,7 @@ export class ChaseScene {
     this.hills.position.set(this.camPos.x, 0, this.camPos.z);
     this.mist?.update(this.camPos, this.scene.fog!.color, f.dt);
     this.boundaries.update(this.camPos.x, this.camPos.z, this.detailView);
+    for (const s of [this.shade, ...this.finerShade]) s.update(this.camPos.x, this.camPos.z, SHADE_VIEW_M);
     this.fields.update(this.camPos.x, this.camPos.z, this.detailView);
     this.fields.animate(f.dt);
     this.birds.update(f.dt, this.camPos, this.ahead.subVectors(this.camLook, this.camPos), (x, z) => this.ground.surfaceAt(x, z), this.look.rain);

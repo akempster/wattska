@@ -5,6 +5,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ## [Unreleased]
 
 ### Added
+- **3D ambient shading (NEU-47):** hedges, walls, trees, houses and animals get darker towards the ground, and the grass darkens softly under and around them, so they sit in the landscape instead of looking pasted on. It's worked out when the world is built rather than every frame, shows at every quality level, and works under cloud and beyond the reach of the sun's shadows.
 - **Join two rides into one (NEU-53):** when a ride starts within 15 minutes of the last one ending, the finish screen and the ride's page offer to join them. They become one ride with one FIT file, with the gap as a pause, and XP, Gels, bests and achievements are worked out once for the whole ride. **Split** on the ride's page undoes it.
 - **Personal bests during the ride (NEU-51):** beating your best 5 seconds, minute, 5 minutes or 20 minutes of power, or your highest heart rate, pops up once the effort is over and earns Gels: 10 for power, 5 for heart rate. Each kind pays once a day at most, and you can spend the Gels on the same ride. Rides since exploring began are paid for the bests they set.
 - **Achievements you can earn again (NEU-55):** the badge counts them ("×3") and opens to show the dates. Repeats give a fifth of the XP. Your past rides count towards them.
