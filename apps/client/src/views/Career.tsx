@@ -37,7 +37,7 @@ export function recordValue(r: Pick<RecordEntry, 'kind' | 'value'>): string {
   }
 }
 
-const TIER_ICON = { bronze: '🥉', silver: '🥈', gold: '🥇' } as const;
+export const TIER_ICON = { bronze: '🥉', silver: '🥈', gold: '🥇' } as const;
 
 export function AchievementBadge({ a }: { a: AchievementStatus }) {
   const p = a.progress;

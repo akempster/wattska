@@ -6,7 +6,7 @@
 import { signal, useSignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import { atShop, DEFAULT_JERSEY_COLOUR, lookItem, LOOKS, riderLook, type LookItem, type LookSlot, type RiderLook, type RideSnapshot } from '@neutron/core';
-import { careerLevel, leaveShop, log, profile, profileIsDefault, refreshLevel, saveProfile } from '../store.ts';
+import { careerLevel, leaveShop, log, profile, profileIsDefault, refreshLevel, rideLevel, saveProfile } from '../store.ts';
 import type { Turntable as TurntableScene } from './chase/turntable.ts';
 
 export const shopOpen = signal(false);
@@ -70,7 +70,7 @@ function Swatch({ slot, item, jersey }: { slot: LookSlot; item: LookItem; jersey
 }
 
 export function ShopScreen({ name }: { name: string }) {
-  const level = careerLevel.value;
+  const level = Math.max(careerLevel.value, rideLevel.value);
   /** A locked item being tried on. */
   const trying = useSignal<{ slot: LookSlot; item: LookItem } | null>(null);
   const p = profile.value;

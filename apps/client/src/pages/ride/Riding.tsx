@@ -5,6 +5,7 @@ import {
   type HudTileId,
   type LiveGels,
   type RiderLook,
+  type RideNote,
   type RideSnapshot,
   type Route,
   type StandUpPrompt,
@@ -23,6 +24,7 @@ import {
   loadRoute,
   profile,
   ride,
+  rideNote,
   setMode,
   setRacingLine,
   snap,
@@ -47,6 +49,7 @@ import {
   GelCount,
   JunctionCallout,
   PressFlash,
+  RewardNote,
   ShiftFlash,
   ShopCallout,
   UnlockNote,
@@ -196,6 +199,7 @@ export function RideScene({
   gearTile = true,
   look,
   gels,
+  note,
 }: {
   view: ViewId;
   /** Show the gear in the HUD (off while the on-screen shift buttons show it). */
@@ -214,8 +218,11 @@ export function RideScene({
   look?: RiderLook;
   /** Gels to spend; left out, this device's. */
   gels?: LiveGels | null;
+  /** The achievement or level-up to show; left out, this device's. */
+  note?: RideNote | null;
 }) {
   const g = gels !== undefined ? gels : liveGels.value;
+  const n = note !== undefined ? note : rideNote.value;
   return (
     <>
       {route &&
@@ -229,6 +236,7 @@ export function RideScene({
         <WorkoutPanel s={s} workout={workout} controls={controls} chart={view !== 'chase'} />
         {controls && <UnlockNote />}
         {g && <GelAwardNote g={g} />}
+        {n && <RewardNote n={n} />}
         {s?.nav?.junction && <JunctionCallout j={s.nav.junction} d={s.distanceM} controls={controls} />}
         {s?.nav?.shop && s.nav.shop.inM > -10 && <ShopCallout shop={s.nav.shop} controls={controls} />}
         {s?.finish && <FinishCallout f={s.finish} />}

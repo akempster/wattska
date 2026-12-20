@@ -100,3 +100,4 @@ export { saveMarkerNotes, saveRecovered, discardRecovered } from './store/saving
 export { type ControlAction, controlAction, setRacingLine, keyAction, pollGamepads } from './store/controls.ts';
 export { init } from './store/start.ts';
 export type { Trainer } from '@neutron/devices';
+export { rideLevel, rideNote } from './store/rewards.ts';

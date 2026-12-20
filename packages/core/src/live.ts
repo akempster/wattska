@@ -3,6 +3,7 @@
  * and any number of watch screens receive it through the server. See
  * docs/protocol.md.
  */
+import type { RideNote } from './liveCareer.ts';
 import type { RiderLook } from './looks.ts';
 import type { HudTileId } from './setup.ts';
 import type { RideSnapshot } from './snapshot.ts';
@@ -22,6 +23,8 @@ export interface LiveFrame {
   look?: RiderLook;
   /** Gels to spend (added in 0.2; optional; left out when everything is open). */
   gels?: LiveGels;
+  /** The achievement or level-up showing (added in 0.2.1; optional). */
+  note?: RideNote;
 }
 
 /** Gels to spend, and the last the ride earned (`at` on the sender's clock). */

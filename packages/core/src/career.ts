@@ -200,6 +200,8 @@ interface AchievementRule {
   name: string;
   description: string;
   tier: Tier;
+  /** Earned by finishing the ride, so not shown during it. */
+  atEnd?: boolean;
   /** Cumulative goals show progress; one-ride goals just unlock. */
   progress?: (t: Tally) => { value: number; target: number };
   test: (t: Tally, r: CareerRide) => boolean;
@@ -227,11 +229,11 @@ const power = (r: CareerRide, s: number) => r.curve?.[String(s)] ?? 0;
 
 export const ACHIEVEMENTS: AchievementRule[] = [
   // Showing up
-  cumulative('rides-1', 'Clipped in', 'Finish your first ride', 'bronze', (t) => t.rides, 1),
-  cumulative('rides-10', 'Regular', 'Finish 10 rides', 'bronze', (t) => t.rides, 10),
-  cumulative('rides-50', 'Habit', 'Finish 50 rides', 'silver', (t) => t.rides, 50),
-  cumulative('rides-100', 'Centurion', 'Finish 100 rides', 'gold', (t) => t.rides, 100),
-  cumulative('rides-250', 'Lifer', 'Finish 250 rides', 'gold', (t) => t.rides, 250),
+  { ...cumulative('rides-1', 'Clipped in', 'Finish your first ride', 'bronze', (t) => t.rides, 1), atEnd: true },
+  { ...cumulative('rides-10', 'Regular', 'Finish 10 rides', 'bronze', (t) => t.rides, 10), atEnd: true },
+  { ...cumulative('rides-50', 'Habit', 'Finish 50 rides', 'silver', (t) => t.rides, 50), atEnd: true },
+  { ...cumulative('rides-100', 'Centurion', 'Finish 100 rides', 'gold', (t) => t.rides, 100), atEnd: true },
+  { ...cumulative('rides-250', 'Lifer', 'Finish 250 rides', 'gold', (t) => t.rides, 250), atEnd: true },
   // Consistency
   cumulative('streak-4', 'Four weeks running', 'Ride every week for 4 weeks in a row', 'bronze', (t) => t.weekStreak, 4),
   cumulative('streak-12', 'Season builder', 'Ride every week for 12 weeks in a row', 'silver', (t) => t.weekStreak, 12),

@@ -5,6 +5,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ## [Unreleased]
 
 ### Added
+- **Achievements and level-ups during the ride (NEU-50):** they pop up on the ride screen, and on a Watch screen, within a few seconds of being earned. They come one at a time, and wait while there's a junction to choose at. Ones for finishing a number of rides still wait for the finish screen. Test rides show them marked as not kept. The bike shops know about a new level straight away.
 - **Change settings without ending the ride (NEU-52):** pause, then **Settings** or **Devices** on the ride screen. Trainer feel, tiles, view, weight, gears and which setup you use take effect at once, and devices can be paired or disconnected. The ride waits, held even if you pedal, with **Back to your ride** on every page. Keys and the Click leave the ride alone meanwhile, and the simulator can't be picked, as it would turn the ride into a test ride.
 - **Difficulty is saved with each ride:** how steep the hills felt along it, for achievements later (NEU-54).
 - **Your real gear on the ride screen:** with **Real gears** chosen in Settings → Rider, a Gear tile shows the gear you're in ("50×17"), worked out from cadence, the trainer's speed and your chainrings and cassette. It takes a few seconds to follow a shift, and shows just the ratio ("≈2.6 : 1") while it could be one of several gears.

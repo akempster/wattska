@@ -4,6 +4,7 @@ import { LIVE_SEND_MS, type LiveFrame, type RideSnapshot } from '@neutron/core';
 import { api } from '../api.ts';
 import { liveGels } from './exploring.ts';
 import { myLook } from './profile.ts';
+import { rideNote } from './rewards.ts';
 import { activeSetup } from './setups.ts';
 import { profile, ride, standUpPrompt, standUpScore } from './state.ts';
 
@@ -30,6 +31,7 @@ export function publishLive(sn: RideSnapshot): void {
     standUpScore: standUpScore.value,
     look: myLook.value,
     ...(liveGels.value ? { gels: liveGels.value } : {}),
+    ...(rideNote.value ? { note: rideNote.value } : {}),
   };
   api
     .postLive(frame)

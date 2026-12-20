@@ -166,7 +166,7 @@ export function openRideIndex(store: Store, minCountedS: number, log: FastifyBas
   /** Rides that count towards bests, career and totals (false starts left out). */
   const countedRides = async () => (await loadRides()).filter(counts);
 
-  return { readRides, profileFtp, synthetic, loadRouteIndex, loadRides, counts, countedRides };
+  return { readRides, profileFtp, synthetic, loadRouteIndex, loadRides, counts, countedRides, minCountedS };
 }
 
 export type RideIndex = ReturnType<typeof openRideIndex>;

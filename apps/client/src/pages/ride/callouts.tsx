@@ -9,12 +9,14 @@ import {
   fmtDuration,
   type Junction,
   type LiveGels,
+  type RideNote,
   type RideSnapshot,
   type Route,
   type ShopAhead,
 } from '@neutron/core';
 import { useEffect, useState } from 'preact/hooks';
 import { gelBalance, pickWay, pressFlash, shiftFlash, unlockedRoad } from '../../store.ts';
+import { TIER_ICON } from '../../views/Career.tsx';
 import { gradeColour } from '../../views/ProfileView.tsx';
 
 const climbCache = new WeakMap<Route, Climb[]>();
@@ -169,6 +171,20 @@ export function GelAwardNote({ g }: { g: LiveGels }) {
       <span aria-hidden="true">🏁</span>
       <b>First time round {a.firsts.join(' and ')}</b>
       <span class="gain">+{fmtCurrency(a.total)}</span>
+    </div>
+  );
+}
+
+/** An achievement or a level just reached. The store shows one at a time. */
+export function RewardNote({ n }: { n: RideNote }) {
+  return (
+    <div class="climb-callout reward-note" role="status" key={n.kind === 'level' ? n.level : n.id}>
+      <span class="icon" aria-hidden="true">{n.kind === 'level' ? '⭐' : TIER_ICON[n.tier]}</span>
+      <span class="what">
+        <b>{n.kind === 'level' ? `Level ${n.level}` : n.name}</b>
+        <span class="hint">{n.test ? 'Test ride: not kept' : n.kind === 'level' ? 'Level up!' : n.description}</span>
+      </span>
+      {n.kind === 'achievement' && <span class="gain">+{n.xp} XP</span>}
     </div>
   );
 }

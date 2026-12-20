@@ -1,4 +1,4 @@
-import type { GhostTrack, LiveFrame, RideRecord, TestRideSummary, BuildInfo, Career, CareerDelta, FitDetail, FitSummary, RiderProfile, Route, RouteSummary, Setup, Workout, WorkoutSummary, ExplorationView, RideEarning, WorldPlace } from '@neutron/core';
+import type { GhostTrack, LiveFrame, RideRecord, TestRideSummary, BuildInfo, Career, CareerDelta, CareerSoFar, FitDetail, FitSummary, RiderProfile, Route, RouteSummary, Setup, Workout, WorkoutSummary, ExplorationView, RideEarning, WorldPlace } from '@neutron/core';
 import { BUILD } from './build.ts';
 import type { Trace } from '@neutron/devices';
 
@@ -109,6 +109,7 @@ export const api = {
     ),
   ghosts: (routeId: string) =>
     call(`/api/ghosts?route=${encodeURIComponent(routeId)}`).then((r) => json<{ ghosts: GhostOffer[] }>(r)),
+  careerRides: () => call('/api/career/rides', { cache: 'no-store' }).then((r) => json<CareerSoFar>(r)),
   career: () => call('/api/career').then((r) => json<Career>(r)),
   rideDetail: (id: string) =>
     call(`/api/rides/${encodeURIComponent(id)}/detail`).then((r) =>

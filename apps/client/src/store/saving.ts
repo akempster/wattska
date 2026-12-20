@@ -7,6 +7,7 @@ import { refreshExploration, rideGels } from './exploring.ts';
 import { keepPlace, syncPlace, worldPlace } from './freeRide.ts';
 import { ghostOffers } from './library.ts';
 import { log } from './log.ts';
+import { refreshCareer, rememberRide } from './rewards.ts';
 import { finished, type FinishedRide, recovery, ride } from './state.ts';
 
 export async function saveRecord(record: RideRecord): Promise<void> {
@@ -23,6 +24,7 @@ export async function saveRecord(record: RideRecord): Promise<void> {
   if (!record.workout && record.sections?.length) await kv.set(`pending-sections:${record.id}`, encodeSections(record.sections));
   if (record.difficulty?.length) await kv.set(`pending-difficulty:${record.id}`, encodeDifficulty(record.difficulty));
   finished.value = fin;
+  await rememberRide(record);
   // The journey moves on only with a saved ride: not a discarded one, nor a test ride.
   if (record.place && record.place.at >= (worldPlace.value?.at ?? 0)) {
     keepPlace(record.place);
@@ -50,6 +52,7 @@ export async function uploadPending(id: string, fit: Uint8Array): Promise<void> 
     // The server has this ride's Gels now.
     if (!ride.value) rideGels.value = { earned: 0, award: null };
     void refreshExploration();
+    void refreshCareer();
     log(`ride ${id} uploaded${res.duplicate ? ' (already on server)' : ''}`);
   } catch (e) {
     if (finished.value?.record.id === id)

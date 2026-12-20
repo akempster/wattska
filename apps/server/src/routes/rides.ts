@@ -2,6 +2,7 @@
 import type { FastifyInstance } from 'fastify';
 import {
   bestRideHr,
+  type CareerSoFar,
   careerDelta,
   computeCareer,
   decodeFit,
@@ -15,7 +16,7 @@ import { analyse, bestCurve, careerRide, ftpFor, newBests, type RideIndexEntry, 
 import { sha256 } from '../store.ts';
 import { clientVersionOf, type Ctx, ID_RE } from './context.ts';
 
-export function rideRoutes(app: FastifyInstance, { store, build, ix: { profileFtp, loadRides, counts, countedRides }, ex: { world, readExploration, earningRide } }: Ctx): void {
+export function rideRoutes(app: FastifyInstance, { store, build, ix: { profileFtp, loadRides, counts, countedRides, minCountedS }, ex: { world, readExploration, earningRide } }: Ctx): void {
   app.post('/api/rides', async (req, reply) => {
     const body = req.body as Buffer;
     if (!Buffer.isBuffer(body) || body.length < 14) return reply.code(400).send({ error: 'expected a FIT file body' });
@@ -68,6 +69,12 @@ export function rideRoutes(app: FastifyInstance, { store, build, ix: { profileFt
 
   /** Level, totals, records (all time and past year) and achievements, worked out from every ride. */
   app.get('/api/career', async () => computeCareer((await countedRides()).map(careerRide)));
+
+  /** What the career is worked out from, so the app can work it out during a ride. */
+  app.get('/api/career/rides', async (): Promise<CareerSoFar> => {
+    const rides = await countedRides();
+    return { rides: rides.map(careerRide), ftpW: ftpFor(await profileFtp(), rides), minCountedS };
+  });
 
   app.get('/api/rides/:id/fit', async (req, reply) => {
     const { id } = req.params as { id: string };

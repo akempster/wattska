@@ -1495,6 +1495,33 @@ fieldset.ghosts input.watts {
   from { opacity: 1; transform: translateY(6px); }
   to { opacity: 0; transform: translateY(-10px); }
 }
+.reward-note {
+  border: 1px solid var(--gold);
+  animation: reward-in 0.35s ease-out;
+}
+.reward-note .icon {
+  font-size: 24px;
+}
+.reward-note .what {
+  display: flex;
+  flex-direction: column;
+}
+.reward-note .gain {
+  color: var(--gold);
+  font-weight: 700;
+  white-space: nowrap;
+}
+@keyframes reward-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.96);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reward-note {
+    animation: none;
+  }
+}
 .gel-award {
   border: 1px solid #f0b429;
 }
