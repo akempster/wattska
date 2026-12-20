@@ -5,6 +5,8 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ## [Unreleased]
 
 ### Added
+- **Change settings without ending the ride (NEU-52):** pause, then **Settings** or **Devices** on the ride screen. Trainer feel, tiles, view, weight, gears and which setup you use take effect at once, and devices can be paired or disconnected. The ride waits, held even if you pedal, with **Back to your ride** on every page. Keys and the Click leave the ride alone meanwhile, and the simulator can't be picked, as it would turn the ride into a test ride.
+- **Difficulty is saved with each ride:** how steep the hills felt along it, for achievements later (NEU-54).
 - **Your real gear on the ride screen:** with **Real gears** chosen in Settings → Rider, a Gear tile shows the gear you're in ("50×17"), worked out from cadence, the trainer's speed and your chainrings and cassette. It takes a few seconds to follow a shift, and shows just the ratio ("≈2.6 : 1") while it could be one of several gears.
 - **See every Click press (NEU-23):** a press flashes the button and what it did ("Y  Difficulty 60%") on the ride screen, and the Devices page says which puck of a Click v2 is connected once you've pressed a button.
 - **Ultra 3D quality:** two levels above High:

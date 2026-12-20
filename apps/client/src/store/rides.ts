@@ -171,6 +171,8 @@ export function tickRide(): void {
     if (now > lastRideTick && now - lastRideTick < MAX_CATCH_UP_MS)
       for (let t = lastRideTick + WARP_STEP_MS; t < now; t += WARP_STEP_MS) eng.tick(t);
   }
+  const tr = trainer.value;
+  eng.hillsReach = tr?.state === 'connected' && !tr.stalled;
   eng.tick(now);
   lastRideTick = now;
   earnOnRide(eng, real);
@@ -212,6 +214,11 @@ export function startRide(): void {
   lastRideTick = rideNow();
   void keepAwake(true);
   log('ride started');
+}
+
+/** Pause a ride under way until it's resumed by hand: pedalling won't start it again. */
+export function holdRide(): void {
+  ride.value?.pause(rideNow());
 }
 
 export function togglePause(): void {

@@ -68,6 +68,8 @@ export interface Trainer extends Device {
   readonly capabilities: TrainerCapabilities;
   /** Send a control command. Resolves when acknowledged (or immediately if not applicable). */
   send(cmd: TrainerCommand): Promise<void>;
+  /** It hasn't taken a command for several seconds (where that can be told). */
+  readonly stalled?: boolean;
 }
 
 export function isTrainer(d: Device): d is Trainer {

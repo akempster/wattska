@@ -19,7 +19,7 @@ test('locked roads: one course to start with, barred ways at junctions, and a se
   await expect(page.getByLabel('Harbour Wheels')).toBeDisabled();
   await page.getByLabel('Village Cycles').check();
   await go.click();
-  await page.getByRole('button', { name: 'Start' }).click();
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
   const ways = page.locator('.junction-callout');
   await expect(ways).toContainText('Mill lane');
   await expect(ways.locator('.way.on')).toContainText('Old drove');

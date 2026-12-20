@@ -6,7 +6,7 @@ test('the ride screen shows the real gear, and flashes each Click press with wha
   await page.getByRole('button', { name: 'Use simulator' }).click();
   await page.locator('select:has(option[value="valley-beeches-2"])').selectOption('valley-beeches-2');
   await page.getByRole('button', { name: 'Go to start line' }).click();
-  await page.getByRole('button', { name: 'Start' }).click();
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
 
   // The simulator rides 50×17.
   const gear = page.locator('.tile', { has: page.getByText('Gear', { exact: true }) });
@@ -28,7 +28,6 @@ test('the ride screen shows the real gear, and flashes each Click press with wha
   const flash = page.locator('.shift-flash.press');
   await press('y');
   await expect(flash).toContainText(`Difficulty ${before + 10}%`);
-  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   await press('b');
   await expect(flash).toContainText(`Difficulty ${before}%`);
   await press('z');

@@ -35,6 +35,12 @@ export const live = signal<DeviceData & { at: number }>({ at: 0 });
 export const routes = signal<RouteSummary[]>(syntheticRoutes().map((r) => ({ ...summaryOf(r) })));
 export const ride = signal<RideEngine | null>(null);
 export const snap = signal<RideSnapshot | null>(null);
+/** The ride screen is up. Away from it (Settings, Devices), keys and remotes leave the ride alone. */
+export const rideScreen = signal(false);
+/** Set off and not ended: riding or paused. */
+export const rideUnderWay = computed(() => snap.value?.state === 'riding' || snap.value?.state === 'paused');
+/** A real ride is under way: the simulator or a replay would turn it into a test ride for good. */
+export const realRideUnderWay = computed(() => rideUnderWay.value && !ride.value?.test);
 export const lastCommand = signal<TrainerCommand | null>(null);
 export const standUpPrompt = signal<StandUpPrompt | null>(null);
 export const standUpScore = signal({ completed: 0, prompted: 0, streak: 0 });

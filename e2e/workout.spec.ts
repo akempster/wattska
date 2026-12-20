@@ -18,7 +18,7 @@ test('workout ride follows ERG targets and opens the ride detail page', async ({
   await page.getByRole('button', { name: 'Workout' }).click();
   await page.getByRole('combobox', { name: 'Workout' }).selectOption('sweetspot-3x10');
   await page.getByRole('button', { name: 'Go to start line' }).click();
-  await page.getByRole('button', { name: 'Start' }).click();
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
 
   const panel = page.locator('.workout-panel');
   await expect(panel).toContainText('Warm-up');

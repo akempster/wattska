@@ -2,6 +2,7 @@ export * from './profile.ts';
 export * from './physics.ts';
 export * from './route.ts';
 export * from './control.ts';
+export * from './difficulty.ts';
 export * from './ride.ts';
 export * from './snapshot.ts';
 export * from './stats.ts';

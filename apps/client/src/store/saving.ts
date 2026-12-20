@@ -1,5 +1,5 @@
 /** Saving finished rides: to this device first, then the server, retried until it takes. */
-import { decodeFit, encodeFit, encodeSections, ftpTestEstimate, peakHr, type RideRecord } from '@neutron/core';
+import { decodeFit, encodeDifficulty, encodeFit, encodeSections, ftpTestEstimate, peakHr, type RideRecord } from '@neutron/core';
 import { api } from '../api.ts';
 import { BUILD } from '../build.ts';
 import { kv } from '../idb.ts';
@@ -21,6 +21,7 @@ export async function saveRecord(record: RideRecord): Promise<void> {
   // Workout rides don't count as rides of the route (for ghosts).
   if (!record.workout) await kv.set(`pending-route:${record.id}`, record.routeId);
   if (!record.workout && record.sections?.length) await kv.set(`pending-sections:${record.id}`, encodeSections(record.sections));
+  if (record.difficulty?.length) await kv.set(`pending-difficulty:${record.id}`, encodeDifficulty(record.difficulty));
   finished.value = fin;
   // The journey moves on only with a saved ride: not a discarded one, nor a test ride.
   if (record.place && record.place.at >= (worldPlace.value?.at ?? 0)) {
@@ -36,11 +37,13 @@ export async function uploadPending(id: string, fit: Uint8Array): Promise<void> 
     const name = await kv.get<string>(`pending-name:${id}`);
     const routeId = await kv.get<string>(`pending-route:${id}`);
     const sections = await kv.get<string>(`pending-sections:${id}`);
-    const res = await api.uploadRide(fit, name, routeId ?? undefined, sections ?? undefined);
+    const difficulty = await kv.get<string>(`pending-difficulty:${id}`);
+    const res = await api.uploadRide(fit, { name, route: routeId, sections, difficulty });
     await kv.del(`pending-upload:${id}`);
     await kv.del(`pending-name:${id}`);
     await kv.del(`pending-route:${id}`);
     await kv.del(`pending-sections:${id}`);
+    await kv.del(`pending-difficulty:${id}`);
     if (routeId && ghostOffers.value?.routeId === routeId) ghostOffers.value = null; // a new best or last ride
     if (finished.value?.record.id === id)
       finished.value = { ...finished.value, upload: 'ok', serverId: res.ride.id, pbs: res.pbs, career: res.career, earned: res.earned };

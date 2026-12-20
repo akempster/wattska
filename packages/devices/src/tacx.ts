@@ -37,6 +37,7 @@ export class TacxFecTrainer extends BleDevice implements Trainer {
   private merged: DeviceData = {};
   private lastStatus = '';
   private sending: Promise<void> | null = null;
+  stalled = false;
   private packets = 0;
   // The Neo connected first time on Dec 6 with no pause after link-up; every stall since had the 1 s pause.
   protected override settleMs = 0;
@@ -69,6 +70,7 @@ export class TacxFecTrainer extends BleDevice implements Trainer {
     await this.subscribe(svc, FEC_UUID.RX, (dv) => this.onPacket(dv), { unconfirmedOk: true });
     this.lastCw = null;
     this.sending = null;
+    this.stalled = false;
     if (this.unconfirmed) {
       // The Neo sends a status page every couple of seconds even before the first command, so a few seconds
       // of silence means notifications really are off.
@@ -134,9 +136,8 @@ export class TacxFecTrainer extends BleDevice implements Trainer {
 
   private async sendLatest(): Promise<void> {
     const t0 = Date.now();
-    let stalled = false;
     const watch = setTimeout(() => {
-      stalled = true;
+      this.stalled = true;
       this.log(`the trainer hasn't taken a command for ${STALLED_MS / 1000} s: hills and power targets aren't reaching it`);
     }, STALLED_MS);
     try {
@@ -146,7 +147,8 @@ export class TacxFecTrainer extends BleDevice implements Trainer {
       }
     } finally {
       clearTimeout(watch);
-      if (stalled) this.log(`the trainer is taking commands again after ${Math.round((Date.now() - t0) / 1000)} s`);
+      if (this.stalled) this.log(`the trainer is taking commands again after ${Math.round((Date.now() - t0) / 1000)} s`);
+      this.stalled = false;
     }
   }
 

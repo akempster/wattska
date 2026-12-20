@@ -3,6 +3,7 @@ import type { FastifyBaseLogger } from 'fastify';
 import {
   type CareerRide,
   type CourseSection,
+  type DifficultyStep,
   CURVE_DURATIONS,
   decodeFitDetail,
   FACTS_VERSION,
@@ -26,6 +27,8 @@ export interface RideIndexEntry {
   routeId?: string;
   /** In a connected world: the stretches that followed each course (docs/world.md). */
   sections?: CourseSection[];
+  /** How steep the hills felt along the ride, in % of real (sent since 0.2.1). */
+  difficulty?: DifficultyStep[];
   summary: FitSummary;
   /** Mean-maximal power by duration (s → W). */
   curve?: Record<string, number>;

@@ -21,6 +21,7 @@ import {
   log,
   logLines,
   profile,
+  realRideUnderWay,
   sendManual,
   simulator,
   startTrace,
@@ -94,7 +95,11 @@ function DeviceRow({ kind }: { kind: DeviceKind }) {
                 Pair (Tacx FE-C)
               </button>
             )}
-            {kind === 'trainer' && <button onClick={() => connectSimulator()}>Simulator</button>}
+            {kind === 'trainer' && (
+              <button onClick={() => connectSimulator()} disabled={realRideUnderWay.value} title={realRideUnderWay.value ? 'Not during a ride: it would become a test ride' : undefined}>
+                Simulator
+              </button>
+            )}
           </>
         )}
       </div>
@@ -241,6 +246,7 @@ function TracePanel() {
           {traces.value?.map((t) => (
             <li key={t.name}>
               <button
+                disabled={realRideUnderWay.value}
                 onClick={async () => {
                   const tr = await api.getTrace(t.name);
                   await connectReplay(tr, t.name);

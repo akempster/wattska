@@ -87,8 +87,9 @@ export const api = {
       body: text,
     }).then((r) => json<{ route: RouteSummary }>(r)),
   deleteRoute: (id: string) => call(`/api/routes/${encodeURIComponent(id)}`, { method: 'DELETE' }).then((r) => json(r)),
-  uploadRide: (fit: Uint8Array, name?: string, routeId?: string, sections?: string) =>
-    call(`/api/rides?${new URLSearchParams({ ...(name ? { name } : {}), ...(routeId ? { route: routeId } : {}), ...(sections ? { sections } : {}) })}`, {
+  /** `about`: what the FIT file can't hold; empty ones are left out. */
+  uploadRide: (fit: Uint8Array, about: Partial<Record<'name' | 'route' | 'sections' | 'difficulty', string | null>>) =>
+    call(`/api/rides?${new URLSearchParams(Object.entries(about).filter((e): e is [string, string] => !!e[1]))}`, {
       method: 'POST',
       headers: { 'content-type': 'application/octet-stream' },
       body: fit as Uint8Array<ArrayBuffer>,

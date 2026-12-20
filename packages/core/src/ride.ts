@@ -12,6 +12,7 @@ import { elevationAt, gradeAt, positionAt, type Route } from './route.ts';
 import { clampLane, DEFAULT_LANE, FastLine, fastShare, LANES, nearestLane, racingLine, racingLineAt, steerToward } from './lanes.ts';
 import { routePath } from './path.ts';
 import { WorldNav, type CourseSection, type TurnRound, type WorldPlace } from './nav.ts';
+import { addDifficulty, type DifficultyStep } from './difficulty.ts';
 import { GearEstimator } from './gears.ts';
 import type { GhostState, RideSnapshot } from './snapshot.ts';
 import { CORNER_R, courseRoute } from './world.ts';
@@ -96,6 +97,8 @@ export interface RideRecord {
   standUp?: { prompted: number; completed: number };
   /** In a connected world: the stretches that followed a course (docs/world.md). */
   sections?: CourseSection[];
+  /** How steep the hills felt along the ride (difficulty.ts). */
+  difficulty?: DifficultyStep[];
   /** On a free ride: where it stopped, so the next one can carry on from there. */
   place?: WorldPlace;
   /** A test ride (simulator or replay): kept apart from real rides, never in stats or career. */
@@ -169,6 +172,9 @@ export class RideEngine {
   private telAt = { power: -Infinity, cadence: -Infinity, hr: -Infinity };
   /** Works out the bike's own gear; null with virtual shifting. */
   private gears: GearEstimator | null = null;
+  /** Whether a trainer is there and taking commands, so the hills are felt. Set by whoever sends them. */
+  hillsReach = false;
+  private difficulty: DifficultyStep[] = [];
   private lastTick = 0;
   private nextSampleAt = 0;
   private lowSince: number | null = null;
@@ -538,10 +544,11 @@ export class RideEngine {
     this.events.push({ t: now, type: 'start' });
   }
 
+  /** Pause until resume(). One that had paused itself is held too: pedalling no longer starts it again. */
   pause(now: number): void {
-    if (this.state !== 'riding') return;
+    if (this.state !== 'riding' && this.state !== 'paused') return;
     this.manualPause = true;
-    this.toPaused(now);
+    if (this.state === 'riding') this.toPaused(now);
   }
 
   resume(now: number): void {
@@ -658,6 +665,7 @@ export class RideEngine {
   }
 
   private record(t: number, now: number): void {
+    addDifficulty(this.difficulty, this.distanceM, this.mode === 'sim' && this.hillsReach ? this.feel.difficultyPct : null);
     const c = this.current(now);
     const pos = positionAt(this.route, this.distanceM);
     const alt = elevationAt(this.route, this.distanceM);
@@ -864,7 +872,7 @@ export class RideEngine {
     };
   }
 
-  private extras(now: number): Pick<RideRecord, 'workout' | 'standUp' | 'sections' | 'place' | 'test' | 'markers'> {
+  private extras(now: number): Pick<RideRecord, 'workout' | 'standUp' | 'sections' | 'difficulty' | 'place' | 'test' | 'markers'> {
     const place = this.nav && !this.nav.course ? this.nav.placeAt(this.distanceM, now, this.id) : null;
     return {
       ...(place ? { place } : {}),
@@ -876,6 +884,7 @@ export class RideEngine {
             movingS: this.samples.filter((x) => x.distanceM >= s.fromM && x.distanceM < s.toM).length,
           }))
         : undefined,
+      difficulty: this.difficulty.map((s) => ({ ...s })),
       workout: this.workout
         ? { id: this.workout.id, name: this.workout.name, completed: workoutAt(this.workout, this.workoutTimeS).done, ftpW: this.ftpW }
         : undefined,

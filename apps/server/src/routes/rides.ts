@@ -7,6 +7,7 @@ import {
   decodeFit,
   decodeFitDetail,
   earnings,
+  parseDifficulty,
   parseSections,
   type RideEarning,
 } from '@neutron/core';
@@ -30,8 +31,9 @@ export function rideRoutes(app: FastifyInstance, { store, build, ix: { profileFt
     const id = `${stamp}-${hash.slice(0, 8)}`;
     const file = `fit/${start.getUTCFullYear()}/${String(start.getUTCMonth() + 1).padStart(2, '0')}/${id}.fit`;
     await store.writeAtomic(file, bytes);
-    const q = req.query as { name?: string; route?: string; sections?: string };
+    const q = req.query as { name?: string; route?: string; sections?: string; difficulty?: string };
     const sections = parseSections(q.sections);
+    const difficulty = parseDifficulty(q.difficulty);
     const entry: RideIndexEntry = {
       id,
       file,
@@ -40,6 +42,7 @@ export function rideRoutes(app: FastifyInstance, { store, build, ix: { profileFt
       name: typeof q.name === 'string' ? q.name.slice(0, 120) : undefined,
       routeId: typeof q.route === 'string' && ID_RE.test(q.route) ? q.route : undefined,
       ...(sections.length ? { sections } : {}),
+      ...(difficulty.length ? { difficulty } : {}),
       summary,
       ...analyse(bytes, ftpFor(await profileFtp(), rides)),
       clientVersion: clientVersionOf(req.headers),

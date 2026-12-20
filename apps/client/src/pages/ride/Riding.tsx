@@ -253,7 +253,7 @@ export function ViewToggle({ view, set }: { view: ViewId; set: (v: ViewId) => vo
   );
 }
 
-export function Riding() {
+export function Riding({ go }: { go: (page: string) => void }) {
   // With a remote (Zwift Click) the gear shows in the HUD; without one, shift buttons on screen show it.
   const remoteOn = deviceStates.value.controller === 'connected';
   const s = snap.value;
@@ -365,6 +365,12 @@ export function Riding() {
           >
             Back
           </button>
+        )}
+        {(s?.state === 'ready' || s?.state === 'paused') && (
+          <>
+            <button onClick={() => go('settings')}>Settings</button>
+            <button onClick={() => go('devices')}>Devices</button>
+          </>
         )}
         {s && <TestBar s={s} />}
       </div>

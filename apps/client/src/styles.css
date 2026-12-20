@@ -491,6 +491,18 @@ table.rides td {
   margin: 40px auto;
   padding: 0 16px;
 }
+.back-to-ride {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px calc(12px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+  background: var(--panel);
+  border-top: 1px solid var(--gold);
+}
 .ride-controls button {
   background: #0d1117d9;
 }

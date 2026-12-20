@@ -58,6 +58,20 @@ function Nav() {
   );
 }
 
+/** On the other pages while a ride waits: where it has got to, and the way back. */
+function BackToRide() {
+  const s = snap.value;
+  if (!s || s.state === 'finished' || route.value.page === 'ride') return null;
+  return (
+    <div class="back-to-ride" role="status">
+      <span>{s.state === 'ready' ? 'Waiting at the start line' : `Ride paused at ${(s.distanceM / 1000).toFixed(1)} km`}</span>
+      <button class="primary" onClick={() => go('ride')}>
+        Back to your ride
+      </button>
+    </div>
+  );
+}
+
 /** Shown when this app and the server are on incompatible versions. */
 function VersionBanner() {
   const c = compatibility.value;
@@ -87,6 +101,7 @@ function App() {
       {page === 'rides' && (sub ? <RideDetailPage id={sub} /> : <RidesPage />)}
       {page === 'career' && <CareerPage />}
       {page === 'settings' && <SettingsPage section={sub} />}
+      <BackToRide />
     </>
   );
 }

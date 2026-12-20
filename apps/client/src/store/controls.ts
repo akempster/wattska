@@ -5,7 +5,7 @@ import { log } from './log.ts';
 import { saveFeel } from './profile.ts';
 import { adjustErg, coach, startRide, throttle, togglePause } from './rides.ts';
 import { activeSetup, feel, updateActiveSetup } from './setups.ts';
-import { lastInput, mapOpen, ride, shiftFlash, standUpPrompt } from './state.ts';
+import { lastInput, mapOpen, ride, rideScreen, shiftFlash, standUpPrompt } from './state.ts';
 
 export type ControlAction = CoreControlAction | 'start';
 
@@ -16,7 +16,7 @@ export type ControlAction = CoreControlAction | 'start';
  */
 export function controlAction(a: ControlAction, by = 'screen'): void {
   const eng = ride.value;
-  if (!eng) return;
+  if (!eng || !rideScreen.value) return;
   const now = rideNow();
   switch (a) {
     case 'mark':
@@ -131,7 +131,7 @@ window.addEventListener('keydown', (e) => {
   const code = keyCode(e.key);
   const action = keyAction(e);
   lastInput.value = { source: 'key', code, input: inputId('key', code), action, at: Date.now() };
-  if (!action || !ride.value) return;
+  if (!action || !ride.value || !rideScreen.value) return;
   e.preventDefault();
   controlAction(action, `key ${code}`);
 });

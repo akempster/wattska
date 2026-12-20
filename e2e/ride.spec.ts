@@ -19,7 +19,7 @@ test('ride is recorded and saved as a valid FIT file', async ({ page, request })
   // Full screen from the start line: no nav bar covering the HUD's top row.
   await expect(page.locator('nav')).toHaveCount(0);
   expect((await page.locator('.hud').boundingBox())?.y).toBeGreaterThanOrEqual(0);
-  await page.getByRole('button', { name: 'Start' }).click();
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
 
   // The HUD shows live power from the simulator.
   await expect(page.locator('.tile.big .tile-value')).toHaveText(/1\d\d/, { timeout: 10_000 });
@@ -52,7 +52,7 @@ test('a simulator ride is a test ride: fast-forward, jump, markers, kept apart f
   await page.getByRole('button', { name: 'Use simulator' }).click();
   await page.getByRole('combobox').first().selectOption('valley-river-2');
   await page.getByRole('button', { name: 'Go to start line' }).click();
-  await page.getByRole('button', { name: 'Start' }).click();
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
   await expect(page.locator('.test-pill')).toBeVisible();
 
   // 30× for a couple of seconds covers a minute or more of ride time.
@@ -108,7 +108,7 @@ test('a free ride carries on from where the last one stopped', async ({ page, re
 
   const ride = async (button: string) => {
     await page.getByRole('button', { name: 'Go to start line' }).click();
-    await page.getByRole('button', { name: 'Start' }).click();
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
     await page.waitForTimeout(13_000);
     await page.getByRole('button', { name: 'End' }).click();
     await page.getByRole('button', { name: button }).click();
@@ -130,7 +130,7 @@ test('a free ride from a bike shop: stop, go in, change helmet, ride on', async 
   await page.getByRole('combobox').first().selectOption('free-neutron-valley');
   await page.getByLabel('Village Cycles').check();
   await page.getByRole('button', { name: 'Go to start line' }).click();
-  await page.getByRole('button', { name: 'Start' }).click();
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
   const shop = page.getByRole('dialog', { name: 'Village Cycles' });
   await page.waitForTimeout(3000);
   await expect(shop).toBeHidden(); // setting off doesn't open it

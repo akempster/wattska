@@ -44,6 +44,7 @@ import {
   lastInput,
   profile,
   reloadApp,
+  rideUnderWay,
   saveFeel,
   saveProfile,
   saveStandUp,
@@ -662,7 +663,7 @@ function AboutCard({ focus }: { focus: boolean }) {
         >
           Copy details for a bug report
         </button>
-        <button onClick={() => void reloadApp()}>Check for app update</button>
+        <button disabled={rideUnderWay.value} title={rideUnderWay.value ? 'After the ride: updating reloads the app' : undefined} onClick={() => void reloadApp()}>Check for app update</button>
         {copied.value && <span class="hint">Copied.</span>}
       </div>
       <p class="hint">
