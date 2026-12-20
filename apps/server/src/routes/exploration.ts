@@ -28,6 +28,9 @@ export async function openExploring(store: Store, { loadRides, countedRides }: R
     distanceM: r.summary.totalDistanceM ?? 0,
     ascentM: r.summary.totalAscentM ?? 0,
     sections: r.sections,
+    tzMin: r.tzMin,
+    curve: r.curve,
+    facts: r.facts,
   });
   const exploring = async (s?: Exploration) =>
     explorationView(

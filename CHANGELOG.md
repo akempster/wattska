@@ -5,6 +5,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ## [Unreleased]
 
 ### Added
+- **Personal bests during the ride (NEU-51):** beating your best 5 seconds, minute, 5 minutes or 20 minutes of power, or your highest heart rate, pops up once the effort is over and earns Gels: 10 for power, 5 for heart rate. Each kind pays once a day at most, and you can spend the Gels on the same ride. Rides since exploring began are paid for the bests they set.
 - **Achievements you can earn again (NEU-55):** the badge counts them ("×3") and opens to show the dates. Repeats give a fifth of the XP. Your past rides count towards them.
   - **Every time you do it:** Century (now 100 miles), Metric century (100 km, which used to be called Century) and Vertical kilometre.
   - **Every month:** Big month (300 km) and Mountain month (3,000 m climbed).

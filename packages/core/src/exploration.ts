@@ -4,6 +4,8 @@
  * server; what's been earned is worked out from the saved rides, so it can't
  * drift, and test rides never count.
  */
+import { type BestBeaten, BestLedger } from './bests.ts';
+import type { CareerRide } from './career.ts';
 import type { CourseSection } from './nav.ts';
 import { riddenRoads, type Ridden } from './ridden.ts';
 import { findCourse, roadById, SHOP_LANE_M, type Course, type World } from './world.ts';
@@ -78,7 +80,7 @@ export function firstReward(world: World, c: Course): number {
 /** A little for every ride: distance and climbing. */
 export const rideReward = (distanceM: number, ascentM: number): number => Math.round((distanceM / 1000) * 2 + ascentM / 25);
 
-export interface EarningRide {
+export interface EarningRide extends Pick<CareerRide, 'curve' | 'facts' | 'tzMin'> {
   id: string;
   startedAt: number;
   distanceM: number;
@@ -90,6 +92,8 @@ export interface RideEarning {
   id: string;
   ride: number;
   firsts: { course: string; name: string; amount: number }[];
+  /** Personal bests it was paid for. */
+  bests: BestBeaten[];
   total: number;
 }
 
@@ -118,10 +122,13 @@ export function earnings(world: World, rides: EarningRide[], since: number): Rid
   // Old rides of a retired course still earn what they did, and count for the course that replaced it.
   const all = [...(world.retired ?? []), ...world.courses];
   const size = new Map(all.map((c) => [c.id, courseSize(world, c).lengthM]));
-  return rides
-    .filter((r) => r.startedAt >= since)
+  // Rides from before exploring began earn nothing, but still set the bests to beat.
+  const ledger = new BestLedger();
+  return [...rides]
     .sort((a, b) => a.startedAt - b.startedAt)
-    .map((r) => {
+    .flatMap((r) => {
+      const bests = ledger.ride(r).filter((b) => b.amount > 0);
+      if (r.startedAt < since) return [];
       const firsts: RideEarning['firsts'] = [];
       for (const c of all) {
         if (done.has(c.id) || (c.replacedBy && done.has(c.replacedBy))) continue;
@@ -131,7 +138,7 @@ export function earnings(world: World, rides: EarningRide[], since: number): Rid
         firsts.push({ course: c.id, name: c.name, amount: firstReward(world, c) });
       }
       const ride = rideReward(r.distanceM, r.ascentM);
-      return { id: r.id, ride, firsts, total: ride + firsts.reduce((a, f) => a + f.amount, 0) };
+      return [{ id: r.id, ride, firsts, bests, total: ride + [...firsts, ...bests].reduce((a, f) => a + f.amount, 0) }];
     });
 }
 

@@ -45,3 +45,30 @@ test('the Career page counts an achievement earned again, and lists when', async
   await expect(page.locator('.badge', { hasText: 'Big month' }).getByLabel('40%')).toBeVisible();
   await badge.scrollIntoViewIfNeeded();
 });
+
+test('beating a personal best pops up, and its Gels are there at once', async ({ page, request }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.addInitScript(() => localStorage.setItem('neutron.e2e.simAsReal', '1'));
+  // A rider whose best 5 seconds is well under what the simulator pedals at.
+  const past = { id: 'past', date: new Date().toISOString(), distanceM: 1000, movingS: 60, ascentM: 0, workKj: 0, curve: { '5': 100 } };
+  await page.route('**/api/career/rides', (r) => r.fulfill({ json: { rides: [past], ftpW: null, minCountedS: 5 } }));
+  await request.put('/api/exploration', { data: { openAll: false } }); // with everything open there are no Gels
+  const { balance } = await (await request.get('/api/exploration')).json(); // other tests leave some
+  const before = (await (await request.get('/api/rides')).json()).rides.map((r: { id: string }) => r.id);
+  await page.goto('/#ride');
+  await page.getByRole('button', { name: 'Use simulator' }).click();
+  await page.locator('select:has(option[value="valley-beeches-2"])').selectOption('valley-beeches-2');
+  await page.getByRole('button', { name: 'Go to start line' }).click();
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  const note = page.locator('.reward-note');
+  await expect(note).toContainText(/Best 5 seconds: \d+ W/, { timeout: 70_000 });
+  await expect(note).toContainText('Your best was 100 W');
+  await expect(note).toContainText('+10 Gels');
+  await expect(page.locator('.gel-count')).toContainText(`${balance + 10} Gels`);
+  await page.getByRole('button', { name: 'End' }).click();
+  await page.getByRole('button', { name: 'Save & end' }).click();
+  // Leave no ride behind: other tests count them.
+  const added = async () => (await (await request.get('/api/rides')).json()).rides.filter((r: { id: string }) => !before.includes(r.id));
+  await expect.poll(async () => (await added()).length).toBe(1);
+  for (const r of await added()) await request.delete(`/api/rides/${r.id}`);
+});

@@ -4,6 +4,7 @@
  * them out again when the ride is saved, so nothing shown here is awarded, or awarded twice.
  */
 import { ACHIEVEMENTS, computeCareer, levelFor, newlyEarned, rideFacts, timesEarned, type CareerRide, type Tier } from './career.ts';
+import type { BestBeaten } from './bests.ts';
 import type { Sample } from './ride.ts';
 import { powerCurve } from './stats.ts';
 
@@ -19,7 +20,8 @@ export interface CareerSoFar {
 /** Something to celebrate on the ride screen. */
 export type RideNote =
   | { kind: 'achievement'; id: string; name: string; description: string; tier: Tier; xp: number; /** Which time this is, if it's not the first. */ times?: number; test?: boolean }
-  | { kind: 'level'; level: number; test?: boolean };
+  | { kind: 'level'; level: number; test?: boolean }
+  | ({ kind: 'best'; test?: boolean } & BestBeaten);
 
 /** This device's clock at a moment, in minutes ahead of UTC. */
 export const tzMinAt = (ms: number): number => -new Date(ms).getTimezoneOffset() || 0;

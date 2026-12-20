@@ -81,6 +81,12 @@ function earnOnRide(eng: RideEngine, real: number): void {
   log(`earned ${fmtCurrency(a.total)}${a.firsts.length ? ` (first time round ${a.firsts.map((f) => f.name).join(', ')})` : ''}`);
 }
 
+/** Gels for a personal best: there to spend at once, like the rest. */
+function creditGels(n: number): void {
+  rideAccess?.earn(n);
+  rideGels.value = { earned: rideGels.value.earned + n, award: { firsts: [], ride: 0, total: n, at: Date.now() } };
+}
+
 /** Take way i at the coming junction (tapped). */
 export function pickWay(i: number): void {
   const eng = ride.value;
@@ -182,7 +188,7 @@ export function tickRide(): void {
   const sn = eng.snapshot(now);
   if (warp.value > 1) sn.warp = warp.value;
   snap.value = sn;
-  rewardsOnRide(eng, sn, real);
+  rewardsOnRide(eng, sn, real, earner && !eng.test ? creditGels : null);
   publishLive(sn);
   pollGamepads();
   if (coach) {

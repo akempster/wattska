@@ -1,6 +1,6 @@
-/** Achievements and level-ups on the ride screen as they're earned, one at a time. */
+/** Achievements, level-ups and personal bests on the ride screen as they're earned, one at a time. */
 import { signal } from '@preact/signals';
-import { type CareerSoFar, careerRideOf, LiveCareer, type RideEngine, type RideNote, type RideRecord, type RideSnapshot } from '@neutron/core';
+import { type CareerSoFar, careerRideOf, fmtCurrency, LiveBests, LiveCareer, type RideEngine, type RideNote, type RideRecord, type RideSnapshot } from '@neutron/core';
 import { api } from '../api.ts';
 import { kv } from '../idb.ts';
 import { rideGels, unlockedRoad } from './exploring.ts';
@@ -18,6 +18,7 @@ export const rideNote = signal<RideNote | null>(null);
 export const rideLevel = signal(0);
 
 let career: LiveCareer | null = null;
+let bests: LiveBests | null = null;
 let ftpW: number | null = null;
 let queue: RideNote[] = [];
 let checkedAt = 0;
@@ -44,6 +45,7 @@ export async function rememberRide(r: RideRecord): Promise<void> {
 /** A new ride: start afresh. It doesn't wait for the server; with nothing known, nothing pops up. */
 export function startRewards(isCurrent: () => boolean): void {
   career = null;
+  bests = null;
   queue = [];
   checkedAt = 0;
   rideNote.value = null;
@@ -51,16 +53,25 @@ export function startRewards(isCurrent: () => boolean): void {
   void refreshCareer().then((c) => {
     if (!c || !isCurrent()) return;
     career = new LiveCareer(c);
+    bests = new LiveBests(c.rides, c.minCountedS);
     ftpW = c.ftpW;
   });
 }
 
-/** Called on every tick of the ride: look for anything new now and then, and move the pop-ups on. */
-export function rewardsOnRide(eng: RideEngine, s: RideSnapshot, real: number): void {
+/** Called on every tick of the ride: look for anything new now and then, and move the pop-ups on. `credit` adds Gels to the ride; null when they aren't earned. */
+export function rewardsOnRide(eng: RideEngine, s: RideSnapshot, real: number, credit: ((gels: number) => void) | null): void {
   if (career && eng.state === 'riding' && real - checkedAt >= CHECK_MS) {
     checkedAt = real;
     const test = eng.test ? { test: true } : {};
-    for (const n of career.update(careerRideOf(eng.id, eng.startedAt, eng.samplesSince(0), profile.value.ftpW ?? ftpW))) {
+    const samples = eng.samplesSince(0);
+    const soFar = careerRideOf(eng.id, eng.startedAt, samples, profile.value.ftpW ?? ftpW);
+    for (const b of bests?.update(soFar, samples) ?? []) {
+      const amount = credit ? b.amount : 0;
+      if (amount) credit!(amount);
+      queue.push({ kind: 'best', ...b, amount, ...test });
+      log(`${b.name.toLowerCase()} beaten${amount ? `: earned ${fmtCurrency(amount)}` : ''}${eng.test ? ' (test ride)' : ''}`);
+    }
+    for (const n of career.update(soFar)) {
       queue.push({ ...n, ...test });
       if (n.kind === 'level' && !eng.test) rideLevel.value = n.level;
       log(n.kind === 'level' ? `reached level ${n.level}${eng.test ? ' (test ride)' : ''}` : `achievement: ${n.name}${eng.test ? ' (test ride)' : ''}`);

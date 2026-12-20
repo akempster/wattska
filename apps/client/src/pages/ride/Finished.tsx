@@ -95,6 +95,11 @@ export function Finished() {
                 First time round {x.name}: {x.amount}
               </li>
             ))}
+            {f.earned.bests.map((b) => (
+              <li key={b.id}>
+                {b.name}, {b.value} {b.unit}: {b.amount}
+              </li>
+            ))}
             <li>Distance and climbing: {f.earned.ride}</li>
           </ul>
         </div>

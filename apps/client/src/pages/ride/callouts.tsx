@@ -175,16 +175,22 @@ export function GelAwardNote({ g }: { g: LiveGels }) {
   );
 }
 
-/** An achievement or a level just reached. The store shows one at a time. */
+/** An achievement, level or personal best just reached. The store shows one at a time. */
 export function RewardNote({ n }: { n: RideNote }) {
+  const [icon, title, detail, gain] =
+    n.kind === 'level'
+      ? ['⭐', `Level ${n.level}`, 'Level up!', '']
+      : n.kind === 'best'
+        ? [n.id === 'max-hr' ? '❤️' : '🏅', `${n.name}: ${n.value} ${n.unit}`, `Your best was ${n.previous} ${n.unit}`, n.amount ? `+${fmtCurrency(n.amount)}` : '']
+        : [TIER_ICON[n.tier], `${n.name}${n.times ? ` ×${n.times}` : ''}`, n.description, `+${n.xp} XP`];
   return (
-    <div class="climb-callout reward-note" role="status" key={n.kind === 'level' ? n.level : n.id}>
-      <span class="icon" aria-hidden="true">{n.kind === 'level' ? '⭐' : TIER_ICON[n.tier]}</span>
+    <div class="climb-callout reward-note" role="status" key={title}>
+      <span class="icon" aria-hidden="true">{icon}</span>
       <span class="what">
-        <b>{n.kind === 'level' ? `Level ${n.level}` : `${n.name}${n.times ? ` ×${n.times}` : ''}`}</b>
-        <span class="hint">{n.test ? 'Test ride: not kept' : n.kind === 'level' ? 'Level up!' : n.description}</span>
+        <b>{title}</b>
+        <span class="hint">{n.test ? 'Test ride: not kept' : detail}</span>
       </span>
-      {n.kind === 'achievement' && <span class="gain">+{n.xp} XP</span>}
+      {gain && <span class="gain">{gain}</span>}
     </div>
   );
 }
