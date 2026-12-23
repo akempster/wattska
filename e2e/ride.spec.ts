@@ -8,6 +8,9 @@ test.beforeEach(({ request }) => request.put('/api/exploration', { data: { openA
  * pair → ride → end → FIT saved on the server and listed on the Rides tab.
  */
 test('ride is recorded and saved as a valid FIT file', async ({ page, request }) => {
+  // Other tests may have left rides on this server.
+  const list = async () => (await (await request.get('/api/rides')).json()).rides;
+  const before: string[] = (await list()).map((r: { id: string }) => r.id);
   // Simulator rides are test rides; this one goes through the real-ride save path (dev server only).
   await page.addInitScript(() => localStorage.setItem('neutron.e2e.simAsReal', '1'));
   await page.goto('/#ride');
@@ -29,8 +32,7 @@ test('ride is recorded and saved as a valid FIT file', async ({ page, request })
   await page.getByRole('button', { name: 'Save & end' }).click();
   await expect(page.getByText('Server: saved ✓')).toBeVisible({ timeout: 10_000 });
 
-  const res = await request.get('/api/rides');
-  const { rides } = await res.json();
+  const rides = (await list()).filter((r: { id: string }) => !before.includes(r.id));
   expect(rides).toHaveLength(1);
   const s = rides[0].summary;
   expect(s.ok).toBe(true);
@@ -44,7 +46,7 @@ test('ride is recorded and saved as a valid FIT file', async ({ page, request })
   expect((await fit.body()).subarray(8, 12).toString()).toBe('.FIT');
 
   await page.goto('/#rides');
-  await expect(page.locator('table.rides tr')).toHaveCount(1);
+  await expect(page.locator('table.rides tr')).toHaveCount(before.length + 1);
 });
 
 test('a simulator ride is a test ride: fast-forward, jump, markers, kept apart from rides', async ({ page, request }) => {
@@ -82,7 +84,7 @@ test('a simulator ride is a test ride: fast-forward, jump, markers, kept apart f
   expect(test[0].markers[0].note).toBe('hedge floats');
   // The markers came after the +1 km jump (ride stats count only the distance actually ridden).
   expect(test[0].markers[0].distanceM).toBeGreaterThan(1000);
-  // Not among the real rides (the first test's ride is the only one).
+  // Not among the real rides.
   const rides = (await (await request.get('/api/rides')).json()).rides;
   expect(rides.every((r: { id: string }) => r.id !== test[0].id)).toBe(true);
 });
