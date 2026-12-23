@@ -12,19 +12,21 @@ import {
   type WorkoutSummary,
 } from '@neutron/core';
 import { sha256 } from '../store.ts';
-import { type Ctx, ID_RE } from './context.ts';
+import type { Store } from '../store.ts';
+import { ID_RE } from './context.ts';
 
-export function libraryRoutes(app: FastifyInstance, { store, ix: { synthetic, loadRouteIndex } }: Ctx): void {
+export function libraryRoutes(app: FastifyInstance): void {
   // ------------------------------------------------------------ routes
 
-  app.get('/api/routes', async () => ({
-    routes: [...synthetic.map(summarise), ...(await loadRouteIndex())],
+  app.get('/api/routes', async ({ rider: { ix } }) => ({
+    routes: [...ix.synthetic.map(summarise), ...(await ix.loadRouteIndex())],
   }));
 
   app.get('/api/routes/:id', async (req, reply) => {
     const { id } = req.params as { id: string };
     if (!ID_RE.test(id)) return reply.code(400).send({ error: 'bad id' });
-    const s = synthetic.find((r) => r.id === id);
+    const { store, ix } = req.rider;
+    const s = ix.synthetic.find((r) => r.id === id);
     if (s) return s;
     const r = await store.readJson<Route | null>(`routes/${id}.json`, null);
     return r ?? reply.code(404).send({ error: 'not found' });
@@ -43,8 +45,9 @@ export function libraryRoutes(app: FastifyInstance, { store, ix: { synthetic, lo
     } catch (e) {
       return reply.code(422).send({ error: (e as Error).message });
     }
+    const { store, ix } = req.rider;
     await store.writeJson(`routes/${id}.json`, route);
-    const index = (await loadRouteIndex()).filter((r) => r.id !== id);
+    const index = (await ix.loadRouteIndex()).filter((r) => r.id !== id);
     const summary = summarise(route);
     index.unshift(summary);
     await store.writeJson('routes.json', index);
@@ -53,8 +56,9 @@ export function libraryRoutes(app: FastifyInstance, { store, ix: { synthetic, lo
 
   app.delete('/api/routes/:id', async (req, reply) => {
     const { id } = req.params as { id: string };
-    if (!ID_RE.test(id) || synthetic.some((r) => r.id === id)) return reply.code(400).send({ error: 'bad id' });
-    const index = await loadRouteIndex();
+    const { store, ix } = req.rider;
+    if (!ID_RE.test(id) || ix.synthetic.some((r) => r.id === id)) return reply.code(400).send({ error: 'bad id' });
+    const index = await ix.loadRouteIndex();
     if (!index.some((r) => r.id === id)) return reply.code(404).send({ error: 'not found' });
     await store.moveToTrash(`routes/${id}.json`);
     await store.writeJson('routes.json', index.filter((r) => r.id !== id));
@@ -62,10 +66,10 @@ export function libraryRoutes(app: FastifyInstance, { store, ix: { synthetic, lo
   });
 
   // ---------------------------------------------------------- workouts
-  const loadWorkoutIndex = () => store.readJson<WorkoutSummary[]>('workouts.json', []);
+  const loadWorkoutIndex = (store: Store) => store.readJson<WorkoutSummary[]>('workouts.json', []);
 
-  app.get('/api/workouts', async () => ({
-    workouts: [...BUILTIN_WORKOUTS.map(summariseWorkout), ...(await loadWorkoutIndex())],
+  app.get('/api/workouts', async (req) => ({
+    workouts: [...BUILTIN_WORKOUTS.map(summariseWorkout), ...(await loadWorkoutIndex(req.rider.store))],
   }));
 
   app.get('/api/workouts/:id', async (req, reply) => {
@@ -73,7 +77,7 @@ export function libraryRoutes(app: FastifyInstance, { store, ix: { synthetic, lo
     if (!ID_RE.test(id)) return reply.code(400).send({ error: 'bad id' });
     const b = BUILTIN_WORKOUTS.find((w) => w.id === id);
     if (b) return b;
-    const w = await store.readJson<Workout | null>(`workouts/${id}.json`, null);
+    const w = await req.rider.store.readJson<Workout | null>(`workouts/${id}.json`, null);
     return w ?? reply.code(404).send({ error: 'not found' });
   });
 
@@ -87,8 +91,9 @@ export function libraryRoutes(app: FastifyInstance, { store, ix: { synthetic, lo
     } catch (e) {
       return reply.code(422).send({ error: (e as Error).message });
     }
+    const { store } = req.rider;
     await store.writeJson(`workouts/${id}.json`, w);
-    const index = (await loadWorkoutIndex()).filter((x) => x.id !== id);
+    const index = (await loadWorkoutIndex(store)).filter((x) => x.id !== id);
     index.unshift(summariseWorkout(w));
     await store.writeJson('workouts.json', index);
     return reply.code(201).send({ workout: summariseWorkout(w) });
@@ -97,7 +102,8 @@ export function libraryRoutes(app: FastifyInstance, { store, ix: { synthetic, lo
   app.delete('/api/workouts/:id', async (req, reply) => {
     const { id } = req.params as { id: string };
     if (!ID_RE.test(id) || BUILTIN_WORKOUTS.some((w) => w.id === id)) return reply.code(400).send({ error: 'bad id' });
-    const index = await loadWorkoutIndex();
+    const { store } = req.rider;
+    const index = await loadWorkoutIndex(store);
     if (!index.some((w) => w.id === id)) return reply.code(404).send({ error: 'not found' });
     await store.moveToTrash(`workouts/${id}.json`);
     await store.writeJson('workouts.json', index.filter((w) => w.id !== id));

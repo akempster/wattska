@@ -20,14 +20,15 @@ import {
   worldOfRoute,
 } from '@neutron/core';
 import { api } from '../api.ts';
+import { riderKey } from '../rider.ts';
 import { log } from './log.ts';
 import { stored } from './persist.ts';
 import { finished, ride, routes } from './state.ts';
 
 // Which roads are unlocked, and the currency to unlock more. The server keeps it; this device
 // remembers the last it heard, and holds on to roads bought while offline until they can be sent.
-const EXPLORE_KEY = 'neutron.exploration';
-const UNSENT_KEY = 'neutron.unlocks-unsent';
+const EXPLORE_KEY = riderKey('exploration');
+const UNSENT_KEY = riderKey('unlocks-unsent');
 /** Null until a server has said: then nothing is locked. */
 export const exploration = signal<ExplorationView | null>(stored(EXPLORE_KEY));
 /** Gels earned on the ride under way (not yet on the server), and the last award, for the ride screen. */
@@ -162,7 +163,7 @@ export async function setOpenAll(on: boolean): Promise<void> {
 }
 
 /** The rider's career level, for what the bike shops have unlocked (the last known while offline). */
-const LEVEL_KEY = 'neutron.level';
+const LEVEL_KEY = riderKey('level');
 export const careerLevel = signal(Math.max(1, Math.floor(Number(localStorage.getItem(LEVEL_KEY))) || 1));
 export async function refreshLevel(): Promise<void> {
   try {

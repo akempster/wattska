@@ -1,7 +1,7 @@
 import { useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import { fmtDuration, fmtKm, MIN_COUNTED_S, ownRoutesOpen, type TestRideSummary } from '@neutron/core';
-import { api, type Bests, type CurveBest, type RideIndexEntry } from '../api.ts';
+import { api, type Bests, type CurveBest, type RideIndexEntry, riderUrl } from '../api.ts';
 import { exploration, refreshRoutes, refreshWorkouts, routes, workouts } from '../store.ts';
 import { PowerCurveChart } from '../views/Charts.tsx';
 import { markersText } from '../views/TestRide.tsx';
@@ -177,7 +177,7 @@ export function RidesPage() {
                 <td>{r.summary.normalizedPowerW ?? '–'} NP</td>
                 <td>{r.summary.avgHeartRate ?? '–'} bpm</td>
                 <td class="btns" onClick={(e) => e.stopPropagation()}>
-                  <a class="button" href={`/api/rides/${encodeURIComponent(r.id)}/fit`} download>
+                  <a class="button" href={riderUrl(`/api/rides/${encodeURIComponent(r.id)}/fit`)} download>
                     FIT
                   </a>
                   <button

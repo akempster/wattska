@@ -1,4 +1,5 @@
 export * from './profile.ts';
+export * from './account.ts';
 export * from './physics.ts';
 export * from './route.ts';
 export * from './control.ts';

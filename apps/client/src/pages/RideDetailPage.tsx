@@ -1,7 +1,7 @@
 import { useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import { fmtDuration, fmtKm, guessFtp, hrDrift, normalizedPower, powerCurve, type FitDetail, type JoinOffer } from '@neutron/core';
-import { api, type CurveBest, type RideIndexEntry } from '../api.ts';
+import { api, type CurveBest, type RideIndexEntry, riderUrl } from '../api.ts';
 import { profile, splitRide } from '../store.ts';
 import { JoinRides } from '../views/JoinRides.tsx';
 import { HrZones } from '../views/HrZones.tsx';
@@ -100,7 +100,7 @@ export function RideDetailPage({ id }: { id: string }) {
         <a class="button" href="#rides">
           ← Rides
         </a>
-        <a class="button" href={`/api/rides/${encodeURIComponent(ride.id)}/fit`} download>
+        <a class="button" href={riderUrl(`/api/rides/${encodeURIComponent(ride.id)}/fit`)} download>
           Download FIT
         </a>
         {ride.joined && (

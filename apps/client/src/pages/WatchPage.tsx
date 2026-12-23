@@ -1,3 +1,4 @@
+import { riderUrl } from '../api.ts';
 import { signal, useSignal } from '@preact/signals';
 import { useEffect, useMemo } from 'preact/hooks';
 import { extrapolateSnapshot, navRoute, type LiveFrame, type ViewId, type RideSnapshot, type Route, type Workout } from '@neutron/core';
@@ -30,7 +31,7 @@ export function WatchPage() {
 
   // Follow the relay. EventSource reconnects by itself after a drop.
   useEffect(() => {
-    const es = new EventSource('/api/live/stream');
+    const es = new EventSource(riderUrl('/api/live/stream'));
     es.onopen = () => (link.value = 'open');
     es.onerror = () => (link.value = 'error');
     es.addEventListener('frame', (e) => {

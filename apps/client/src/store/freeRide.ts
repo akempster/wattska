@@ -2,11 +2,12 @@
 import { signal } from '@preact/signals';
 import { normalisePlace, shopPlace, turnedRound, type World, type WorldPlace, worldShops, worldStart } from '@neutron/core';
 import { api } from '../api.ts';
+import { riderKey } from '../rider.ts';
 import { roadOpen, shopReachable } from './exploring.ts';
 
 // Where the last free ride stopped. Kept on this device and on the server, newest
 // wins, so any device can carry on and an offline ride is sent later.
-const PLACE_KEY = 'neutron.world-place';
+const PLACE_KEY = riderKey('world-place');
 function localPlace(): WorldPlace | null {
   try {
     return normalisePlace(JSON.parse(localStorage.getItem(PLACE_KEY) ?? 'null'));

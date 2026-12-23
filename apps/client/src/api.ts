@@ -1,3 +1,6 @@
+import { riderPath, type AccountList, type AccountStatus, type AccountUser } from '@neutron/core';
+import { signal } from '@preact/signals';
+import { rider } from './rider.ts';
 import type { GhostTrack, LiveFrame, RideRecord, TestRideSummary, BuildInfo, Career, CareerDelta, CareerSoFar, FitDetail, FitSummary, JoinOffer, RiderProfile, Route, RouteSummary, Setup, Workout, WorkoutSummary, ExplorationView, RideEarning, WorldPlace } from '@neutron/core';
 import { BUILD } from './build.ts';
 import type { Trace } from '@neutron/devices';
@@ -43,8 +46,39 @@ export interface Bests {
 function call(input: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   headers.set('x-neutron-client', BUILD.version);
-  return fetch(input, { ...init, headers });
+  return fetch(riderUrl(input), { ...init, headers }).then((r) => {
+    // Refused, not taken for someone else: what's waiting stays on this device until they sign in again.
+    if (rider) signInAgain.value = r.status === 401 || (r.ok ? false : signInAgain.value);
+    return r;
+  });
 }
+
+/** An API address for whoever this device is signed in as. */
+export const riderUrl = (path: string): string => riderPath(rider?.id ?? null, path);
+/** The sign-in has run out, or was ended elsewhere. */
+export const signInAgain = signal(false);
+
+/** Accounts themselves aren't any one rider's, so these go straight there. */
+const account = <T>(path: string, method = 'GET', body?: unknown): Promise<T> =>
+  fetch(`/api/account${path}`, { method, ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) }).then((r) => json<T>(r));
+
+export const accountApi = {
+  /** Null: this server has no logins. */
+  status: async (): Promise<AccountStatus | null> => {
+    const r = await fetch('/api/account', { cache: 'no-store' });
+    return r.status === 404 ? null : json<AccountStatus>(r);
+  },
+  create: (code: string, username: string, password: string) => account<{ user: AccountUser }>('/create', 'POST', { code, username, password }),
+  signIn: (username: string, password: string) => account<{ user: AccountUser }>('/sign-in', 'POST', { username, password }),
+  reset: (code: string, password: string) => account<{ user: AccountUser }>('/reset', 'POST', { code, password }),
+  signOut: () => account('/sign-out', 'POST'),
+  changePassword: (current: string, next: string) => account('/password', 'POST', { current, next }),
+  riders: () => account<AccountList>('/riders'),
+  invite: (note: string) => account<{ code: string }>('/invites', 'POST', { note }),
+  cancelInvite: (id: string) => account(`/invites/${id}`, 'DELETE'),
+  resetCode: (id: string) => account<{ code: string }>(`/riders/${id}/reset`, 'POST'),
+  setBlocked: (id: string, blocked: boolean) => account(`/riders/${id}/blocked`, 'POST', { blocked }),
+};
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) {
@@ -67,7 +101,7 @@ export const api = {
       if (!r.ok) throw new Error(`${r.status}`);
     }),
   endLive: (rideId: string) => call(`/api/live?ride=${encodeURIComponent(rideId)}`, { method: 'DELETE', keepalive: true }).then(() => undefined),
-  health: () => call('/api/health', { cache: 'no-store' }).then((r) => json<{ ok: boolean; version: string; build?: BuildInfo }>(r)),
+  health: () => fetch('/api/health', { cache: 'no-store', headers: { 'x-neutron-client': BUILD.version } }).then((r) => json<{ ok: boolean; version: string; build?: BuildInfo }>(r)),
   getProfile: () => call('/api/profile').then((r) => json<{ profile: RiderProfile; isDefault: boolean }>(r)),
   putProfile: (p: RiderProfile) =>
     call('/api/profile', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(p) }).then(

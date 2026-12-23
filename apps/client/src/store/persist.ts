@@ -1,4 +1,5 @@
-/** Saving small things on this device: localStorage under `neutron.*`. */
+/** Saving small things on this device: localStorage under `neutron.*` (what belongs to the rider goes through riderKey). */
+import { riderKey } from '../rider.ts';
 
 
 export function loadLocal<T>(key: string, fallback: T): T {
@@ -12,6 +13,14 @@ export function loadLocal<T>(key: string, fallback: T): T {
 export function saveLocal(key: string, v: unknown): void {
   try {
     localStorage.setItem(`neutron.${key}`, JSON.stringify(v));
+  } catch {
+    /* private mode etc. */
+  }
+}
+/** The same, for the rider's own things. */
+export function saveRiders(key: string, v: unknown): void {
+  try {
+    localStorage.setItem(riderKey(key), JSON.stringify(v));
   } catch {
     /* private mode etc. */
   }

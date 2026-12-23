@@ -7,16 +7,17 @@ import { existsSync } from 'node:fs';
 import { type BuildInfo, checkCompatibility, MIN_COUNTED_S } from '@neutron/core';
 import { registerLive } from './live.ts';
 import { RidePublisher, type MqttOptions } from './mqtt.ts';
-import { openRideIndex } from './rideIndex.ts';
 import { clientVersionOf, type Ctx } from './routes/context.ts';
-import { explorationRoutes, openExploring } from './routes/exploration.ts';
+import { explorationRoutes } from './routes/exploration.ts';
 import { ghostRoutes } from './routes/ghosts.ts';
 import { joiningRoutes } from './routes/joining.ts';
 import { libraryRoutes } from './routes/library.ts';
 import { profileRoutes } from './routes/profile.ts';
 import { rideRoutes } from './routes/rides.ts';
 import { testRideRoutes } from './routes/testRides.ts';
-import { Store } from './store.ts';
+import { Accounts } from './accounts.ts';
+import { type Rider, HOME, Riders } from './riders.ts';
+import { accountRoutes, chooseRider, plainUrl } from './routes/account.ts';
 
 export type { PersonalBest, RideIndexEntry } from './rideIndex.ts';
 
@@ -28,6 +29,11 @@ export interface AppOptions {
   build?: BuildInfo;
   /** Rides shorter than this (s) are false starts (default MIN_COUNTED_S; the end-to-end tests ride shorter). */
   minCountedS?: number;
+  /**
+   * Optional logins (docs/logins.md); absent = off. While there are no accounts yet, it's told the code
+   * that makes the first one.
+   */
+  logins?: { setupCode(code: string): void } | null;
   /** Publish the live ride to an MQTT broker for Home Assistant; absent = off. */
   mqtt?: MqttOptions | null;
 }
@@ -35,9 +41,11 @@ export interface AppOptions {
 const VERSION_HEADER = 'x-neutron-version';
 
 export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
-  const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 1024 * 1024 });
-  const store = new Store(opts.dataDir);
-  await store.init();
+  const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 1024 * 1024, rewriteUrl: (req) => plainUrl(req.url ?? '/') });
+  const riders = new Riders(opts.dataDir, opts.minCountedS ?? MIN_COUNTED_S, app.log);
+  const { store } = await riders.get(HOME);
+  const accounts = opts.logins ? new Accounts(store) : null;
+  app.decorateRequest('rider', null as unknown as Rider);
   const build: BuildInfo = opts.build ?? {
     version: '0.0.0-test',
     base: '0.0.0',
@@ -60,6 +68,13 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
       }
     }
   });
+
+  chooseRider(app, riders, accounts);
+  if (accounts) {
+    accountRoutes(app, accounts);
+    const code = await accounts.newSetupCode();
+    if (code) opts.logins!.setupCode(code);
+  }
 
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: 32 * 1024 * 1024 }, (_r, b, done) =>
     done(null, b),
@@ -91,19 +106,14 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   // ------------------------------------------------------------ live ride relay
   registerLive(app, publisher ?? undefined);
 
-  const ix = openRideIndex(store, opts.minCountedS ?? MIN_COUNTED_S, app.log);
-  const ex = await openExploring(store, ix);
-  const ctx: Ctx = { store, build, ix, ex };
-  profileRoutes(app, ctx);
-  explorationRoutes(app, ctx);
+  const ctx: Ctx = { build };
+  profileRoutes(app);
+  explorationRoutes(app);
   rideRoutes(app, ctx);
   joiningRoutes(app, ctx);
-  ghostRoutes(app, ctx);
-  testRideRoutes(app, ctx);
-  libraryRoutes(app, ctx);
-
-  // Work out power curves and career facts for rides stored before they existed.
-  await ix.loadRides();
+  ghostRoutes(app);
+  testRideRoutes(app);
+  libraryRoutes(app);
 
   // ------------------------------------------------------------ client
   if (opts.clientDist && existsSync(opts.clientDist)) {

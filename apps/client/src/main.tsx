@@ -7,7 +7,9 @@ import { RidePage } from './pages/RidePage.tsx';
 import { RidesPage } from './pages/RidesPage.tsx';
 import { SettingsPage } from './pages/SettingsPage.tsx';
 import { WatchPage, watchingLive } from './pages/WatchPage.tsx';
+import { signInAgain } from './api.ts';
 import { BUILD } from './build.ts';
+import { rider } from './rider.ts';
 import { compatibility, deviceStates, init, reloadApp, serverBuild, serverOnline, snap } from './store.ts';
 import './styles.css';
 
@@ -51,6 +53,11 @@ function Nav() {
         </a>
       ))}
       <span class="status">
+        {rider && (
+          <a href="#settings/account" title="Signed in as">
+            {rider.username}
+          </a>
+        )}
         <span class={`dot ${t}`} title={`trainer ${t}`} />
         {serverOnline.value === false && <span class="pill error">server offline</span>}
       </span>
@@ -89,12 +96,27 @@ function VersionBanner() {
   );
 }
 
+/** The sign-in ran out: nothing is saved to the server until they're back, and nothing goes to anyone else. */
+function SignInBanner() {
+  const st = snap.value?.state;
+  if (!rider || !signInAgain.value || st === 'riding' || (route.value.page === 'settings' && route.value.sub === 'account')) return null;
+  return (
+    <div class="version-banner" role="alert">
+      <span>
+        <b>{rider.username}</b> is no longer signed in. Rides are kept on this device until you sign in again.
+      </span>
+      <button onClick={() => go('settings/account')}>Sign in</button>
+    </div>
+  );
+}
+
 function App() {
   const { page, sub } = route.value;
   return (
     <>
       <Nav />
       <VersionBanner />
+      <SignInBanner />
       {page === 'ride' && <RidePage go={go} />}
       {page === 'watch' && <WatchPage />}
       {page === 'devices' && <DevicesPage />}

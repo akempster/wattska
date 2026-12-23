@@ -34,6 +34,8 @@ Open http://localhost:5173. On the **Devices** tab, choose **Simulator** to ride
 
 See [docs/deploy.md](docs/deploy.md). The short version: `npm run docker:build && docker compose up -d`, with an optional Caddy HTTPS profile.
 
+More than one rider can have an account, if you switch that on: see [docs/logins.md](docs/logins.md).
+
 The live ride can also appear as Home Assistant sensors over MQTT: see [docs/home-assistant.md](docs/home-assistant.md).
 
 ## Versions

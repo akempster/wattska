@@ -1,5 +1,6 @@
 /** Tiny IndexedDB key-value store for ride buffers and pending uploads. */
-const DB = 'neutron';
+import { RIDER_DB as DB } from './rider.ts';
+
 const STORE = 'kv';
 
 let dbp: Promise<IDBDatabase> | null = null;

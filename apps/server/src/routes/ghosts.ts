@@ -2,15 +2,16 @@
 import type { FastifyInstance } from 'fastify';
 import { decodeFitDetail, ghostFromRecords, type GhostTrack, isFreeRide, type Route, thinGhost } from '@neutron/core';
 import type { RideIndexEntry } from '../rideIndex.ts';
-import { type Ctx, ID_RE } from './context.ts';
+import { ID_RE } from './context.ts';
 
-export function ghostRoutes(app: FastifyInstance, { store, ix: { synthetic, loadRides } }: Ctx): void {
+export function ghostRoutes(app: FastifyInstance): void {
   /**
    * Ghosts for a route: your best ride on it (highest average moving speed over a decent share of the route)
    * and your most recent one, as thinned distance-over-moving-time tracks. In a connected world only the
    * stretches of a ride that followed the course from its start line count (its sections).
    */
   app.get('/api/ghosts', async (req, reply) => {
+    const { store, ix: { synthetic, loadRides } } = req.rider;
     const { route } = req.query as { route?: string };
     if (typeof route !== 'string' || !ID_RE.test(route)) return reply.code(400).send({ error: 'route needed' });
     if (isFreeRide(route)) return { ghosts: [] }; // no two go the same way

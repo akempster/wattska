@@ -2,6 +2,8 @@
 
 The server can publish the live ride to an MQTT broker. Home Assistant then shows it as a device called **Neutron**, through MQTT discovery, with nothing to add by hand. It is off until you set a broker address, and it only publishes: nothing in Home Assistant can control the ride.
 
+With [logins](logins.md) on, only the owner's rides, and those by anyone not signed in, are published.
+
 ## Set up
 
 You need an MQTT broker, Home Assistant 2024.11 or newer, and Home Assistant's MQTT integration connected to that broker.

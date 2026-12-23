@@ -7,15 +7,16 @@ import {
   type TrainerFeel,
 } from '@neutron/core';
 import { api } from '../api.ts';
+import { riderKey } from '../rider.ts';
 import { log } from './log.ts';
-import { saveLocal } from './persist.ts';
+import { saveRiders } from './persist.ts';
 import { coach } from './rides.ts';
 import { ride } from './state.ts';
 
 /** Setups from this device's cache; the server copy replaces them in init(). */
 function loadSetupsLocal(): Setup[] {
   try {
-    const v = localStorage.getItem('neutron.setups');
+    const v = localStorage.getItem(riderKey('setups'));
     if (v) return normaliseSetups(JSON.parse(v));
   } catch {
     /* fall through */
@@ -25,7 +26,7 @@ function loadSetupsLocal(): Setup[] {
 
 export const setups = signal<Setup[]>(loadSetupsLocal());
 /** Which setup this device uses (each phone/laptop picks its own). */
-export const activeSetupId = signal<string>(localStorage.getItem('neutron.activeSetup') ?? setups.value[0]!.id);
+export const activeSetupId = signal<string>(localStorage.getItem(riderKey('activeSetup')) ?? setups.value[0]!.id);
 export const activeSetup = computed<Setup>(() => setups.value.find((s) => s.id === activeSetupId.value) ?? setups.value[0]!);
 export const setupsSync = signal<'saved' | 'saving' | 'local'>('saved');
 
@@ -33,9 +34,9 @@ let pushTimer: ReturnType<typeof setTimeout> | null = null;
 
 function storeSetups(list: Setup[], push = true): void {
   setups.value = list;
-  saveLocal('setups', list);
+  saveRiders('setups', list);
   if (!push) return;
-  localStorage.setItem('neutron.setupsDirty', '1');
+  localStorage.setItem(riderKey('setupsDirty'), '1');
   setupsSync.value = 'saving';
   if (pushTimer) clearTimeout(pushTimer);
   pushTimer = setTimeout(() => void pushSetups(), 800);
@@ -46,8 +47,8 @@ async function pushSetups(): Promise<void> {
   try {
     const r = await api.putSetups(setups.value);
     setups.value = r.setups;
-    saveLocal('setups', r.setups);
-    localStorage.removeItem('neutron.setupsDirty');
+    saveRiders('setups', r.setups);
+    localStorage.removeItem(riderKey('setupsDirty'));
     setupsSync.value = 'saved';
   } catch (e) {
     setupsSync.value = 'local';
@@ -76,7 +77,7 @@ export function deleteSetup(id: string): void {
 
 export function activateSetup(id: string): void {
   activeSetupId.value = id;
-  localStorage.setItem('neutron.activeSetup', id);
+  localStorage.setItem(riderKey('activeSetup'), id);
   applySetup();
 }
 
@@ -91,7 +92,7 @@ function applySetup(): void {
 export async function syncSetups(): Promise<void> {
   try {
     const r = await api.getSetups();
-    if (r.isDefault || localStorage.getItem('neutron.setupsDirty')) await pushSetups();
+    if (r.isDefault || localStorage.getItem(riderKey('setupsDirty'))) await pushSetups();
     else storeSetups(r.setups, false);
     if (!setups.value.some((s) => s.id === activeSetupId.value)) activateSetup(setups.value[0]!.id);
     applySetup();

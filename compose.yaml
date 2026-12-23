@@ -15,6 +15,8 @@ services:
     user: "${NEUTRON_UID:-1000}:${NEUTRON_GID:-1000}"
     environment:
       NEUTRON_LOG: "${NEUTRON_LOG:-1}"
+      # Accounts for more than one rider (docs/logins.md): 1 = on. Using it without signing in still works.
+      NEUTRON_LOGINS: "${NEUTRON_LOGINS:-0}"
       # Home Assistant sensors over MQTT; off while the URL is empty (docs/home-assistant.md).
       NEUTRON_MQTT_URL: "${NEUTRON_MQTT_URL:-}"
       NEUTRON_MQTT_USER: "${NEUTRON_MQTT_USER:-}"

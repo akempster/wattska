@@ -21,10 +21,11 @@ import {
 } from '@neutron/core';
 import { type ConnState, type Device, type DeviceData, type DeviceKind, isTrainer } from '@neutron/devices';
 import type { PersonalBest } from '../api.ts';
-import { loadLocal } from './persist.ts';
+import { stored } from './persist.ts';
+import { riderKey } from '../rider.ts';
 
-export const profile = signal<RiderProfile>(normaliseProfile(loadLocal('profile', DEFAULT_PROFILE)));
-export const profileIsDefault = signal(localStorage.getItem('neutron.profile') == null);
+export const profile = signal<RiderProfile>(normaliseProfile({ ...DEFAULT_PROFILE, ...stored<Partial<RiderProfile>>(riderKey('profile')) }));
+export const profileIsDefault = signal(localStorage.getItem(riderKey('profile')) == null);
 export const devices = signal<Record<DeviceKind, Device | null>>({ trainer: null, hr: null, cadence: null, controller: null });
 export const deviceStates = signal<Record<DeviceKind, ConnState>>({
   trainer: 'disconnected',

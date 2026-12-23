@@ -12,7 +12,7 @@ import {
 } from '@neutron/core';
 import type { RideIndex, RideIndexEntry } from '../rideIndex.ts';
 import type { Store } from '../store.ts';
-import type { Ctx } from './context.ts';
+import './context.ts';
 
 /** Exploring's state over the store. Begins the first time this version runs: rides before that earn nothing. */
 export async function openExploring(store: Store, { loadRides, countedRides }: RideIndex) {
@@ -44,11 +44,12 @@ export async function openExploring(store: Store, { loadRides, countedRides }: R
 
 export type Exploring = Awaited<ReturnType<typeof openExploring>>;
 
-export function explorationRoutes(app: FastifyInstance, { store, ix: { loadRides, countedRides }, ex: { worlds, EXPLORATION, readExploration, earningRide, exploring } }: Ctx): void {
-  app.get('/api/exploration', async () => exploring());
+export function explorationRoutes(app: FastifyInstance): void {
+  app.get('/api/exploration', async (req) => req.rider.ex.exploring());
   app.put('/api/exploration', async (req, reply) => {
     const { openAll } = (req.body ?? {}) as { openAll?: unknown };
     if (typeof openAll !== 'boolean') return reply.code(400).send({ error: 'openAll must be true or false' });
+    const { store, ex: { EXPLORATION, readExploration, exploring } } = req.rider;
     const next = { ...(await readExploration()), openAll };
     await store.writeJson(EXPLORATION, next);
     return exploring(next);
@@ -56,6 +57,7 @@ export function explorationRoutes(app: FastifyInstance, { store, ix: { loadRides
   // One at a time: two devices can't spend the same currency.
   let unlocking: Promise<unknown> = Promise.resolve();
   app.post('/api/exploration/unlock', async (req, reply) => {
+    const { store, ex: { worlds, EXPLORATION, readExploration, exploring } } = req.rider;
     const { road } = (req.body ?? {}) as { road?: unknown };
     const world = worlds.find((w) => lockableRoads(w).includes(road as string));
     if (typeof road !== 'string' || !world) return reply.code(400).send({ error: 'not a road that can be unlocked' });

@@ -7,7 +7,7 @@ test.beforeEach(({ request }) => request.put('/api/exploration', { data: { openA
 test('setups: copy, trim the HUD, ride with it', async ({ page, request }) => {
   await page.goto('/#settings/setups');
   await page.getByRole('button', { name: '+ New (copy)' }).click();
-  const name = page.getByLabel('Name');
+  const name = page.getByLabel('Name', { exact: true });
   await name.fill('Short HUD');
   await name.blur();
   for (const tile of ['Speed', 'Distance', 'Lap']) {

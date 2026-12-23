@@ -12,6 +12,10 @@ const app = await buildApp({
   logger: process.env.NEUTRON_LOG !== '0',
   build,
   mqtt: mqttFromEnv(process.env),
+  logins:
+    process.env.NEUTRON_LOGINS === '1'
+      ? { setupCode: (code) => console.log(`\n  Logins are on. To make the first account, use this code in Settings, Account: ${code}\n`) }
+      : null,
   // Shortest ride that counts (s); only the end-to-end tests change it.
   ...(process.env.NEUTRON_MIN_RIDE_S ? { minCountedS: Number(process.env.NEUTRON_MIN_RIDE_S) } : {}),
 });

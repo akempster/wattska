@@ -17,8 +17,9 @@ import { sha256 } from '../store.ts';
 import { joinOffer } from './joining.ts';
 import { clientVersionOf, type Ctx, ID_RE } from './context.ts';
 
-export function rideRoutes(app: FastifyInstance, { store, build, ix: { profileFtp, loadRides, counts, countedRides, minCountedS }, ex: { worlds, readExploration, earningRide } }: Ctx): void {
+export function rideRoutes(app: FastifyInstance, { build }: Ctx): void {
   app.post('/api/rides', async (req, reply) => {
+    const { store, ix: { profileFtp, loadRides, counts }, ex: { worlds, readExploration, earningRide } } = req.rider;
     const body = req.body as Buffer;
     if (!Buffer.isBuffer(body) || body.length < 14) return reply.code(400).send({ error: 'expected a FIT file body' });
     const bytes = new Uint8Array(body);
@@ -64,33 +65,35 @@ export function rideRoutes(app: FastifyInstance, { store, build, ix: { profileFt
     return reply.code(201).send({ ride: entry, duplicate: false, pbs, career, ...(earned ? { earned } : {}), joins: joinOffer(rides, entry, since) });
   });
 
-  app.get('/api/rides', async () => ({ rides: await loadRides() }));
+  app.get('/api/rides', async (req) => ({ rides: await req.rider.ix.loadRides() }));
 
   /** The highest heart rate held for a few seconds in any stored ride (to offer as max HR). */
-  app.get('/api/stats/max-hr', async () => ({
-    best: bestRideHr((await countedRides()).map((r) => ({ id: r.id, date: r.summary.startTime, facts: r.facts }))),
+  app.get('/api/stats/max-hr', async (req) => ({
+    best: bestRideHr((await req.rider.ix.countedRides()).map((r) => ({ id: r.id, date: r.summary.startTime, facts: r.facts }))),
   }));
 
   /** Level, totals, records (all time and past year) and achievements, worked out from every ride. */
-  app.get('/api/career', async () => computeCareer((await countedRides()).map(careerRide)));
+  app.get('/api/career', async (req) => computeCareer((await req.rider.ix.countedRides()).map(careerRide)));
 
   /** What the career is worked out from, so the app can work it out during a ride. */
-  app.get('/api/career/rides', async (): Promise<CareerSoFar> => {
+  app.get('/api/career/rides', async (req): Promise<CareerSoFar> => {
+    const { countedRides, profileFtp, minCountedS } = req.rider.ix;
     const rides = await countedRides();
     return { rides: rides.map(careerRide), ftpW: ftpFor(await profileFtp(), rides), minCountedS };
   });
 
   app.get('/api/rides/:id/fit', async (req, reply) => {
     const { id } = req.params as { id: string };
-    const ride = (await loadRides()).find((r) => r.id === id);
+    const ride = (await req.rider.ix.loadRides()).find((r) => r.id === id);
     if (!ride) return reply.code(404).send({ error: 'not found' });
     return reply
       .header('content-type', 'application/vnd.ant.fit')
       .header('content-disposition', `attachment; filename="neutron-${ride.id}.fit"`)
-      .send(await store.read(ride.file));
+      .send(await req.rider.store.read(ride.file));
   });
 
   app.get('/api/rides/:id/detail', async (req, reply) => {
+    const { store, ix: { loadRides, counts }, ex: { readExploration } } = req.rider;
     const { id } = req.params as { id: string };
     const rides = await loadRides();
     const ride = rides.find((r) => r.id === id);
@@ -102,7 +105,7 @@ export function rideRoutes(app: FastifyInstance, { store, build, ix: { profileFt
 
   app.get('/api/stats/curve', async (req) => {
     const days = Number((req.query as { days?: string }).days);
-    let rides = await countedRides();
+    let rides = await req.rider.ix.countedRides();
     if (Number.isFinite(days) && days > 0) {
       const since = Date.now() - days * 86400_000;
       rides = rides.filter((r) => r.summary.startTime && Date.parse(r.summary.startTime) >= since);
@@ -110,8 +113,8 @@ export function rideRoutes(app: FastifyInstance, { store, build, ix: { profileFt
     return { curve: bestCurve(rides), rides: rides.length };
   });
 
-  app.get('/api/stats/bests', async () => {
-    const rides = await countedRides();
+  app.get('/api/stats/bests', async (req) => {
+    const rides = await req.rider.ix.countedRides();
     const best = (k: keyof ReturnType<typeof totals>) => {
       let top: { value: number; rideId: string; date?: string } | null = null;
       for (const r of rides) {
@@ -131,6 +134,7 @@ export function rideRoutes(app: FastifyInstance, { store, build, ix: { profileFt
   });
 
   app.delete('/api/rides/:id', async (req, reply) => {
+    const { store, ix: { loadRides } } = req.rider;
     const { id } = req.params as { id: string };
     const rides = await loadRides();
     const i = rides.findIndex((r) => r.id === id);

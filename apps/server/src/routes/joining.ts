@@ -28,7 +28,7 @@ export function joinOffer(rides: RideIndexEntry[], ride: RideIndexEntry, since: 
 
 const part = (r: RideIndexEntry) => ({ distanceM: r.summary.totalDistanceM ?? 0, timerS: r.summary.totalTimerS ?? 0, routeId: r.routeId, sections: r.sections, difficulty: r.difficulty });
 
-export function joiningRoutes(app: FastifyInstance, { store, build, ix: { loadRides, profileFtp }, ex: { readExploration } }: Ctx): void {
+export function joiningRoutes(app: FastifyInstance, { build }: Ctx): void {
   // One at a time: a double tap can't join the same ride twice.
   let busy: Promise<unknown> = Promise.resolve();
   const inTurn = <T>(f: () => Promise<T>): Promise<T> => {
@@ -39,6 +39,7 @@ export function joiningRoutes(app: FastifyInstance, { store, build, ix: { loadRi
 
   app.post('/api/rides/:id/join', (req, reply) =>
     inTurn(async () => {
+      const { store, ix: { loadRides, profileFtp }, ex: { readExploration } } = req.rider;
       const { id } = req.params as { id: string };
       const rides = await loadRides();
       const b = rides.find((r) => r.id === id);
@@ -79,6 +80,7 @@ export function joiningRoutes(app: FastifyInstance, { store, build, ix: { loadRi
 
   app.post('/api/rides/:id/split', (req, reply) =>
     inTurn(async () => {
+      const { store, ix: { loadRides, profileFtp } } = req.rider;
       const { id } = req.params as { id: string };
       const rides = await loadRides();
       const ride = rides.find((r) => r.id === id);

@@ -182,6 +182,8 @@ details.
 
 ## Home Assistant
 
+Optional: accounts for more than one rider. See [logins.md](logins.md).
+
 Optional: the live ride as Home Assistant sensors over MQTT. See [home-assistant.md](home-assistant.md).
 
 ## Troubleshooting

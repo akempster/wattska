@@ -8,7 +8,7 @@ import { syncPlace } from './freeRide.ts';
 import { connectKnown, KNOWN_TRY_EVERY_MS } from './known.ts';
 import { refreshRoutes, refreshWorkouts } from './library.ts';
 import { log } from './log.ts';
-import { saveLocal } from './persist.ts';
+import { saveRiders } from './persist.ts';
 import { refreshCareer } from './rewards.ts';
 import { uploadPending, uploadTestRide } from './saving.ts';
 import { checkServer, serverOnline } from './server.ts';
@@ -36,7 +36,7 @@ export async function init(): Promise<void> {
       if (!p.isDefault) {
         profile.value = p.profile;
         profileIsDefault.value = false;
-        saveLocal('profile', p.profile);
+        saveRiders('profile', p.profile);
       } else if (!profileIsDefault.value) {
         await api.putProfile(profile.value); // push local profile to a fresh server
       }

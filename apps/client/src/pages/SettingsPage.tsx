@@ -2,6 +2,7 @@ import { useSignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import { BUILD } from '../build.ts';
 import { api } from '../api.ts';
+import { AccountCard } from '../views/Account.tsx';
 import { MaxHrOffer } from '../views/MaxHrOffer.tsx';
 import { QUALITY_PREFS, qualityPref, setQualityPref, type QualityPref } from '../views/chase/quality.ts';
 import { SKY_PREFS, setSkyPref, skyPref, type SkyPref } from '../views/chase/sky.ts';
@@ -311,6 +312,7 @@ export function SettingsPage({ section }: { section?: string | null }) {
       </section>
       <StandUpSettingsCard />
       <ControlsCard />
+      <AccountCard focus={section === 'account'} />
       <AboutCard focus={section === 'about'} />
     </div>
   );

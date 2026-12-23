@@ -1,8 +1,6 @@
 /** Shared by the route files. */
 import { type BuildInfo, parseSemver } from '@neutron/core';
-import type { RideIndex } from '../rideIndex.ts';
-import type { Store } from '../store.ts';
-import type { Exploring } from './exploration.ts';
+import type { Rider } from '../riders.ts';
 
 export const CLIENT_HEADER = 'x-neutron-client';
 
@@ -14,10 +12,14 @@ export function clientVersionOf(headers: Record<string, unknown>): string | unde
 
 export const ID_RE = /^[a-zA-Z0-9_-]{1,80}$/;
 
-/** What the route files share: the store, this build, the ride index and exploring. */
+/** What the route files share. Whose data a request is about is `req.rider`, never anything held here. */
 export interface Ctx {
-  store: Store;
   build: BuildInfo;
-  ix: RideIndex;
-  ex: Exploring;
+}
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    /** Whose data this request reads and writes (riders.ts). */
+    rider: Rider;
+  }
 }

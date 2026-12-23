@@ -26,6 +26,6 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: 60_000,
     // Test rides last seconds, so they count as rides rather than false starts.
-    env: { PORT: String(WEB), API_PORT: String(API), NEUTRON_DATA_DIR: DATA, NEUTRON_MIN_RIDE_S: '5' },
+    env: { PORT: String(WEB), API_PORT: String(API), NEUTRON_DATA_DIR: DATA, NEUTRON_MIN_RIDE_S: '5', NEUTRON_LOGINS: process.env.E2E_LOGINS ?? '1' },
   },
 });
