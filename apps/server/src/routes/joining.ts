@@ -66,7 +66,7 @@ export function joiningRoutes(app: FastifyInstance, { store, build, ix: { loadRi
         ...(difficulty.length ? { difficulty } : {}),
         ...(tzMin != null ? { tzMin } : {}),
         summary,
-        ...analyse(bytes, ftpFor(await profileFtp(), rides)),
+        ...analyse(bytes, ftpFor(await profileFtp(), rides), difficulty),
         clientVersion: b.clientVersion,
         serverVersion: build.version,
         joined: [a, b],
@@ -86,7 +86,7 @@ export function joiningRoutes(app: FastifyInstance, { store, build, ix: { loadRi
       if (!ride.joined) return reply.code(409).send({ error: 'this ride was not joined' });
       const ftp = ftpFor(await profileFtp(), rides);
       // Worked out again, in case the rules have moved on since they were joined.
-      const parts = await Promise.all(ride.joined.map(async (r) => ({ ...r, ...analyse(new Uint8Array(await store.read(r.file)), ftp) })));
+      const parts = await Promise.all(ride.joined.map(async (r) => ({ ...r, ...analyse(new Uint8Array(await store.read(r.file)), ftp, r.difficulty) })));
       await store.writeJson('rides.json', [...rides.filter((r) => r !== ride), ...parts].sort(newestFirst));
       await store.moveToTrash(ride.file);
       return { rides: parts };

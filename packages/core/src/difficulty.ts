@@ -42,3 +42,48 @@ export function parseDifficulty(raw: unknown): DifficultyStep[] {
   }
   return out;
 }
+
+/** A trainer that dropped out for less than this (m), or took this long to get its first gradient, doesn't spoil a climb or a lap. */
+const DROPOUT_M = 100;
+
+/**
+ * The stretches ridden with the hills at their real steepness, [from, to] in ride distance. A short
+ * dropout of the trainer counts as part of them; a lower setting never does, however short.
+ */
+export function fullStretches(steps: readonly DifficultyStep[], endM: number): [number, number][] {
+  const out: [number, number][] = [];
+  let bridge = true; // nothing but a dropout since the last full stretch (or the start)
+  for (let i = 0; i < steps.length; i++) {
+    const { fromM, pct } = steps[i]!;
+    if (pct == null) continue;
+    if (pct !== 100) {
+      bridge = false;
+      continue;
+    }
+    const toM = Math.min(endM, steps[i + 1]?.fromM ?? endM);
+    const last = out.at(-1);
+    const sinceM = last?.[1] ?? 0;
+    if (bridge && fromM - sinceM <= DROPOUT_M) {
+      if (last) last[1] = toM;
+      else out.push([0, toM]);
+    } else out.push([fromM, toM]);
+    bridge = true;
+  }
+  return out.filter(([a, b]) => b > a);
+}
+
+/** Metres climbed along those stretches, from a ride's samples. */
+export function fullAscent(distanceM: readonly (number | null)[], altitudeM: readonly (number | null)[], steps: readonly DifficultyStep[]): number {
+  const full = fullStretches(steps, Infinity);
+  let up = 0;
+  let prev: { d: number; alt: number } | null = null;
+  for (let i = 0; i < distanceM.length; i++) {
+    const d = distanceM[i];
+    const alt = altitudeM[i];
+    if (d == null || alt == null) continue;
+    const from = prev;
+    if (from && alt > from.alt && full.some(([a, b]) => from.d >= a - 1 && d <= b + 1)) up += alt - from.alt;
+    prev = { d, alt };
+  }
+  return Math.round(up);
+}

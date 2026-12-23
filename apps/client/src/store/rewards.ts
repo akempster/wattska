@@ -39,7 +39,7 @@ export async function refreshCareer(): Promise<CareerSoFar | null> {
 export async function rememberRide(r: RideRecord): Promise<void> {
   const c = await kv.get<CareerSoFar>(KEY);
   if (!c || r.samples.length < c.minCountedS || c.rides.some((x) => x.id === r.id)) return;
-  await kv.set(KEY, { ...c, rides: [...c.rides, careerRideOf(r.id, r.startedAt, r.samples, profile.value.ftpW ?? c.ftpW)] });
+  await kv.set(KEY, { ...c, rides: [...c.rides, careerRideOf(r.id, r.startedAt, r.samples, profile.value.ftpW ?? c.ftpW, r)] });
 }
 
 /** A new ride: start afresh. It doesn't wait for the server; with nothing known, nothing pops up. */
@@ -64,7 +64,7 @@ export function rewardsOnRide(eng: RideEngine, s: RideSnapshot, real: number, cr
     checkedAt = real;
     const test = eng.test ? { test: true } : {};
     const samples = eng.samplesSince(0);
-    const soFar = careerRideOf(eng.id, eng.startedAt, samples, profile.value.ftpW ?? ftpW);
+    const soFar = careerRideOf(eng.id, eng.startedAt, samples, profile.value.ftpW ?? ftpW, { sections: eng.nav?.sections(eng.distanceM), difficulty: eng.difficultySoFar });
     for (const b of bests?.update(soFar, samples) ?? []) {
       const amount = credit ? b.amount : 0;
       if (amount) credit!(amount);

@@ -5,6 +5,9 @@
  */
 import { ACHIEVEMENTS, computeCareer, levelFor, newlyEarned, rideFacts, timesEarned, type CareerRide, type Tier } from './career.ts';
 import type { BestBeaten } from './bests.ts';
+import type { DifficultyStep } from './difficulty.ts';
+import { fullRiding } from './fullDifficulty.ts';
+import type { CourseSection } from './nav.ts';
 import type { Sample } from './ride.ts';
 import { powerCurve } from './stats.ts';
 
@@ -26,8 +29,8 @@ export type RideNote =
 /** This device's clock at a moment, in minutes ahead of UTC. */
 export const tzMinAt = (ms: number): number => -new Date(ms).getTimezoneOffset() || 0;
 
-/** A ride's samples (one a second) as the career sees the stored ride. Runs on the rider's device, so by its clock. */
-export function careerRideOf(id: string, startedAt: number, samples: readonly Sample[], ftpW: number | null): CareerRide {
+/** A ride's samples (one a second) as the career sees the stored ride. Runs on the rider's device, so by its clock. `along`: the courses it followed and its trainer difficulty. */
+export function careerRideOf(id: string, startedAt: number, samples: readonly Sample[], ftpW: number | null, along: { sections?: readonly CourseSection[]; difficulty?: readonly DifficultyStep[] } = {}): CareerRide {
   const power = samples.map((s) => s.powerW);
   let ascentM = 0;
   let work = 0;
@@ -35,25 +38,31 @@ export function careerRideOf(id: string, startedAt: number, samples: readonly Sa
     if (i) ascentM += Math.max(0, samples[i]!.altitudeM - samples[i - 1]!.altitudeM);
     work += power[i] ?? 0;
   }
+  const distanceM = samples.at(-1)?.distanceM ?? 0;
+  const facts = rideFacts(
+    {
+      t: samples.map((_, i) => i),
+      speedMs: samples.map((s) => s.speedMs),
+      distanceM: samples.map((s) => s.distanceM),
+      altitudeM: samples.map((s) => s.altitudeM),
+      power,
+      heartRate: samples.map((s) => s.heartRateBpm),
+    },
+    ftpW,
+    along.difficulty,
+  );
+  const full = fullRiding({ ...along, distanceM }, facts.fullAscentM ?? 0);
   return {
     id,
     date: new Date(startedAt).toISOString(),
     tzMin: tzMinAt(startedAt),
-    distanceM: samples.at(-1)?.distanceM ?? 0,
+    distanceM,
     movingS: samples.length,
     ascentM,
     workKj: Math.floor(work / 1000),
     curve: powerCurve(power.map((w) => w ?? 0), [5, 60, 300, 1200]),
-    facts: rideFacts(
-      {
-        t: samples.map((_, i) => i),
-        speedMs: samples.map((s) => s.speedMs),
-        distanceM: samples.map((s) => s.distanceM),
-        power,
-        heartRate: samples.map((s) => s.heartRateBpm),
-      },
-      ftpW,
-    ),
+    facts,
+    ...(full ? { full } : {}),
   };
 }
 

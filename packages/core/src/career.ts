@@ -7,7 +7,10 @@
  * fair against your own history rather than against outdoor rides.
  */
 
+import { fullAscent, type DifficultyStep } from './difficulty.ts';
+import type { FullRiding } from './fullDifficulty.ts';
 import { peakHr } from './hr.ts';
+import { homeWorld, isReversed } from './world.ts';
 
 // ------------------------------------------------------------ per-ride facts
 
@@ -46,6 +49,8 @@ export interface RideFacts {
   ftpW?: number;
   /** Highest heart rate held for a few seconds (bpm), if heart rate was recorded (facts v3). */
   maxHrBpm?: number;
+  /** Climbed with the trainer at 100% difficulty (m), for rides that saved their difficulty. */
+  fullAscentM?: number;
 }
 
 /**
@@ -103,8 +108,9 @@ export function fastestEfforts(
 }
 
 export function rideFacts(
-  detail: { t: number[]; speedMs: (number | null)[]; distanceM: (number | null)[]; power?: (number | null)[]; heartRate?: (number | null)[] },
+  detail: { t: number[]; speedMs: (number | null)[]; distanceM: (number | null)[]; power?: (number | null)[]; heartRate?: (number | null)[]; altitudeM?: (number | null)[] },
   ftpW?: number | null,
+  difficulty?: readonly DifficultyStep[],
 ): RideFacts {
   let maxSpeedMs = 0;
   for (const v of detail.speedMs) if (v != null && v > maxSpeedMs && v < 40) maxSpeedMs = v;
@@ -115,6 +121,7 @@ export function rideFacts(
     efforts: fastestEfforts(detail.t, detail.distanceM),
     ...(ftpW && detail.power ? { hard: hardSeconds(detail.power, ftpW), ftpW } : {}),
     ...(hr != null ? { maxHrBpm: hr } : {}),
+    ...(difficulty?.length && detail.altitudeM ? { fullAscentM: fullAscent(detail.distanceM, detail.altitudeM, difficulty) } : {}),
   };
 }
 
@@ -135,6 +142,8 @@ export interface CareerRide {
   /** Mean-maximal power by duration (s → W). */
   curve?: Record<string, number>;
   facts?: RideFacts;
+  /** What it did at 100% trainer difficulty (fullDifficulty.ts). Left out for rides that didn't save theirs. */
+  full?: FullRiding;
 }
 
 // ------------------------------------------------------------ XP and levels
@@ -208,6 +217,9 @@ interface Tally {
   yearDistanceM: number;
   /** Most distance in any earlier year. */
   bestYearM: number;
+  /** At 100% trainer difficulty: climbed, and the home world's courses gone round. */
+  fullAscentM: number;
+  fullCourses: Set<string>;
 }
 
 /** Move the tally into the month and year of t, starting their counts afresh if they're new. */
@@ -259,6 +271,9 @@ const eachYear = (a: AchievementRule): AchievementRule => ({ ...a, again: (t) =>
 /** 100 miles. */
 const MILES_100_M = 160_934;
 
+/** Its courses, one for both directions. */
+const homeCourses = () => homeWorld().courses.filter((c) => !isReversed(c.id));
+
 const effort = (r: CareerRide, d: number) => r.facts?.efforts[String(d)];
 const power = (r: CareerRide, s: number) => r.curve?.[String(s)] ?? 0;
 
@@ -306,6 +321,18 @@ export const ACHIEVEMENTS: AchievementRule[] = [
     progress: (t) => (t.bestYearM > 0 ? { value: t.yearDistanceM, target: t.bestYearM } : null),
     test: (t) => t.bestYearM > 0 && t.yearDistanceM > t.bestYearM,
   }),
+  // Hills at their real steepness (trainer difficulty 100%)
+  single('full-pass', 'Over the top', 'Climb the whole way to the pass at 100% difficulty', 'silver', (r) => !!r.full?.summits.includes('pass')),
+  single('full-course', 'True gradient', 'Go all the way round a course at 100% difficulty', 'silver', (r) => !!r.full?.courses.length),
+  {
+    id: 'full-courses',
+    name: 'As steep as it gets',
+    description: 'Go round every course in Neutron Valley at 100% difficulty, either way round',
+    tier: 'gold',
+    progress: (t) => ({ value: t.fullCourses.size, target: homeCourses().length }),
+    test: (t) => t.fullCourses.size >= homeCourses().length,
+  },
+  cumulative('full-climb-1000', 'Honest metres', 'Climb 1,000 m in total at 100% difficulty', 'silver', (t) => t.fullAscentM, 1000),
   // Speed (virtual)
   single('tt40-75', 'Time trialist', 'Cover 40 km in under 1 h 15', 'silver', (r) => (effort(r, 40000) ?? Infinity) < 4500),
   single('tt40-60', 'The hour', 'Cover 40 km in under 1 hour', 'gold', (r) => (effort(r, 40000) ?? Infinity) < 3600),
@@ -415,7 +442,8 @@ export function computeCareer(input: CareerRide[], now = Date.now()): Career {
   // Oldest first; undated rides go first so they still count.
   const rides = [...input].sort((a, b) => (dateMs(a) || 0) - (dateMs(b) || 0));
   const earned = new Map<string, { key: string | null; date?: string; rideId: string }[]>();
-  const tally: Tally = { rides: 0, distanceM: 0, ascentM: 0, movingS: 0, weekStreak: 0, ridesThisWeek: 0, month: null, year: null, ridesThisYear: 0, monthsRidden: 0, monthDistanceM: 0, monthAscentM: 0, yearDistanceM: 0, bestYearM: 0 };
+  const tally: Tally = { rides: 0, distanceM: 0, ascentM: 0, movingS: 0, weekStreak: 0, ridesThisWeek: 0, month: null, year: null, ridesThisYear: 0, monthsRidden: 0, monthDistanceM: 0, monthAscentM: 0, yearDistanceM: 0, bestYearM: 0, fullAscentM: 0, fullCourses: new Set() };
+  const home = new Set(homeCourses().map((c) => c.id));
   let lastWeek: number | null = null;
   let xpFromRides = 0;
   let xpFromEffort = 0;
@@ -425,6 +453,8 @@ export function computeCareer(input: CareerRide[], now = Date.now()): Career {
     tally.distanceM += r.distanceM;
     tally.ascentM += r.ascentM;
     tally.movingS += r.movingS;
+    tally.fullAscentM += r.full?.ascentM ?? 0;
+    for (const c of r.full?.courses ?? []) if (home.has(c)) tally.fullCourses.add(c);
     const t = dateMs(r);
     if (Number.isFinite(t)) {
       const w = weekIndex(t);

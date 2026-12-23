@@ -872,6 +872,11 @@ export class RideEngine {
     };
   }
 
+  /** The trainer difficulty along the ride so far. */
+  get difficultySoFar(): readonly DifficultyStep[] {
+    return this.difficulty;
+  }
+
   private extras(now: number): Pick<RideRecord, 'workout' | 'standUp' | 'sections' | 'difficulty' | 'place' | 'test' | 'markers'> {
     const place = this.nav && !this.nav.course ? this.nav.placeAt(this.distanceM, now, this.id) : null;
     return {

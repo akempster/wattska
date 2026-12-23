@@ -48,7 +48,7 @@ export function rideRoutes(app: FastifyInstance, { store, build, ix: { profileFt
       ...(difficulty.length ? { difficulty } : {}),
       ...(tzMin != null ? { tzMin } : {}),
       summary,
-      ...analyse(bytes, ftpFor(await profileFtp(), rides)),
+      ...analyse(bytes, ftpFor(await profileFtp(), rides), difficulty),
       clientVersion: clientVersionOf(req.headers),
       serverVersion: build.version,
     };

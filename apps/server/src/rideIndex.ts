@@ -9,6 +9,7 @@ import {
   FACTS_VERSION,
   fillRouteIds,
   type FitSummary,
+  fullRiding,
   normaliseProfile,
   powerCurve,
   type RideFacts,
@@ -96,9 +97,9 @@ export function newBests(prev: RideIndexEntry[], ride: RideIndexEntry): Personal
 }
 
 /** Power curve and career facts from a ride's samples (one decode). */
-export function analyse(bytes: Uint8Array, ftpW: number | null): { curve: Record<string, number>; curveV: number; facts: RideFacts } {
+export function analyse(bytes: Uint8Array, ftpW: number | null, difficulty?: DifficultyStep[]): { curve: Record<string, number>; curveV: number; facts: RideFacts } {
   const d = decodeFitDetail(bytes);
-  return { curve: powerCurve(d.power.map((w) => w ?? 0), CURVE_DURATIONS), curveV: CURVE_VERSION, facts: rideFacts(d, ftpW) };
+  return { curve: powerCurve(d.power.map((w) => w ?? 0), CURVE_DURATIONS), curveV: CURVE_VERSION, facts: rideFacts(d, ftpW, difficulty) };
 }
 
 /**
@@ -113,6 +114,7 @@ export function ftpFor(profileFtp: number | undefined, rides: RideIndexEntry[]):
 
 export function careerRide(r: RideIndexEntry): CareerRide {
   const t = totals(r);
+  const full = fullRiding({ sections: r.sections, difficulty: r.difficulty, distanceM: t.distance }, r.facts?.fullAscentM ?? 0);
   return {
     id: r.id,
     date: r.summary.startTime,
@@ -124,6 +126,7 @@ export function careerRide(r: RideIndexEntry): CareerRide {
     workKj: t.work,
     curve: r.curve,
     facts: r.facts,
+    ...(full ? { full } : {}),
   };
 }
 
@@ -144,11 +147,11 @@ export function openRideIndex(store: Store, minCountedS: number, log: FastifyBas
     let changed = fillRouteIds(rides, [...synthetic, ...(await loadRouteIndex())]);
     const ftp = ftpFor(await profileFtp(), rides);
     for (const r of rides) {
-      const factsOk = r.facts && r.facts.v >= FACTS_VERSION && (r.facts.ftpW || !ftp);
+      const factsOk = r.facts && r.facts.v >= FACTS_VERSION && (r.facts.ftpW || !ftp) && (!r.difficulty || r.facts.fullAscentM != null);
       const curveOk = r.curve && (r.curveV ?? 1) >= CURVE_VERSION;
       if (factsOk && curveOk) continue;
       try {
-        const a = analyse(new Uint8Array(await store.read(r.file)), ftp);
+        const a = analyse(new Uint8Array(await store.read(r.file)), ftp, r.difficulty);
         r.facts = a.facts;
         r.curve = a.curve;
         r.curveV = a.curveV;

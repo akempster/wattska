@@ -203,6 +203,9 @@ direction has its own sections, bests and ghosts. The start screen shows one ent
   distance). A ride on a GPX route has one section, the same as today.
 - `/api/ghosts?route=` builds a course's ghosts from the matching sections only, mapped to course distance.
   A best still needs most of the course, as now.
+- Each ride also saves its trainer `difficulty` as steps along it (`difficulty.ts`). `fullRiding` lays the parts at 100%
+  over the sections to find whole laps and big climbs (a road rising 200 m or more, foot to top) for the achievements.
+  A climb on a road that's in no course isn't seen.
 - FIT files are unchanged: one activity, continuous distance. Sections live in the index.
 
 ## Views

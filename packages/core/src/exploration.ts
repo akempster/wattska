@@ -63,6 +63,8 @@ function courseSize(world: World, c: Course): { lengthM: number; climbM: number 
   return { lengthM, climbM };
 }
 
+export const courseLength = (world: World, c: Course): number => c.legs.reduce((a, l) => a + roadById(world, l.road).lengthM, 0);
+
 /** For completing a course the first time; the other way round earns half that. */
 export function firstReward(world: World, c: Course): number {
   const { lengthM, climbM } = courseSize(world, c);
@@ -91,14 +93,14 @@ export interface RideEarning {
 }
 
 /** All the way round a course in one go, from wherever on it you joined. */
-function roundOnce(sections: readonly CourseSection[] | undefined, distanceM: number, courseId: string, lengthM: number): boolean {
+export function roundOnce(sections: readonly CourseSection[] | undefined, distanceM: number, courseId: string, lengthM: number): boolean {
   // A detour down a shop's lane and back splits a course into two stretches, one carrying on where
   // the other left off: those count as one go.
   let run = 0;
   let last: CourseSection | null = null;
   for (const s of (sections ?? []).filter((x) => x.courseId === courseId).sort((a, b) => a.fromM - b.fromM)) {
     const len = Math.min(s.toM, distanceM) - s.fromM;
-    const carriesOn = !!last && s.fromM - last.toM <= DETOUR_M && Math.abs(((last.courseFromM + last.toM - last.fromM) % lengthM) - (s.courseFromM % lengthM)) < 2;
+    const carriesOn = !!last && s.fromM - last.toM <= detourM() && Math.abs(((last.courseFromM + last.toM - last.fromM) % lengthM) - (s.courseFromM % lengthM)) < 2;
     run = carriesOn ? run + len : len;
     if (run >= lengthM * 0.99) return true;
     last = s;
@@ -107,7 +109,7 @@ function roundOnce(sections: readonly CourseSection[] | undefined, distanceM: nu
 }
 
 /** The most riding between two stretches of a course that still makes them one go: down a shop's lane and back. */
-const DETOUR_M = 2 * SHOP_LANE_M + 40;
+const detourM = () => 2 * SHOP_LANE_M + 40; // when asked: modules here load each other in a circle
 
 /** What each ride earned, oldest first. */
 export function earnings(worlds: readonly World[], rides: EarningRide[], since: number): RideEarning[] {
