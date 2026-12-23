@@ -6,12 +6,14 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { existsSync } from 'node:fs';
 import { type BuildInfo, checkCompatibility, MIN_COUNTED_S } from '@neutron/core';
 import { registerLive } from './live.ts';
+import type { NucleusOptions } from './nucleus.ts';
 import { RidePublisher, type MqttOptions } from './mqtt.ts';
 import { clientVersionOf, type Ctx } from './routes/context.ts';
 import { explorationRoutes } from './routes/exploration.ts';
 import { ghostRoutes } from './routes/ghosts.ts';
 import { joiningRoutes } from './routes/joining.ts';
 import { libraryRoutes } from './routes/library.ts';
+import { nucleusRoutes } from './routes/nucleus.ts';
 import { profileRoutes } from './routes/profile.ts';
 import { rideRoutes } from './routes/rides.ts';
 import { testRideRoutes } from './routes/testRides.ts';
@@ -36,16 +38,20 @@ export interface AppOptions {
   logins?: { setupCode(code: string): void } | null;
   /** Publish the live ride to an MQTT broker for Home Assistant; absent = off. */
   mqtt?: MqttOptions | null;
+  /** For links to Nucleus; tests replace its fetch. */
+  nucleus?: NucleusOptions;
 }
 
 const VERSION_HEADER = 'x-neutron-version';
 
 export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 1024 * 1024, rewriteUrl: (req) => plainUrl(req.url ?? '/') });
-  const riders = new Riders(opts.dataDir, opts.minCountedS ?? MIN_COUNTED_S, app.log);
+  const riders = new Riders(opts.dataDir, opts.minCountedS ?? MIN_COUNTED_S, app.log, opts.nucleus);
+  app.addHook('onClose', () => riders.close());
   const { store } = await riders.get(HOME);
   const accounts = opts.logins ? new Accounts(store) : null;
   app.decorateRequest('rider', null as unknown as Rider);
+  app.decorateRequest('signedOut', false);
   const build: BuildInfo = opts.build ?? {
     version: '0.0.0-test',
     base: '0.0.0',
@@ -71,9 +77,10 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
 
   chooseRider(app, riders, accounts);
   if (accounts) {
-    accountRoutes(app, accounts);
+    accountRoutes(app, accounts, riders);
     const code = await accounts.newSetupCode();
     if (code) opts.logins!.setupCode(code);
+    await riders.openLinked((await accounts.list()).riders.filter((r) => r.blocked).map((r) => r.id));
   }
 
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: 32 * 1024 * 1024 }, (_r, b, done) =>
@@ -114,6 +121,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   ghostRoutes(app);
   testRideRoutes(app);
   libraryRoutes(app);
+  nucleusRoutes(app);
 
   // ------------------------------------------------------------ client
   if (opts.clientDist && existsSync(opts.clientDist)) {

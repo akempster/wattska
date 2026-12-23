@@ -19,7 +19,7 @@ import { clientVersionOf, type Ctx, ID_RE } from './context.ts';
 
 export function rideRoutes(app: FastifyInstance, { build }: Ctx): void {
   app.post('/api/rides', async (req, reply) => {
-    const { store, ix: { profileFtp, loadRides, counts }, ex: { worlds, readExploration, earningRide } } = req.rider;
+    const { store, nucleus, ix: { profileFtp, loadRides, counts }, ex: { worlds, readExploration, earningRide } } = req.rider;
     const body = req.body as Buffer;
     if (!Buffer.isBuffer(body) || body.length < 14) return reply.code(400).send({ error: 'expected a FIT file body' });
     const bytes = new Uint8Array(body);
@@ -48,6 +48,7 @@ export function rideRoutes(app: FastifyInstance, { build }: Ctx): void {
       ...(sections.length ? { sections } : {}),
       ...(difficulty.length ? { difficulty } : {}),
       ...(tzMin != null ? { tzMin } : {}),
+      ...(req.signedOut ? { signedOut: true as const } : {}),
       summary,
       ...analyse(bytes, ftpFor(await profileFtp(), rides), difficulty),
       clientVersion: clientVersionOf(req.headers),
@@ -59,6 +60,7 @@ export function rideRoutes(app: FastifyInstance, { build }: Ctx): void {
     rides.unshift(entry);
     rides.sort((a, b) => (b.summary.startTime ?? '').localeCompare(a.summary.startTime ?? ''));
     await store.writeJson('rides.json', rides);
+    nucleus.poke();
     const career = careerDelta(before, computeCareer(rides.filter(counts).map(careerRide)), entry.id);
     const { since } = await readExploration();
     const earned: RideEarning | undefined = earnings(worlds, rides.filter(counts).map(earningRide), since).find((e) => e.id === entry.id);

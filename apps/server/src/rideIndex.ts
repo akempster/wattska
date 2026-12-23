@@ -43,6 +43,8 @@ export interface RideIndexEntry {
   /** App version that recorded the ride, and server version that stored it. */
   clientVersion?: string;
   serverVersion?: string;
+  /** Done signed out while there were accounts, so perhaps not by the owner: Nucleus doesn't get it. */
+  signedOut?: true;
   /** The two rides this one was joined from, as they were (routes/joining.ts). Their files are kept. */
   joined?: RideIndexEntry[];
 }

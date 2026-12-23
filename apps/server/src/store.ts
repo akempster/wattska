@@ -22,11 +22,12 @@ export class Store {
     for (const d of ['fit', 'traces', 'routes', 'workouts', 'test-rides', 'trash']) await mkdir(this.path(d), { recursive: true });
   }
 
-  async writeAtomic(rel: string, data: string | Uint8Array): Promise<void> {
+  /** `mode`: file permissions, for files with secrets in them. */
+  async writeAtomic(rel: string, data: string | Uint8Array, mode?: number): Promise<void> {
     const p = this.path(rel);
     await mkdir(dirname(p), { recursive: true });
     const tmp = `${p}.${randomUUID()}.tmp`;
-    await writeFile(tmp, data);
+    await writeFile(tmp, data, mode == null ? {} : { mode });
     await rename(tmp, p);
   }
 
@@ -39,8 +40,8 @@ export class Store {
     }
   }
 
-  writeJson(rel: string, v: unknown): Promise<void> {
-    return this.writeAtomic(rel, JSON.stringify(v, null, 2));
+  writeJson(rel: string, v: unknown, mode?: number): Promise<void> {
+    return this.writeAtomic(rel, JSON.stringify(v, null, 2), mode);
   }
 
   read(rel: string): Promise<Buffer> {

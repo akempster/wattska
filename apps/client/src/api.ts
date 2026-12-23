@@ -1,7 +1,7 @@
 import { riderPath, type AccountList, type AccountStatus, type AccountUser } from '@neutron/core';
 import { signal } from '@preact/signals';
 import { rider } from './rider.ts';
-import type { GhostTrack, LiveFrame, RideRecord, TestRideSummary, BuildInfo, Career, CareerDelta, CareerSoFar, FitDetail, FitSummary, JoinOffer, RiderProfile, Route, RouteSummary, Setup, Workout, WorkoutSummary, ExplorationView, RideEarning, WorldPlace } from '@neutron/core';
+import type { GhostTrack, LiveFrame, RideRecord, TestRideSummary, BuildInfo, Career, CareerDelta, CareerSoFar, FitDetail, FitSummary, JoinOffer, RiderProfile, Route, RouteSummary, Setup, Workout, WorkoutSummary, ExplorationView, RideEarning, WorldPlace, NucleusStatus } from '@neutron/core';
 import { BUILD } from './build.ts';
 import type { Trace } from '@neutron/devices';
 
@@ -103,10 +103,16 @@ export const api = {
   endLive: (rideId: string) => call(`/api/live?ride=${encodeURIComponent(rideId)}`, { method: 'DELETE', keepalive: true }).then(() => undefined),
   health: () => fetch('/api/health', { cache: 'no-store', headers: { 'x-neutron-client': BUILD.version } }).then((r) => json<{ ok: boolean; version: string; build?: BuildInfo }>(r)),
   getProfile: () => call('/api/profile').then((r) => json<{ profile: RiderProfile; isDefault: boolean }>(r)),
-  putProfile: (p: RiderProfile) =>
-    call('/api/profile', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(p) }).then(
+  /** `changed`: which fields shared with Nucleus the rider changed (docs/nucleus.md). */
+  putProfile: (p: RiderProfile, changed: readonly string[]) =>
+    call(`/api/profile?changed=${changed.join(',')}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(p) }).then(
       (r) => json<{ profile: RiderProfile }>(r),
     ),
+  nucleus: () => call('/api/nucleus', { cache: 'no-store' }).then((r) => json<NucleusStatus>(r)),
+  linkNucleus: (url: string, token: string) =>
+    call('/api/nucleus', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url, token }) }).then((r) => json<NucleusStatus>(r)),
+  unlinkNucleus: () => call('/api/nucleus', { method: 'DELETE' }).then((r) => json<NucleusStatus>(r)),
+  syncNucleus: () => call('/api/nucleus/sync', { method: 'POST' }).then((r) => json<NucleusStatus>(r)),
   getSetups: () => call('/api/setups').then((r) => json<{ setups: Setup[]; isDefault: boolean }>(r)),
   putSetups: (setups: Setup[]) =>
     call('/api/setups', {

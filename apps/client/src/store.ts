@@ -44,7 +44,7 @@ export {
   saveStandUp,
 } from './store/setups.ts';
 export { serverOnline, serverBuild, compatibility, checkServer, reloadApp } from './store/server.ts';
-export { myLook, saveProfile, saveFeel } from './store/profile.ts';
+export { myLook, refreshProfile, saveProfile, saveFeel } from './store/profile.ts';
 export {
   connectBle,
   connectController,

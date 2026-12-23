@@ -38,6 +38,7 @@ export function chooseRider(app: FastifyInstance, riders: Riders, accounts: Acco
     const id = RIDER_URL.exec(req.originalUrl)?.[1];
     if (!id) {
       req.rider = await riders.get(HOME);
+      req.signedOut = !!accounts && !(await accounts.setupNeeded());
       return;
     }
     if (!accounts) return reply.code(404).send({ error: 'logins are not switched on' });
@@ -72,7 +73,7 @@ class Failures {
 const text = { type: 'string', maxLength: 1024 } as const;
 const body = (...keys: string[]) => ({ schema: { body: { type: 'object', required: keys, properties: Object.fromEntries(keys.map((k) => [k, text])) } }, bodyLimit: 8 * 1024 });
 
-export function accountRoutes(app: FastifyInstance, accounts: Accounts): void {
+export function accountRoutes(app: FastifyInstance, accounts: Accounts, riders: Riders): void {
   void app.register(async (a) => {
     // Everyone behind the reverse proxy has the same address, so the wider limit is for the whole server.
     const perName = new Failures(5);
@@ -172,7 +173,9 @@ export function accountRoutes(app: FastifyInstance, accounts: Accounts): void {
       o.post('/api/account/riders/:id/blocked', async (req, reply) => {
         const { blocked } = (req.body ?? {}) as { blocked?: unknown };
         if (typeof blocked !== 'boolean') return reply.code(400).send({ error: 'blocked must be true or false' });
-        const done = await accounts.setBlocked((req.params as { id: string }).id, blocked);
+        const { id } = req.params as { id: string };
+        const done = await accounts.setBlocked(id, blocked);
+        if (done) await riders.setBlocked(id, blocked);
         return done ? { ok: true } : reply.code(404).send({ error: 'no such rider, or the owner' });
       });
     });

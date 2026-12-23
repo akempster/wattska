@@ -15,6 +15,8 @@ async function ride(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Save & end' }).click();
 }
 
+test.skip(process.env.E2E_LOGINS === '0', 'logins are switched off');
+
 test('riders on one device keep to their own data, and one whose sign-in ran out loses nothing', async ({ page, request }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.addInitScript(() => localStorage.setItem('neutron.e2e.simAsReal', '1'));

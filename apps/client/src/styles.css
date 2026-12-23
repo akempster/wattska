@@ -1536,6 +1536,13 @@ fieldset.ghosts input.watts {
   color: #f0b429;
   font-weight: 700;
 }
+#nucleus p {
+  margin: 0;
+}
+.nucleus-form {
+  display: grid;
+  gap: 10px;
+}
 .account-form {
   display: grid;
   gap: 10px;

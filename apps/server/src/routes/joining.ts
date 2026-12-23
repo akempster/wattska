@@ -66,6 +66,7 @@ export function joiningRoutes(app: FastifyInstance, { build }: Ctx): void {
         ...(sections.length ? { sections } : {}),
         ...(difficulty.length ? { difficulty } : {}),
         ...(tzMin != null ? { tzMin } : {}),
+        ...(a.signedOut || b.signedOut ? { signedOut: true as const } : {}),
         summary,
         ...analyse(bytes, ftpFor(await profileFtp(), rides), difficulty),
         clientVersion: b.clientVersion,
@@ -74,6 +75,7 @@ export function joiningRoutes(app: FastifyInstance, { build }: Ctx): void {
       };
       await store.writeAtomic(file, bytes);
       await store.writeJson('rides.json', [...rides.filter((r) => r !== a && r !== b), ride].sort(newestFirst));
+      req.rider.nucleus.poke();
       return reply.code(201).send({ ride });
     }),
   );
@@ -90,6 +92,7 @@ export function joiningRoutes(app: FastifyInstance, { build }: Ctx): void {
       // Worked out again, in case the rules have moved on since they were joined.
       const parts = await Promise.all(ride.joined.map(async (r) => ({ ...r, ...analyse(new Uint8Array(await store.read(r.file)), ftp, r.difficulty) })));
       await store.writeJson('rides.json', [...rides.filter((r) => r !== ride), ...parts].sort(newestFirst));
+      req.rider.nucleus.poke();
       await store.moveToTrash(ride.file);
       return { rides: parts };
     }),

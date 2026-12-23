@@ -36,6 +36,8 @@ See [docs/deploy.md](docs/deploy.md). The short version: `npm run docker:build &
 
 More than one rider can have an account, if you switch that on: see [docs/logins.md](docs/logins.md).
 
+Neutron can share rides, weight and FTP with Nucleus, a separate health and fitness app you host yourself: see [docs/nucleus.md](docs/nucleus.md).
+
 The live ride can also appear as Home Assistant sensors over MQTT: see [docs/home-assistant.md](docs/home-assistant.md).
 
 ## Versions

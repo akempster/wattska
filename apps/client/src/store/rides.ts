@@ -21,6 +21,7 @@ import { pollGamepads } from './controls.ts';
 import { exploration, rideGels, roadBought, routeLock, unlockedRoad } from './exploring.ts';
 import { freeStart } from './freeRide.ts';
 import { loadGhostOffers, loadRoute, loadWorkout } from './library.ts';
+import { refreshProfile } from './profile.ts';
 import { publishLive } from './live.ts';
 import { log } from './log.ts';
 import { rewardsOnRide, startRewards } from './rewards.ts';
@@ -144,6 +145,7 @@ export async function prepareRide(setup: RideSetup): Promise<void> {
   finished.value = null;
   throttle.reset();
   startLoop();
+  void refreshProfile(); // today's weight, if Nucleus or another device has a newer one
 }
 let lastRideTick = 0;
 

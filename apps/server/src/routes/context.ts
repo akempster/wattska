@@ -21,5 +21,7 @@ declare module 'fastify' {
   interface FastifyRequest {
     /** Whose data this request reads and writes (riders.ts). */
     rider: Rider;
+    /** There are accounts, but nobody is signed in: this may not be the owner. False while there are none. */
+    signedOut: boolean;
   }
 }

@@ -1,5 +1,5 @@
 /** Starting the app: recover a crashed ride, sync with the server, send what is waiting. */
-import type { RideRecord } from '@neutron/core';
+import { type RideRecord, SHARED_PROFILE_FIELDS } from '@neutron/core';
 import { api } from '../api.ts';
 import { BUILD } from '../build.ts';
 import { kv } from '../idb.ts';
@@ -9,6 +9,7 @@ import { connectKnown, KNOWN_TRY_EVERY_MS } from './known.ts';
 import { refreshRoutes, refreshWorkouts } from './library.ts';
 import { log } from './log.ts';
 import { saveRiders } from './persist.ts';
+import { refreshProfile } from './profile.ts';
 import { refreshCareer } from './rewards.ts';
 import { uploadPending, uploadTestRide } from './saving.ts';
 import { checkServer, serverOnline } from './server.ts';
@@ -28,7 +29,7 @@ export async function init(): Promise<void> {
   void connectKnown();
   setInterval(() => void connectKnown(), KNOWN_TRY_EVERY_MS);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && !ride.value) void checkServer();
+    if (document.visibilityState === 'visible' && !ride.value) void checkServer().then((ok) => (ok ? refreshProfile() : undefined));
   });
   if (serverOnline.value) {
     try {
@@ -38,7 +39,7 @@ export async function init(): Promise<void> {
         profileIsDefault.value = false;
         saveRiders('profile', p.profile);
       } else if (!profileIsDefault.value) {
-        await api.putProfile(profile.value); // push local profile to a fresh server
+        await api.putProfile(profile.value, SHARED_PROFILE_FIELDS); // push local profile to a fresh server
       }
     } catch (e) {
       log(`profile: ${(e as Error).message}`);

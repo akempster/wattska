@@ -21,7 +21,8 @@ test('weights take a decimal typed key by key, and the heart rate tile leads wit
   await expect(page.getByLabel('Height (cm)')).not.toHaveValue('');
   const save = async () => {
     await page.getByRole('button', { name: 'Save rider' }).click();
-    await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+    // Beside the button: the setups card has a "Saved." of its own.
+    await expect(page.getByRole('button', { name: 'Save rider' }).locator('xpath=..').getByText('Saved.', { exact: true })).toBeVisible();
   };
   await save();
   const { profile } = await (await request.get('/api/profile')).json();

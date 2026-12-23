@@ -4,6 +4,7 @@ import { BUILD } from '../build.ts';
 import { api } from '../api.ts';
 import { AccountCard } from '../views/Account.tsx';
 import { MaxHrOffer } from '../views/MaxHrOffer.tsx';
+import { NucleusCard } from '../views/NucleusCard.tsx';
 import { QUALITY_PREFS, qualityPref, setQualityPref, type QualityPref } from '../views/chase/quality.ts';
 import { SKY_PREFS, setSkyPref, skyPref, type SkyPref } from '../views/chase/sky.ts';
 import { shell } from '@neutron/devices';
@@ -204,10 +205,11 @@ function ExploringCard({ focus }: { focus: boolean }) {
 }
 
 export function SettingsPage({ section }: { section?: string | null }) {
-  const draft = useSignal<RiderProfile>({ ...profile.value });
+  // Only what is changed here is kept apart: the rest follows the profile, which Nucleus or another device may update.
+  const edits = useSignal<Partial<RiderProfile>>({});
   const saved = useSignal<string | null>(null);
-  const p = draft.value;
-  const set = (patch: Partial<RiderProfile>) => (draft.value = { ...draft.value, ...patch });
+  const p: RiderProfile = { ...profile.value, ...edits.value };
+  const set = (patch: Partial<RiderProfile>) => (edits.value = { ...edits.value, ...patch });
   const phys = { ...DEFAULT_PHYSICS, massKg: totalMassKg(p), cdaM2: effectiveCdA(p), crr: p.crr };
   const v200 = steadySpeed(200, 0, phys) * 3.6;
   const v300at5 = steadySpeed(300, 0.05, phys) * 3.6;
@@ -280,8 +282,8 @@ export function SettingsPage({ section }: { section?: string | null }) {
           <button
             class="primary"
             onClick={async () => {
-              await saveProfile(draft.value);
-              draft.value = { ...profile.value };
+              await saveProfile({ ...profile.value, ...edits.value });
+              edits.value = {};
               saved.value = 'Saved.';
             }}
           >
@@ -313,6 +315,7 @@ export function SettingsPage({ section }: { section?: string | null }) {
       <StandUpSettingsCard />
       <ControlsCard />
       <AccountCard focus={section === 'account'} />
+      <NucleusCard />
       <AboutCard focus={section === 'about'} />
     </div>
   );
