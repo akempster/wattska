@@ -79,8 +79,9 @@ test('a ride done signed out is still marked so when it is sent or recovered aft
   const known = new Set((await rides()).map((r) => r.id));
   const fresh = async () => (await rides()).filter((r) => !known.has(r.id)).map((r) => !!r.signedOut);
 
+  const uploads = /\/api\/(r\/[^/]+\/)?rides\?/; // signed out or in
   // Rides can't be sent: the first one waits on the device, and the app closes during the second.
-  await page.route(/\/api\/rides\?/, (r) => r.abort());
+  await page.route(uploads, (r) => r.abort());
   await ride(page);
   await expect(page.getByText('will retry').or(page.getByText('Failed to fetch')).first()).toBeAttached({ timeout: 20_000 });
   await page.goto('/#ride');
@@ -98,7 +99,7 @@ test('a ride done signed out is still marked so when it is sent or recovered aft
   await account(page).getByRole('button', { name: 'Sign in', exact: true }).last().click();
   await expect(account(page)).toContainText('Signed in as alice');
   expect(await fresh()).toEqual([]);
-  await page.unroute(/\/api\/rides\?/);
+  await page.unroute(uploads);
   await page.reload();
   await expect.poll(fresh, { timeout: 20_000 }).toEqual([true]);
   await page.goto('/#ride');
