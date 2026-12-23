@@ -33,6 +33,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - **Reading old data (NEU-34):** it's all in one module now, with a rule in `docs/world.md` on when a change needs a new id and how long old forms are read. Settings a device kept from before setups existed (4 December) are no longer carried over.
 
 ### Fixed
+- A setup changed while an earlier change was still being saved could go back to the earlier one.
 - **Typing decimals in Settings (NEU-56):** weight, height, drag area and rolling resistance keep the point while you type (a comma works too), and weight is kept to 0.1 kg. An emptied weight box keeps the last weight; it used to be saved as the default. Chainrings and cassette can be typed normally too.
 - **Hills reach the trainer when another device is switched off:** in the Android app, a remembered device that didn't answer (a Click left off) held up every Bluetooth command, so the trainer could go a whole ride without a gradient, and the pairing pop-up got stuck too. Each device now has its own queue, the trainer is sent only the newest command, and the log says so if it stops taking them.
 - **Devices left out of the setup aren't looked for:** unticking one under **Also pair** stops the app trying to connect to it.

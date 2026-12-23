@@ -27,3 +27,32 @@ test('setups: copy, trim the HUD, ride with it', async ({ page, request }) => {
   await expect(page.locator('.hud .tile')).toHaveCount(5);
   await page.getByRole('button', { name: 'Back' }).click();
 });
+
+test('setups: an edit made while an earlier one is still being saved is kept', async ({ page, request }) => {
+  const names = async () => ((await (await request.get('/api/setups')).json()).setups as { name: string }[]).map((s) => s.name);
+  const { setups: before } = await (await request.get('/api/setups')).json();
+  let slow = 0;
+  await page.goto('/#settings/setups');
+  await expect(page.locator('#setups')).toBeVisible();
+  await page.waitForTimeout(1500); // the app's own start-up sync
+  await page.route('**/api/setups', async (r) => {
+    if (r.request().method() === 'PUT' && slow++ === 0) {
+      const res = await r.fetch();
+      await new Promise((ok) => setTimeout(ok, 3000));
+      return r.fulfill({ response: res });
+    }
+    return r.fallback();
+  });
+  const name = page.getByLabel('Name', { exact: true });
+  await name.fill('First');
+  await name.blur();
+  await expect.poll(() => slow).toBe(1); // on its way, not answered yet
+  await name.fill('Second');
+  await name.blur();
+  await page.waitForTimeout(3500);
+  await expect(name).toHaveValue('Second');
+  await expect.poll(names).toContain('Second');
+  await page.reload();
+  await expect(name).toHaveValue('Second');
+  await request.put('/api/setups', { data: { setups: before } });
+});

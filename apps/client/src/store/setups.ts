@@ -42,14 +42,25 @@ function storeSetups(list: Setup[], push = true): void {
   pushTimer = setTimeout(() => void pushSetups(), 800);
 }
 
-async function pushSetups(): Promise<void> {
-  pushTimer = null;
+let pushing: Promise<void> | null = null;
+/** One save at a time, so an older one can't reach the server last. */
+const pushSetups = (): Promise<void> => (pushing ??= sendSetups().finally(() => (pushing = null)));
+
+async function sendSetups(): Promise<void> {
   try {
-    const r = await api.putSetups(setups.value);
-    setups.value = r.setups;
-    saveRiders('setups', r.setups);
-    localStorage.removeItem(riderKey('setupsDirty'));
-    setupsSync.value = 'saved';
+    for (;;) {
+      if (pushTimer) clearTimeout(pushTimer);
+      pushTimer = null;
+      const sent = setups.value;
+      const r = await api.putSetups(sent);
+      // Edited while it was on its way: the answer is out of date, so keep the edit and send that.
+      if (setups.value !== sent) continue;
+      setups.value = r.setups;
+      saveRiders('setups', r.setups);
+      localStorage.removeItem(riderKey('setupsDirty'));
+      setupsSync.value = 'saved';
+      return;
+    }
   } catch (e) {
     setupsSync.value = 'local';
     log(`setups not saved to server (${(e as Error).message}); kept on this device`);
