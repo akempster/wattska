@@ -23,6 +23,7 @@ export async function saveRecord(record: RideRecord): Promise<void> {
   if (!record.workout) await kv.set(`pending-route:${record.id}`, record.routeId);
   if (!record.workout && record.sections?.length) await kv.set(`pending-sections:${record.id}`, encodeSections(record.sections));
   if (record.difficulty?.length) await kv.set(`pending-difficulty:${record.id}`, encodeDifficulty(record.difficulty));
+  if (record.signedOut) await kv.set(`pending-signedout:${record.id}`, '1');
   finished.value = fin;
   await rememberRide(record);
   // The journey moves on only with a saved ride: not a discarded one, nor a test ride.
@@ -40,14 +41,16 @@ export async function uploadPending(id: string, fit: Uint8Array): Promise<void> 
     const routeId = await kv.get<string>(`pending-route:${id}`);
     const sections = await kv.get<string>(`pending-sections:${id}`);
     const difficulty = await kv.get<string>(`pending-difficulty:${id}`);
+    const signedOut = await kv.get<string>(`pending-signedout:${id}`);
     const start = decodeFit(fit).startTime;
     const tz = start ? String(tzMinAt(Date.parse(start))) : null;
-    const res = await api.uploadRide(fit, { name, route: routeId, sections, difficulty, tz });
+    const res = await api.uploadRide(fit, { name, route: routeId, sections, difficulty, tz, signedOut });
     await kv.del(`pending-upload:${id}`);
     await kv.del(`pending-name:${id}`);
     await kv.del(`pending-route:${id}`);
     await kv.del(`pending-sections:${id}`);
     await kv.del(`pending-difficulty:${id}`);
+    await kv.del(`pending-signedout:${id}`);
     if (routeId && ghostOffers.value?.routeId === routeId) ghostOffers.value = null; // a new best or last ride
     if (finished.value?.record.id === id)
       finished.value = { ...finished.value, upload: 'ok', serverId: res.ride.id, pbs: res.pbs, career: res.career, earned: res.earned, joins: res.joins };

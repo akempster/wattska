@@ -10,12 +10,14 @@ import {
   RideEngine,
   type RideGhostChoice,
   type RideMode,
+  type RideRecord,
   RoadAccess,
   StandUpCoach,
   type TestSource,
   WorldNav,
 } from '@neutron/core';
 import { kv } from '../idb.ts';
+import { rider } from '../rider.ts';
 import { MAX_CATCH_UP_MS, onSimulator, resetClock, rideNow, setWarp, warp, WARP_STEP_MS } from './clock.ts';
 import { pollGamepads } from './controls.ts';
 import { exploration, rideGels, roadBought, routeLock, unlockedRoad } from './exploring.ts';
@@ -214,9 +216,12 @@ export function tickRide(): void {
   }
   if ((eng.state === 'riding' || eng.state === 'paused') && real - lastCheckpoint > 10000) {
     lastCheckpoint = real;
-    void kv.set('active-ride', eng.checkpoint(now));
+    void kv.set('active-ride', whose(eng.checkpoint(now)));
   }
 }
+
+/** Marks a ride done signed out. It may be sent, or recovered after a crash, once someone has signed in. */
+const whose = (r: RideRecord): RideRecord => (rider ? r : { ...r, signedOut: true });
 
 export function startRide(): void {
   const eng = ride.value;
@@ -258,7 +263,7 @@ export function adjustErg(delta: number): void {
 export async function finishRide(): Promise<void> {
   const eng = ride.value;
   if (!eng) return;
-  const record = eng.finish(rideNow());
+  const record = whose(eng.finish(rideNow()));
   if (loop) clearInterval(loop);
   loop = null;
   resetClock();

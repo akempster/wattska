@@ -49,6 +49,7 @@ export function chooseRider(app: FastifyInstance, riders: Riders, accounts: Acco
     if (s.renewed) setCookie(req, reply, token!);
     // The owner's data is what was there before logins.
     req.rider = await riders.get(s.user.owner ? HOME : id);
+    req.signedIn = true;
   });
 }
 

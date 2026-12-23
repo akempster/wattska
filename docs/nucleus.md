@@ -30,7 +30,7 @@ Everything else stays in neutron: bike and trainer setup, looks, exploring, Gels
 
 - Each rider links their own account to their own Nucleus account.
 - Once there is an owner, only the owner, signed in, can see or change the owner's link.
-- Rides done **signed out** still count as the owner's in neutron, but aren't sent to Nucleus, as they may be someone else's. A weight or FTP changed while signed out isn't sent either. Rides from before the first account was made are sent.
+- Rides done **signed out** still count as the owner's in neutron, but aren't sent to Nucleus, as they may be someone else's, even if they reach the server after the owner signs in. A weight or FTP changed while signed out isn't sent either. Rides from before the first account was made are sent.
 
 ## Security
 

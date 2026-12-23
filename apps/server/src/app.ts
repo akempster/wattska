@@ -52,6 +52,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   const accounts = opts.logins ? new Accounts(store) : null;
   app.decorateRequest('rider', null as unknown as Rider);
   app.decorateRequest('signedOut', false);
+  app.decorateRequest('signedIn', false);
   const build: BuildInfo = opts.build ?? {
     version: '0.0.0-test',
     base: '0.0.0',

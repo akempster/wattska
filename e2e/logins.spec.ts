@@ -71,3 +71,41 @@ test('riders on one device keep to their own data, and one whose sign-in ran out
   await page.goto('/#rides');
   await expect(page.locator('a[href*="/fit"]').first()).toHaveAttribute('href', new RegExp(`^/api/r/${bob}/rides/`));
 });
+
+test('a ride done signed out is still marked so when it is sent or recovered after the owner signs in', async ({ page, request }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.addInitScript(() => localStorage.setItem('neutron.e2e.simAsReal', '1'));
+  const rides = async () => (await (await request.get('/api/rides')).json()).rides as { id: string; signedOut?: true }[];
+  const known = new Set((await rides()).map((r) => r.id));
+  const fresh = async () => (await rides()).filter((r) => !known.has(r.id)).map((r) => !!r.signedOut);
+
+  // Rides can't be sent: the first one waits on the device, and the app closes during the second.
+  await page.route(/\/api\/rides\?/, (r) => r.abort());
+  await ride(page);
+  await expect(page.getByText('will retry').or(page.getByText('Failed to fetch')).first()).toBeAttached({ timeout: 20_000 });
+  await page.goto('/#ride');
+  await page.getByRole('button', { name: 'Go to start line' }).click();
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.waitForTimeout(12_000); // saved every 10 s
+  await page.reload();
+  await expect(page.getByText('An unfinished ride from')).toBeVisible();
+  expect(await fresh()).toEqual([]);
+
+  // The owner from the test above signs in, and only then can they be sent.
+  await page.goto('/#settings/account');
+  await account(page).getByLabel('Username').fill('alice');
+  await account(page).getByLabel('Password').fill(PW);
+  await account(page).getByRole('button', { name: 'Sign in', exact: true }).last().click();
+  await expect(account(page)).toContainText('Signed in as alice');
+  expect(await fresh()).toEqual([]);
+  await page.unroute(/\/api\/rides\?/);
+  await page.reload();
+  await expect.poll(fresh, { timeout: 20_000 }).toEqual([true]);
+  await page.goto('/#ride');
+  await page.getByRole('button', { name: 'Save it' }).click();
+  await expect.poll(fresh, { timeout: 20_000 }).toEqual([true, true]);
+
+  // One done signed in is the owner's.
+  await ride(page);
+  await expect.poll(async () => (await fresh()).sort(), { timeout: 20_000 }).toEqual([false, true, true]);
+});

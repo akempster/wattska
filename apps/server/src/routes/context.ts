@@ -23,5 +23,7 @@ declare module 'fastify' {
     rider: Rider;
     /** There are accounts, but nobody is signed in: this may not be the owner. False while there are none. */
     signedOut: boolean;
+    /** Sent by a signed-in rider, for their own data. */
+    signedIn: boolean;
   }
 }

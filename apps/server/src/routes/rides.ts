@@ -34,7 +34,7 @@ export function rideRoutes(app: FastifyInstance, { build }: Ctx): void {
     const id = `${stamp}-${hash.slice(0, 8)}`;
     const file = `fit/${start.getUTCFullYear()}/${String(start.getUTCMonth() + 1).padStart(2, '0')}/${id}.fit`;
     await store.writeAtomic(file, bytes);
-    const q = req.query as { name?: string; route?: string; sections?: string; difficulty?: string; tz?: string };
+    const q = req.query as { name?: string; route?: string; sections?: string; difficulty?: string; tz?: string; signedOut?: string };
     const sections = parseSections(q.sections);
     const difficulty = parseDifficulty(q.difficulty);
     const tzMin = q.tz && /^-?\d{1,3}$/.test(q.tz) && Math.abs(Number(q.tz)) <= 840 ? Number(q.tz) : null;
@@ -48,7 +48,8 @@ export function rideRoutes(app: FastifyInstance, { build }: Ctx): void {
       ...(sections.length ? { sections } : {}),
       ...(difficulty.length ? { difficulty } : {}),
       ...(tzMin != null ? { tzMin } : {}),
-      ...(req.signedOut ? { signedOut: true as const } : {}),
+      // The app says so for a ride done signed out but sent after signing in. Without accounts it means nothing.
+      ...(req.signedOut || (req.signedIn && q.signedOut === '1') ? { signedOut: true as const } : {}),
       summary,
       ...analyse(bytes, ftpFor(await profileFtp(), rides), difficulty),
       clientVersion: clientVersionOf(req.headers),

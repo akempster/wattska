@@ -267,7 +267,7 @@ describe('with logins', () => {
     };
     const settled = async (who: Who) => expect.poll(async () => (await ask(who, 'GET', '/api/nucleus')).json()).toMatchObject({ syncing: false, waiting: 0 });
 
-    expect((await ask(null, 'POST', '/api/rides?name=before', fit(150))).statusCode).toBe(201);
+    expect((await ask(null, 'POST', '/api/rides?name=before&signedOut=1', fit(150))).statusCode).toBe(201);
     const owner = await join_(code, 'alice');
     const link = { url: URL_, token: TOKEN };
     for (const m of ['PUT', 'DELETE'] as const) expect((await ask(null, m, '/api/nucleus', m === 'PUT' ? link : undefined)).statusCode).toBe(403);
@@ -276,13 +276,14 @@ describe('with logins', () => {
 
     await ask(null, 'POST', '/api/rides?name=signed-out', fit(160));
     await ask(owner, 'POST', '/api/rides?name=signed-in', fit(170));
+    await ask(owner, 'POST', '/api/rides?name=sent-later&signedOut=1', fit(175)); // ridden signed out, offline
     const p = (await ask(owner, 'GET', '/api/profile')).json().profile;
     await ask(null, 'PUT', '/api/profile?changed=riderMassKg', { ...p, riderMassKg: 60 });
     await settled(owner);
     expect(nuc.rides.map((r) => r.name)).toEqual(['before', 'signed-in']);
     expect(nuc.values.weight).toEqual([]);
     expect((await ask(owner, 'GET', '/api/profile')).json().profile.riderMassKg).toBe(60);
-    expect((await ask(owner, 'GET', '/api/nucleus')).json()).toMatchObject({ sent: 2, signedOut: 1 });
+    expect((await ask(owner, 'GET', '/api/nucleus')).json()).toMatchObject({ sent: 2, signedOut: 2 });
 
     const invite = (await app.inject({ method: 'POST', url: '/api/account/invites', headers: { cookie: owner.cookie }, payload: { note: 'Bob' } })).json().code;
     const bob = await join_(invite, 'bob');

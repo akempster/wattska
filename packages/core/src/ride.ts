@@ -101,6 +101,8 @@ export interface RideRecord {
   difficulty?: DifficultyStep[];
   /** On a free ride: where it stopped, so the next one can carry on from there. */
   place?: WorldPlace;
+  /** Nobody was signed in on this device, whoever is by the time it's sent (docs/logins.md). */
+  signedOut?: true;
   /** A test ride (simulator or replay): kept apart from real rides, never in stats or career. */
   test?: TestSource;
   /** Markers dropped during a test ride. */
