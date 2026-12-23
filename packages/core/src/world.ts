@@ -69,7 +69,7 @@ export interface World {
   courses: Course[];
   /** Ways round that aren't courses (no bests, no ghosts, not offered), so a ride there is still recorded: the ring road. */
   tracks: Course[];
-  /** Courses no longer offered, kept so old rides of them still count (roads ridden, first times round). */
+  /** Courses no longer offered, kept so old rides of them still count (roads ridden, first times round). Read through olddata.ts. */
   retired?: Course[];
 }
 
@@ -465,10 +465,6 @@ export function findCourse(world: World, id: string): Course | undefined {
   return world.courses.find((c) => c.id === id) ?? world.tracks.find((c) => c.id === id) ?? world.retired?.find((c) => c.id === id);
 }
 
-/** The id of the course offered now in place of a retired one (or the id itself). */
-export function currentCourseId(id: string): string {
-  return builtInWorld().retired?.find((c) => c.id === id)?.replacedBy ?? id;
-}
 const reversed = (c: Course): Course => ({
   id: c.id + REVERSED,
   name: `${c.name}, reversed`,
@@ -509,6 +505,14 @@ export function legEnds(world: World, leg: Leg): { from: string; to: string } {
 export function legPoints(world: World, leg: Leg): RoadPoint[] {
   const pts = roadById(world, leg.road).pts;
   return leg.reverse ? [...pts].reverse() : pts;
+}
+
+/** Length of a leg's whole road (metres). */
+export function legLength(world: World, leg: Leg): number {
+  const p = legPoints(world, leg);
+  let s = 0;
+  for (let i = 1; i < p.length; i++) s += Math.hypot(p[i]!.x - p[i - 1]!.x, p[i]!.z - p[i - 1]!.z);
+  return s;
 }
 
 /** Ways out of a node: every road touching it, in the direction leaving it. */

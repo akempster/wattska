@@ -6,7 +6,7 @@
  * Setups are stored on the server (data volume, not the repository); each
  * client remembers which one it uses.
  */
-import { currentCourseId } from './world.ts';
+import { currentRouteId } from './olddata.ts';
 import { DEFAULT_FEEL, type RideMode, type TrainerFeel } from './control.ts';
 import { normaliseBindings, type Bindings } from './controls.ts';
 import { DEFAULT_STANDUP, type StandUpSettings } from './standup.ts';
@@ -94,9 +94,6 @@ export const DEFAULT_SETUP: Setup = {
   controls: {},
 };
 
-/** Built-in routes that are gone (the standalone loops, removed Dec 2026): setups that used one get the default. */
-const RETIRED_ROUTES = new Set(['flat', 'rolling', 'climb', 'valley', 'coast', 'two-climbs', 'repeats', 'ramble']);
-
 const MAX_SETUPS = 50;
 
 /** Ids are short slugs: safe in URLs and file names. */
@@ -153,7 +150,7 @@ export function normaliseSetup(raw: unknown, fallbackId = DEFAULT_SETUP.id): Set
     hud: hud.length ? HUD_TILES.map((t) => t.id).filter((id) => hud.includes(id)) : D.hud,
     ride: {
       mode,
-      routeId: RETIRED_ROUTES.has(ride.routeId as string) ? D.ride.routeId : currentCourseId(str(ride.routeId, D.ride.routeId, 80)),
+      routeId: currentRouteId(str(ride.routeId, D.ride.routeId, 80)) ?? D.ride.routeId,
       ergWatts: Math.round(num(ride.ergWatts, 50, 1500, D.ride.ergWatts)),
       workoutId: str(ride.workoutId, D.ride.workoutId, 80),
       intensityPct: Math.round(num(ride.intensityPct, 50, 150, D.ride.intensityPct)),

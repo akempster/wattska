@@ -1,9 +1,6 @@
 /** Setups: named sets of trainer feel, stand-up prompts, controls and ride choices; each device picks its own. */
 import { computed, signal } from '@preact/signals';
 import {
-  DEFAULT_FEEL,
-  DEFAULT_SETUP,
-  DEFAULT_STANDUP,
   normaliseSetups,
   type Setup,
   type StandUpSettings,
@@ -11,7 +8,7 @@ import {
 } from '@neutron/core';
 import { api } from '../api.ts';
 import { log } from './log.ts';
-import { loadLocal, saveLocal } from './persist.ts';
+import { saveLocal } from './persist.ts';
 import { coach } from './rides.ts';
 import { ride } from './state.ts';
 
@@ -23,16 +20,7 @@ function loadSetupsLocal(): Setup[] {
   } catch {
     /* fall through */
   }
-  // First run with setups: carry over this device's earlier settings and last ride choices.
-  const last = (k: string) => localStorage.getItem(`neutron.${k}`) ?? undefined;
-  return normaliseSetups([
-    {
-      ...DEFAULT_SETUP,
-      feel: loadLocal('feel', DEFAULT_FEEL),
-      standUp: loadLocal('standup', DEFAULT_STANDUP),
-      ride: { ...DEFAULT_SETUP.ride, routeId: last('lastRoute'), mode: last('lastMode'), workoutId: last('lastWorkout') },
-    },
-  ]);
+  return normaliseSetups(null);
 }
 
 export const setups = signal<Setup[]>(loadSetupsLocal());

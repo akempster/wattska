@@ -22,7 +22,7 @@ Decisions taken:
   any `-reverse`), so bests and ghosts started afresh. The old shapes are kept in `World.retired`, each with
   `replacedBy`: old rides of them still mark roads ridden and earn their first time round as before, and that
   counts as done for the new course too (`ExplorationView.done` lists both). Setups naming an old course get
-  its replacement (`currentCourseId`).
+  its replacement (`currentRouteId`).
 
 ## Model (`packages/core/src/world.ts`)
 
@@ -62,8 +62,7 @@ added at the end show as "new": that's safe, so just regenerate the record. Anyt
 needs a decision first:
 
 - **A road reshaped by accident** (reordered specs, a change to how roads are built): undo it.
-- **A course's line or legs changed on purpose:** give it a new id and keep the old one in `World.retired`
-  with `replacedBy`, as NEU-25 did, so old rides still count and bests start afresh.
+- **A course's line or legs changed on purpose:** give it a new id, as under [Old data](#old-data).
 - **A road reshaped on purpose:** decide what its old rides should mean (they keep their distance, but not
   its shape) and note it in the changelog.
 
@@ -72,6 +71,50 @@ Then regenerate the record:
 ```bash
 NEUTRON_UPDATE_VALLEY=1 npx vitest run packages/core/test/valleyShape.test.ts
 ```
+
+## Old data
+
+Everything that knows an old id or an old shape of saved data is in `packages/core/src/olddata.ts`. Nothing else
+should test for one.
+
+### A new id, or keep the old one?
+
+Saved rides hold ids and distances, not shapes, and they're never rewritten. So an id must always mean the same
+line on the ground.
+
+**Give it a new id** when a distance saved against the old one would now point somewhere else:
+
+- a course starts somewhere else, or takes different roads;
+- a road is cut, joined, or changes length or shape by more than rounding.
+
+**Keep the id** when every saved distance still points to the same spot: a new name, colour, scenery, price or
+sign. The ring road was in between: courses kept their points and distances, so they kept their ids, but places
+saved along a cut road needed `placeOnCutRoad`.
+
+With a new course id, keep the old course in `World.retired` with `replacedBy`. Old rides then still mark roads
+ridden and count as a first time round, setups move to the new course, and bests and ghosts start afresh. Add the
+old id to `REMOVED_ROUTES` instead if nothing takes its place. Never use an old id again for something else.
+
+If the shape of saved data changes rather than an id, give it a version (`v`), as saved places have.
+
+### How long each is kept
+
+- **What saved rides refer to: for good.** The rides are never rewritten, so the old ids stay in them.
+- **What's rewritten as it's used** (setups, the saved place): at least two minor releases after the change, and
+  then only once the server's own files no longer hold the old form.
+- **Settings only on one device:** until the server holds what replaced them.
+
+| What | Changed | Read by | Kept |
+|---|---|---|---|
+| Courses that started in the village centre | 17 Dec 2026 | `World.retired`, `coursesEver`, `replacementCourse` | For good |
+| Rides saved without a route id | 0.1.1 | `fillRouteIds` | For good |
+| Setups on a removed standalone loop | 15 Dec 2026 | `currentRouteId` | 0.4.0 at least |
+| Places saved before the ring road (no `v`) | 15 Dec 2026 | `placeOnCutRoad` | 0.4.0 at least |
+| Trainer feel, stand-up and last-ride choices kept per device, before setups | 4 Dec 2026 | Removed 23 Dec 2026 | – |
+
+Two things look like old data but aren't. A ride without sections is also what a GPX route saves, so `riddenRoads`
+and the ghosts handle it themselves. Power curves and career facts are worked out from the FIT file, so when the
+sums change the server does them again (`CURVE_VERSION`, `FACTS_VERSION`).
 
 ## Riding through junctions
 
@@ -106,7 +149,7 @@ direction has its own sections, bests and ghosts. The start screen shows one ent
   looks past a gate when naming where a road goes, and `coursesAlong` lists the courses that set off through it.
 - A course joined at a gate starts 250 m into it, so it isn't a best or a ghost. For that, ride in to the village
   and out under the arch.
-- Saved places have `v: 2`. One without it was saved along the whole road, and `normalisePlace` moves it to
+- Saved places have `v: 2`. One without it was saved along the whole road, and `placeOnCutRoad` finds
   the right piece.
 - The ring always gives way. Kilometre posts only show up to 1.2 km ahead, less than a lap.
 

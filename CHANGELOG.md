@@ -27,6 +27,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ### Changed
 - **Heart rate tile:** the zone is now the main figure, followed by bpm ("Z2.4 124 bpm"). Without a max heart rate in Settings it shows just bpm (NEU-57).
 - **3D quality minds the phone's heat:** on Auto it doesn't step up while Android says the phone is warm (thermal headroom 0.75 or more), and steps down a level when it's hot (0.9).
+- **Reading old data (NEU-34):** it's all in one module now, with a rule in `docs/world.md` on when a change needs a new id and how long old forms are read. Settings a device kept from before setups existed (4 December) are no longer carried over.
 
 ### Fixed
 - **Typing decimals in Settings (NEU-56):** weight, height, drag area and rolling resistance keep the point while you type (a comma works too), and weight is kept to 0.1 kg. An emptied weight box keeps the last weight; it used to be saved as the default. Chainrings and cassette can be typed normally too.

@@ -7,6 +7,7 @@ import {
   CURVE_DURATIONS,
   decodeFitDetail,
   FACTS_VERSION,
+  fillRouteIds,
   type FitSummary,
   normaliseProfile,
   powerCurve,
@@ -140,17 +141,8 @@ export function openRideIndex(store: Store, minCountedS: number, log: FastifyBas
   const loadRides = async () => {
     const rides = await readRides();
     if (backfilled) return rides;
-    let changed = false;
+    let changed = fillRouteIds(rides, [...synthetic, ...(await loadRouteIndex())]);
     const ftp = ftpFor(await profileFtp(), rides);
-    // Older rides didn't record their route: match it by name (route rides are named after their route).
-    const byName = new Map<string, string>();
-    for (const r of [...synthetic, ...(await loadRouteIndex())]) if (!byName.has(r.name)) byName.set(r.name, r.id);
-    for (const r of rides) {
-      if (!r.routeId && r.name && byName.has(r.name)) {
-        r.routeId = byName.get(r.name);
-        changed = true;
-      }
-    }
     for (const r of rides) {
       const factsOk = r.facts && r.facts.v >= FACTS_VERSION && (r.facts.ftpW || !ftp);
       const curveOk = r.curve && (r.curveV ?? 1) >= CURVE_VERSION;

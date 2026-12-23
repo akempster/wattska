@@ -7,6 +7,7 @@
 import { type BestBeaten, BestLedger } from './bests.ts';
 import type { CareerRide } from './career.ts';
 import type { CourseSection } from './nav.ts';
+import { coursesEver, replacementCourse } from './olddata.ts';
 import { riddenRoads, type Ridden } from './ridden.ts';
 import { findCourse, roadById, SHOP_LANE_M, type Course, type World } from './world.ts';
 
@@ -120,7 +121,7 @@ const DETOUR_M = 2 * SHOP_LANE_M + 40;
 export function earnings(world: World, rides: EarningRide[], since: number): RideEarning[] {
   const done = new Set<string>();
   // Old rides of a retired course still earn what they did, and count for the course that replaced it.
-  const all = [...(world.retired ?? []), ...world.courses];
+  const all = coursesEver(world);
   const size = new Map(all.map((c) => [c.id, courseSize(world, c).lengthM]));
   // Rides from before exploring began earn nothing, but still set the bests to beat.
   const ledger = new BestLedger();
@@ -239,7 +240,7 @@ export function explorationView(world: World, s: Exploration, rides: EarningRide
     // A retired course done counts for the one that replaced it.
     done: each.flatMap((e) =>
       e.firsts.flatMap((f) => {
-        const now = findCourse(world, f.course)?.replacedBy;
+        const now = replacementCourse(world, f.course);
         return now ? [f.course, now] : [f.course];
       }),
     ),

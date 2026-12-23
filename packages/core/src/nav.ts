@@ -16,9 +16,10 @@
  * where every way on is locked the plan turns round.
  */
 import { roadKey, type RoadAccess, type Unlock } from './exploration.ts';
+import { placeOnCutRoad } from './olddata.ts';
 import type { Route } from './route.ts';
 import { SHOP_NOTICE_M, SHOP_STOP_M, shopAlong, worldShops, type Shop, type ShopAhead } from './shops.ts';
-import { builtInWorld, courseDirection, coursesAlong, exits, innerRoad, legEnds, legToward, legHeading, legPoints, legsRoute, type Course, type Leg, type World } from './world.ts';
+import { builtInWorld, courseDirection, coursesAlong, exits, legEnds, legLength, legToward, legHeading, legsRoute, type Course, type Leg, type World } from './world.ts';
 
 /** Where a free ride stopped, so the next one can carry on from there. */
 export interface WorldPlace {
@@ -45,18 +46,8 @@ export function normalisePlace(raw: unknown): WorldPlace | null {
   const road = w.roads.find((r) => r.id === p.leg?.road);
   if (p.world !== w.id || !road || typeof p.leg!.reverse !== 'boolean') return null;
   if (typeof p.alongM !== 'number' || !Number.isFinite(p.alongM) || typeof p.at !== 'number' || !Number.isFinite(p.at)) return null;
-  let leg: Leg = { road: road.id, reverse: p.leg!.reverse };
-  let alongM = p.alongM;
-  const inner = innerRoad(w, road.id);
-  if (p.v !== 2 && inner) {
-    // Saved along the whole road: find which piece of it that is now.
-    const near = { road: inner.id, reverse: leg.reverse };
-    const innerFirst = (inner.to === road.from) !== leg.reverse;
-    const [first, second] = innerFirst ? [near, leg] : [leg, near];
-    const firstM = legLength(w, first);
-    leg = alongM < firstM ? first : second;
-    if (leg === second) alongM -= firstM;
-  }
+  const saved: Leg = { road: road.id, reverse: p.leg!.reverse };
+  const { leg, alongM } = p.v === 2 ? { leg: saved, alongM: p.alongM } : placeOnCutRoad(w, saved, p.alongM);
   return {
     v: 2,
     world: w.id,
@@ -212,13 +203,6 @@ export interface NavSnapshot {
   shop?: ShopAhead | null;
   /** Roads closed to the rider, left out when none are (added in 0.2; optional). */
   locked?: string[];
-}
-
-function legLength(world: World, leg: Leg): number {
-  const p = legPoints(world, leg);
-  let s = 0;
-  for (let i = 1; i < p.length; i++) s += Math.hypot(p[i]!.x - p[i - 1]!.x, p[i]!.z - p[i - 1]!.z);
-  return s;
 }
 
 /** The same road, the same way (whatever part of it). */
