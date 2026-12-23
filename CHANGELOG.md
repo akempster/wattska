@@ -27,6 +27,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ### Changed
 - **Heart rate tile:** the zone is now the main figure, followed by bpm ("Z2.4 124 bpm"). Without a max heart rate in Settings it shows just bpm (NEU-57).
 - **3D quality minds the phone's heat:** on Auto it doesn't step up while Android says the phone is warm (thermal headroom 0.75 or more), and steps down a level when it's hot (0.9).
+- **Room for more than one world (NEU-33):** groundwork for more regions. Rides, maps, the 3D view, shops, unlocked roads and places now go by the world they're in instead of assuming Neutron Valley. Nothing looks different yet.
 - **Reading old data (NEU-34):** it's all in one module now, with a rule in `docs/world.md` on when a change needs a new id and how long old forms are read. Settings a device kept from before setups existed (4 December) are no longer carried over.
 
 ### Fixed

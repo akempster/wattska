@@ -14,7 +14,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { builtInWorld, type Course, type World } from '../src/index.ts';
+import { homeWorld, type Course, type World } from '../src/index.ts';
 
 const FILE = new URL('./valley-shape.json', import.meta.url);
 
@@ -63,7 +63,7 @@ function differences(want: Shape, got: Shape): string[] {
 
 describe("Neutron Valley's shape", () => {
   it('is exactly as recorded: every road, junction and course', () => {
-    const got = shape(builtInWorld());
+    const got = shape(homeWorld());
     if (process.env.NEUTRON_UPDATE_VALLEY) writeFileSync(FILE, JSON.stringify(got, null, 2) + '\n');
     const want = JSON.parse(readFileSync(FILE, 'utf8')) as Shape;
     const diff = differences(want, got);
@@ -71,7 +71,7 @@ describe("Neutron Valley's shape", () => {
   });
 
   it('flags a road moved by a few centimetres, but not roads merely listed in another order', () => {
-    const w = builtInWorld();
+    const w = homeWorld();
     const swapped = { ...w, roads: [w.roads[1]!, w.roads[0]!, ...w.roads.slice(2)] };
     expect(differences(shape(w), shape(swapped))).toEqual([]);
     const reshaped = { ...w, roads: w.roads.map((r, i) => (i === 0 ? { ...r, pts: r.pts.map((p) => ({ ...p, x: p.x + 0.05 })) } : r)) };

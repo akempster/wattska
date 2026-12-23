@@ -7,6 +7,8 @@ import type { Leg, World } from './world.ts';
 
 export interface Shop {
   id: string;
+  /** The world it's in. */
+  world: string;
   name: string;
   /** Node it's near. */
   near: string;
@@ -27,8 +29,8 @@ export const SHOP_BACK_M = 14;
 /** The door is this far before the end of its lane: where the bike stops. */
 export const SHOP_DOOR_FROM_END_M = 20;
 
-/** Which side of its lane, going in, each shop stands (-1 left, 1 right). */
-const SIDE: Record<string, -1 | 1> = { 'village-cycles': 1, 'harbour-wheels': 1, 'summit-cycles': 1 };
+/** Shops stand on the right of their lane, going in. */
+const SIDE = 1;
 
 const cache = new Map<string, Shop[]>();
 
@@ -38,16 +40,15 @@ export function worldShops(world: World): readonly Shop[] {
   if (!shops) {
     shops = world.roads
       .filter((r) => r.shop)
-      .map((road) => {
+      .map((road): Shop => {
         const id = road.shop!;
-        const side = SIDE[id] ?? 1;
         const atM = road.lengthM - SHOP_DOOR_FROM_END_M;
         const a = road.pts[0]!;
         const b = road.pts[road.pts.length - 1]!;
         const h = Math.atan2(b.z - a.z, b.x - a.x);
-        const x = a.x + Math.cos(h) * atM - Math.sin(h) * SHOP_BACK_M * side;
-        const z = a.z + Math.sin(h) * atM + Math.cos(h) * SHOP_BACK_M * side;
-        return { id, name: road.name, near: road.from, road: road.id, atM, side, x, z, rot: h + (side > 0 ? Math.PI : 0) };
+        const x = a.x + Math.cos(h) * atM - Math.sin(h) * SHOP_BACK_M * SIDE;
+        const z = a.z + Math.sin(h) * atM + Math.cos(h) * SHOP_BACK_M * SIDE;
+        return { id, world: world.id, name: road.name, near: road.from, road: road.id, atM, side: SIDE, x, z, rot: h + Math.PI };
       });
     cache.set(world.id, shops);
   }

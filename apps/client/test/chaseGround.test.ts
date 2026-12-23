@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { builtInWorld, routePath, type Route } from '@neutron/core';
+import { homeWorld, routePath, type Route } from '@neutron/core';
 import { Ground, groundMesh, groundSampler, LIFT, ROAD_W, routeLine, worldLines } from '../src/views/chase/scene.ts';
 import { allRoutes } from '../../../packages/core/test/fixtures.ts';
 
@@ -7,7 +7,7 @@ import { allRoutes } from '../../../packages/core/test/fixtures.ts';
 function worstPokeThrough(route: Route): { m: number; at: number } {
   const path = routePath(route);
   // Courses in the world are drawn as part of it, with every other road.
-  const lines = route.world ? worldLines(builtInWorld()) : [routeLine(route, path)];
+  const lines = route.world ? worldLines(homeWorld()) : [routeLine(route, path)];
   const pos = groundMesh(new Ground(lines, 1), lines).geometry.getAttribute('position').array;
   const below = groundSampler(pos, Array.from({ length: pos.length / 3 }, (_, i) => i));
   let worst = { m: -Infinity, at: 0 };

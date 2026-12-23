@@ -1,7 +1,7 @@
 /** Exploring: which roads are unlocked, and the Gels to unlock more (docs/world.md). */
 import type { FastifyInstance } from 'fastify';
 import {
-  builtInWorld,
+  allWorlds,
   type EarningRide,
   type Exploration,
   explorationView,
@@ -16,10 +16,10 @@ import type { Ctx } from './context.ts';
 
 /** Exploring's state over the store. Begins the first time this version runs: rides before that earn nothing. */
 export async function openExploring(store: Store, { loadRides, countedRides }: RideIndex) {
-  const world = builtInWorld();
+  const worlds = allWorlds();
   const EXPLORATION = 'exploration.json';
   const begun = newExploration(Date.now());
-  const readExploration = async (): Promise<Exploration> => normaliseExploration(await store.readJson<unknown>(EXPLORATION, null), world) ?? begun;
+  const readExploration = async (): Promise<Exploration> => normaliseExploration(await store.readJson<unknown>(EXPLORATION, null), worlds) ?? begun;
   // A damaged file is left alone to be looked at, and must not stop the server.
   if ((await store.readJson<unknown>(EXPLORATION, null).catch(() => 'damaged')) == null) await store.writeJson(EXPLORATION, begun);
   const earningRide = (r: RideIndexEntry): EarningRide => ({
@@ -34,17 +34,17 @@ export async function openExploring(store: Store, { loadRides, countedRides }: R
   });
   const exploring = async (s?: Exploration) =>
     explorationView(
-      world,
+      worlds,
       s ?? (await readExploration()),
       (await countedRides()).map(earningRide),
       (await loadRides()).map((r) => ({ ...earningRide(r), routeId: r.routeId })),
     );
-  return { world, EXPLORATION, readExploration, earningRide, exploring };
+  return { worlds, EXPLORATION, readExploration, earningRide, exploring };
 }
 
 export type Exploring = Awaited<ReturnType<typeof openExploring>>;
 
-export function explorationRoutes(app: FastifyInstance, { store, ix: { loadRides, countedRides }, ex: { world, EXPLORATION, readExploration, earningRide, exploring } }: Ctx): void {
+export function explorationRoutes(app: FastifyInstance, { store, ix: { loadRides, countedRides }, ex: { worlds, EXPLORATION, readExploration, earningRide, exploring } }: Ctx): void {
   app.get('/api/exploration', async () => exploring());
   app.put('/api/exploration', async (req, reply) => {
     const { openAll } = (req.body ?? {}) as { openAll?: unknown };
@@ -57,7 +57,8 @@ export function explorationRoutes(app: FastifyInstance, { store, ix: { loadRides
   let unlocking: Promise<unknown> = Promise.resolve();
   app.post('/api/exploration/unlock', async (req, reply) => {
     const { road } = (req.body ?? {}) as { road?: unknown };
-    if (typeof road !== 'string' || !lockableRoads(world).includes(road)) return reply.code(400).send({ error: 'not a road that can be unlocked' });
+    const world = worlds.find((w) => lockableRoads(w).includes(road as string));
+    if (typeof road !== 'string' || !world) return reply.code(400).send({ error: 'not a road that can be unlocked' });
     const buy = async () => {
       const s = await readExploration();
       const now = await exploring(s);

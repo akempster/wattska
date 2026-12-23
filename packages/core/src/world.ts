@@ -71,6 +71,11 @@ export interface World {
   tracks: Course[];
   /** Courses no longer offered, kept so old rides of them still count (roads ridden, first times round). Read through olddata.ts. */
   retired?: Course[];
+  /** Keys of the roads open from the start (exploration.ts), and the course they make. */
+  startRoads: readonly string[];
+  startCourse: string;
+  /** How much a road is worth seeing, by key, set by hand: sights and character that can't be worked out from its shape. 1 if left out. */
+  appeal: Readonly<Record<string, number>>;
 }
 
 const SPACING = 10;
@@ -432,6 +437,10 @@ function neutronValley(): World {
     courses,
     tracks: [round, reversed(round)],
     retired: oldBothWays.map((c, i) => ({ ...c, replacedBy: courses[i]!.id })),
+    // One loop from the village.
+    startRoads: ['willow-lane', 'beech-hill', 'old-drove'],
+    startCourse: 'valley-beeches-2',
+    appeal: { 'mill-lane': 0.9, 'estuary-road': 1, 'coast-road': 1.1, 'west-ramp': 1, 'east-ramp': 1, 'high-street': 0.9, 'orchard-road': 1, hairpins: 1.4, 'ridge-road': 1.2 },
   };
 }
 
@@ -465,26 +474,60 @@ export function findCourse(world: World, id: string): Course | undefined {
   return world.courses.find((c) => c.id === id) ?? world.tracks.find((c) => c.id === id) ?? world.retired?.find((c) => c.id === id);
 }
 
-const reversed = (c: Course): Course => ({
+/** A course ridden the other way round: a course of its own. */
+export const reversed = (c: Course): Course => ({
   id: c.id + REVERSED,
   name: `${c.name}, reversed`,
   legs: [...c.legs].reverse().map((l) => ({ road: l.road, reverse: !l.reverse })),
 });
 
+// ------------------------------------------------------------ the worlds there are
+
+let worlds: World[] | null = null;
+/** Every world, the home one first. Ids of roads and courses are never shared between them. */
+export function allWorlds(): readonly World[] {
+  return (worlds ??= [neutronValley()]);
+}
+
+/** Where a new rider starts, and what to fall back on when nothing says which world. */
+export const homeWorld = (): World => allWorlds()[0]!;
+
+/** A world by id; null for one this version doesn't know, or a route that isn't in a world. */
+export const worldById = (id: string | null | undefined): World | null => allWorlds().find((w) => w.id === id) ?? null;
+
+/** Add a world after the ones there are. Returns a function that takes it out again (for tests). */
+export function addWorld(world: World): () => void {
+  const list = allWorlds() as World[];
+  const ids = (w: World) => [w.id, ...w.roads.map((x) => x.id), ...[...w.courses, ...w.tracks, ...(w.retired ?? [])].map((c) => c.id)];
+  const taken = new Set(list.flatMap(ids));
+  const clash = ids(world).find((id) => taken.has(id));
+  if (clash) throw new Error(`${world.name}: the id ${clash} is taken`);
+  list.push(world);
+  return () => void list.splice(list.indexOf(world), 1);
+}
+
+const FREE_PREFIX = 'free-';
+/** The route id free rides in a world are filed under. */
+export const freeRideId = (world: World) => `${FREE_PREFIX}${world.id}`;
+export const isFreeRide = (routeId: string) => allWorlds().some((w) => routeId === freeRideId(w));
+
+/** The world a course now offered, or a free ride, is in. Null for the rider's own routes. */
+export const worldOfRoute = (routeId: string): World | null =>
+  allWorlds().find((w) => routeId === freeRideId(w) || w.courses.some((c) => c.id === routeId)) ?? null;
+
+/** The world a road is in. */
+export const worldOfRoad = (road: string): World | null => allWorlds().find((w) => w.roads.some((r) => r.id === road)) ?? null;
+
+const isCourse = (id: string) => allWorlds().some((w) => w.courses.some((c) => c.id === id));
+
 /** Is this the id of a course ridden the other way round? */
-export const isReversed = (routeId: string) => routeId.endsWith(REVERSED) && builtInWorld().courses.some((c) => c.id === routeId);
+export const isReversed = (routeId: string) => routeId.endsWith(REVERSED) && isCourse(routeId);
 
 /** The same course in the direction asked for. Null for routes that only go one way. */
 export function courseDirection(routeId: string, reverse: boolean): string | null {
   const base = isReversed(routeId) ? routeId.slice(0, -REVERSED.length) : routeId;
-  if (!builtInWorld().courses.some((c) => c.id === base)) return null;
+  if (!isCourse(base)) return null;
   return reverse ? base + REVERSED : base;
-}
-
-let valley: World | null = null;
-/** The built-in world (built once). */
-export function builtInWorld(): World {
-  return (valley ??= neutronValley());
 }
 
 // ------------------------------------------------------------ helpers
@@ -760,8 +803,5 @@ export function courseRoute(world: World, course: Course): Route {
   return legsRoute(world, course.legs, course.id, `${world.name}: ${course.name} · ${km} km`, true);
 }
 
-/** The built-in world's courses as Routes. */
-export function worldCourseRoutes(): Route[] {
-  const w = builtInWorld();
-  return w.courses.map((c) => courseRoute(w, c));
-}
+/** A world's courses as Routes. */
+export const worldCourseRoutes = (world: World): Route[] => world.courses.map((c) => courseRoute(world, c));

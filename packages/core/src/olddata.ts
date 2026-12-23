@@ -5,7 +5,7 @@
  * When a change needs a new id, and how long each of these is kept, is in
  * docs/world.md ("Old data"). Add to that table when adding one here.
  */
-import { builtInWorld, findCourse, innerRoad, legLength, type Course, type Leg, type World } from './world.ts';
+import { allWorlds, findCourse, innerRoad, legLength, type Course, type Leg, type World } from './world.ts';
 
 // ------------------------------------------------------------ route and course ids
 
@@ -19,7 +19,12 @@ export function replacementCourse(world: World, id: string): string | null {
 
 /** The route to offer for a saved id: itself, the course that replaced it, or null if it's gone for good. */
 export function currentRouteId(id: string): string | null {
-  return REMOVED_ROUTES.has(id) ? null : (replacementCourse(builtInWorld(), id) ?? id);
+  if (REMOVED_ROUTES.has(id)) return null;
+  for (const w of allWorlds()) {
+    const now = replacementCourse(w, id);
+    if (now) return now;
+  }
+  return id;
 }
 
 /** Every course a saved ride can name and be paid for: retired ones first, then those offered now. */

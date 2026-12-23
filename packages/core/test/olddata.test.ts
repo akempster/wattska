@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { builtInWorld, coursesEver, currentRouteId, fillRouteIds, replacementCourse } from '../src/index.ts';
+import { homeWorld, coursesEver, currentRouteId, fillRouteIds, replacementCourse } from '../src/index.ts';
 
-const w = builtInWorld();
+const w = homeWorld();
 
 describe('old data', () => {
   it('gives the route to offer for a saved id', () => {

@@ -20,7 +20,7 @@ test('a locked road can be bought from the start screen: a course note button an
   const at = await canvas.evaluate(async (cv: HTMLCanvasElement, corePath: string) => {
     const draw = await import('/src/views/map/draw.ts');
     const core = await import(corePath);
-    const w = core.builtInWorld();
+    const w = core.homeWorld();
     const m = draw.mapWorld(w);
     const v = draw.fitWorld(m.bounds, cv.clientWidth, cv.clientHeight, 26);
     const road = w.roads.find((r: { name: string }) => r.name === 'Mill lane')!;

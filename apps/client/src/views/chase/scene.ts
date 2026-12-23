@@ -7,7 +7,6 @@ import * as THREE from 'three';
 import { Barriers } from './barriers.ts';
 import { Mist } from './mist.ts';
 import {
-  builtInWorld,
   DEFAULT_JERSEY_COLOUR,
   elevationAt,
   gradeAt,
@@ -19,7 +18,10 @@ import {
   type Route,
   type RoutePath,
   seaDepth,
+  type World,
+  worldById,
   worldScenery,
+  worldShops,
 } from '@neutron/core';
 import { bank, carveForWater, sceneryMeshes, shadeLandmarks, wet, type SceneryMeshes } from './landmarks.ts';
 import { distantHills, type HillsOptions } from './hills.ts';
@@ -203,6 +205,8 @@ export class ChaseScene {
 
   private canvas: HTMLCanvasElement;
   private route: Route;
+  /** The connected world it's in, or null for the rider's own route. */
+  private readonly world: World | null;
   private furniture: THREE.Object3D;
   private trees: THREE.Object3D;
   private scenery: SceneryMeshes | null = null;
@@ -234,7 +238,7 @@ export class ChaseScene {
     this.quality = new QualityGovernor(qualityPref(), this.hints);
     this.path = routePath(route);
     // A course in a connected world shows the whole world; any other route is a world of its own.
-    const world = route.world === builtInWorld().id ? builtInWorld() : null;
+    const world = (this.world = worldById(route.world));
     const roads = world ? worldRoads(world) : { lines: [routeLine(route, this.path)], mouths: [], giveWays: [], kerbArcs: [] };
     const lines = roads.lines;
     const seed = (world?.id ?? route.id).split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7);
@@ -418,7 +422,7 @@ export class ChaseScene {
     }
     if (scenery) {
       const g = this.ground;
-      this.scenery = sceneryMeshes(scenery, (x, z) => g.surfaceAt(x, z), { minX: g.minX, maxX: g.maxX }, ROAD_W);
+      this.scenery = sceneryMeshes(scenery, (x, z) => g.surfaceAt(x, z), { minX: g.minX, maxX: g.maxX }, ROAD_W, worldShops(world!));
       for (const lv of [1, 2]) {
         const shade = new GroundShade((x, z) => g.surfaceAt(x, z));
         shadeLandmarks(scenery.landmarks, lv, shade);
@@ -434,8 +438,7 @@ export class ChaseScene {
 
   /** Courses just ridden all the way round for the first time: the mist lifts off them. */
   coursesDone(ids: readonly string[]): void {
-    const world = builtInWorld();
-    for (const id of ids) this.mist?.courseDone(world, id);
+    for (const id of ids) if (this.world) this.mist?.courseDone(this.world, id);
   }
 
   /** Roads closed to the rider. */

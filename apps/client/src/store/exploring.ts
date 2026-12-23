@@ -1,7 +1,6 @@
 /** Exploring: which roads are unlocked, Gels earned and spent, and the career level the shops go by. */
 import { computed, signal } from '@preact/signals';
 import {
-  builtInWorld,
   CURRENCY,
   exits,
   type ExplorationView,
@@ -11,10 +10,14 @@ import {
   type LiveGels,
   missingRoads,
   ownRoutesOpen,
+  homeWorld,
   roadById,
   roadPrice,
   type Shop,
   type Unlock,
+  worldById,
+  worldOfRoad,
+  worldOfRoute,
 } from '@neutron/core';
 import { api } from '../api.ts';
 import { log } from './log.ts';
@@ -49,11 +52,18 @@ function keepExploration(v: ExplorationView): void {
   localStorage.setItem(EXPLORE_KEY, JSON.stringify(v));
 }
 
-export const roadOpen = (road: string): boolean => !exploration.value || isRoadOpen(builtInWorld(), exploration.value, road);
+export const roadOpen = (road: string): boolean => {
+  const w = worldOfRoad(road);
+  return !exploration.value || (!!w && isRoadOpen(w, exploration.value, road));
+};
+const roadName = (road: string): string => {
+  const w = worldOfRoad(road);
+  return w ? roadById(w, road).name : road;
+};
 
 /** A free ride can start from a shop with an open road out of its junction (its lane is always open). */
 export const shopReachable = (shop: Shop): boolean => {
-  const w = builtInWorld();
+  const w = worldById(shop.world)!;
   return exits(w, shop.near).some((l) => !roadById(w, l.road).shop && roadOpen(l.road));
 };
 
@@ -63,7 +73,8 @@ export function routeLock(id: string): { roads: string[] } | { own: true } | nul
   if (!v) return null;
   const r = routes.value.find((x) => x.id === id);
   if (r && r.source !== 'synthetic') return ownRoutesOpen(v) ? null : { own: true };
-  const roads = missingRoads(builtInWorld(), v, id);
+  const w = worldOfRoute(id);
+  const roads = w ? missingRoads(w, v, id) : [];
   return roads.length ? { roads } : null;
 }
 
@@ -102,11 +113,10 @@ function rideUnsaved(): boolean {
 
 /** The server's view with roads bought here but not yet accepted there taken off, as they were when bought. */
 function withUnsent(v: ExplorationView): ExplorationView {
-  const w = builtInWorld();
   let out = { ...v, done: v.done ?? [] };
   for (const road of stored<string[]>(UNSENT_KEY) ?? []) {
     if (out.unlocked.includes(road)) continue;
-    const price = roadPrice(w, road, out.unlocked.length);
+    const price = roadPrice(worldOfRoad(road) ?? homeWorld(), road, out.unlocked.length);
     // The balance can go below nothing for now: the ride paying for it is added in rideGels.
     out = { ...out, unlocked: [...out.unlocked, road], spent: out.spent + price, balance: out.balance - price };
   }
@@ -115,7 +125,7 @@ function withUnsent(v: ExplorationView): ExplorationView {
 
 /** A road was bought on the ride. A test ride's unlocks last only as long as the ride. */
 export function roadBought(u: Unlock, test: boolean): void {
-  const name = roadById(builtInWorld(), u.road).name;
+  const name = roadName(u.road);
   unlockedRoad.value = { name, price: test ? 0 : u.price, at: Date.now() };
   log(`unlocked ${name}${test ? ' for this test ride' : ` for ${fmtCurrency(u.price)}`}`);
   const v = exploration.value;
@@ -131,13 +141,12 @@ export function roadBought(u: Unlock, test: boolean): void {
  */
 export async function buyRoads(roads: string[]): Promise<string | null> {
   if (!exploration.value) return 'Not connected to the server.';
-  const w = builtInWorld();
   try {
     for (const road of roads) {
       if (!roadOpen(road) && !(await api.unlockRoad(road))) {
-        return `Not enough ${CURRENCY.many} for ${roadById(w, road).name}${rideUnsaved() ? ' until the last ride is saved' : ''}.`;
+        return `Not enough ${CURRENCY.many} for ${roadName(road)}${rideUnsaved() ? ' until the last ride is saved' : ''}.`;
       }
-      log(`unlocked ${roadById(w, road).name} from the map`);
+      log(`unlocked ${roadName(road)} from the map`);
     }
     return null;
   } catch {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { builtInWorld, pathPose, roadById, routePath, WorldNav } from '@neutron/core';
+import { homeWorld, pathPose, roadById, routePath, WorldNav } from '@neutron/core';
 import { aheadLine, fitWorld, followRider, roadPart, toScreen } from '../src/views/map/draw.ts';
 
-const world = builtInWorld();
+const world = homeWorld();
 const length = (pts: { x: number; z: number }[]) => pts.slice(1).reduce((a, p, i) => a + Math.hypot(p.x - pts[i]!.x, p.z - pts[i]!.z), 0);
 
 describe('map of the valley', () => {

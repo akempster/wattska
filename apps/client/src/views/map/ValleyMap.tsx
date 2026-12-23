@@ -1,23 +1,22 @@
 import type { ReadonlySignal } from '@preact/signals';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { builtInWorld, CURRENCY, ExploredGrid, fmtCurrency, isFreeRide, isRoadOpen, lockableRoads, roadById, roadPrice, pathPose, routePath, WorldNav, type RideSnapshot, type Route, type WorldPlace } from '@neutron/core';
+import { homeWorld, CURRENCY, ExploredGrid, fmtCurrency, isFreeRide, isRoadOpen, lockableRoads, roadById, roadPrice, pathPose, riddenIn, routePath, worldById, WorldNav, worldOfRoad, worldOfRoute, type RideSnapshot, type Route, type World, type WorldPlace } from '@neutron/core';
 import { buyRoads, exploration, gelBalance, mapOpen, refreshExploration, snap } from '../../store.ts';
 import { DistanceFollower } from '../follow.ts';
 import { aheadLine, drawMap, fitWorld, followRider, legsLine, mapWorld, MistLayer, riddenPath, toScreen, type MapLayers, type MapView } from './draw.ts';
 
 /** Mist over what saved rides haven't reached. None with everything unlocked. */
-function savedMist(): MistLayer | null {
+function savedMist(world: World): MistLayer | null {
   const v = exploration.value;
-  return v && !v.openAll ? new MistLayer(new ExploredGrid(builtInWorld(), v.ridden, v.done)) : null;
+  return v && !v.openAll ? new MistLayer(new ExploredGrid(world, v.ridden, v.done)) : null;
 }
 
 /** Prices to write on the closed roads, from what's saved. */
-function usePrices(): ReadonlyMap<string, string> | null {
+function usePrices(w: World): ReadonlyMap<string, string> | null {
   const v = exploration.value;
   return useMemo(() => {
-    const w = builtInWorld();
     return v ? new Map(lockableRoads(w).filter((r) => !isRoadOpen(w, v, r)).map((r) => [r, `🔒 ${roadPrice(w, r, v.unlocked.length)}`])) : null;
-  }, [v]);
+  }, [w, v]);
 }
 
 /** The small map shows this much road from side to side (m), and the way ahead up to this far. */
@@ -25,8 +24,6 @@ const MINI_ACROSS_M = 1500;
 const MINI_AHEAD_M = 2500;
 /** Redraws a second while riding: smooth enough, and light on a phone that's also drawing in 3D. */
 const FPS = 20;
-
-const inWorld = (route: Route | null): route is Route => route?.world === builtInWorld().id;
 
 /** Match the canvas to its size on screen. */
 function sized(cv: HTMLCanvasElement): { ctx: CanvasRenderingContext2D; w: number; h: number; dpr: number } | null {
@@ -43,6 +40,7 @@ function sized(cv: HTMLCanvasElement): { ctx: CanvasRenderingContext2D; w: numbe
 
 /** A map that follows a ride: `view` picks what's shown, given where the rider is. */
 function RideCanvas({
+  world,
   route,
   source,
   view,
@@ -50,9 +48,10 @@ function RideCanvas({
   layers,
   cls,
 }: {
+  world: World;
   route: Route;
   source: ReadonlySignal<RideSnapshot | null>;
-  view: (rider: { x: number; z: number; heading: number }, w: number, h: number) => MapView;
+  view: (world: World, rider: { x: number; z: number; heading: number }, w: number, h: number) => MapView;
   aheadM: number;
   layers?: MapLayers;
   cls: string;
@@ -65,9 +64,9 @@ function RideCanvas({
     let raf = 0;
     let last = 0;
     let heading: number | null = null;
-    const m = mapWorld(builtInWorld());
+    const m = mapWorld(world);
     const follow = new DistanceFollower(source.peek()?.distanceM ?? 0);
-    const mist = savedMist();
+    const mist = savedMist(world);
     const draw = (t: number) => {
       raf = requestAnimationFrame(draw);
       if (t - last < 1000 / FPS - 4) return;
@@ -82,32 +81,34 @@ function RideCanvas({
       // Turn the map gently, the short way round.
       const by: number = heading == null ? 0 : Math.atan2(Math.sin(p.heading - heading), Math.cos(p.heading - heading));
       heading = heading == null ? p.heading : heading + by * (1 - Math.exp(-dt * 4));
-      drawMap(c.ctx, c.w, c.h, c.dpr, m, view({ ...p, heading }, c.w, c.h), { ...layers, mist, locked: source.peek()?.nav?.locked, ahead: aheadLine(route, path, d, aheadM), rider: p });
+      drawMap(c.ctx, c.w, c.h, c.dpr, m, view(world, { ...p, heading }, c.w, c.h), { ...layers, mist, locked: source.peek()?.nav?.locked, ahead: aheadLine(route, path, d, aheadM), rider: p });
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [source, view, aheadM]);
+  }, [world, source, view, aheadM]);
   return <canvas ref={ref} class={cls} />;
 }
 
-const miniView = (p: { x: number; z: number; heading: number }, w: number, h: number) => followRider(p, w, h, MINI_ACROSS_M);
-const wholeView = (_: unknown, w: number, h: number) => fitWorld(mapWorld(builtInWorld()).bounds, w, h, 66);
+const miniView = (_: World, p: { x: number; z: number; heading: number }, w: number, h: number) => followRider(p, w, h, MINI_ACROSS_M);
+const wholeView = (world: World, _: unknown, w: number, h: number) => fitWorld(mapWorld(world).bounds, w, h, 66);
 
 /** The roads round the rider and the way ahead, the way they're heading up. Tap for the whole valley. */
 export function MiniMap({ route, source = snap }: { route: Route | null; source?: ReadonlySignal<RideSnapshot | null> }) {
-  if (!inWorld(route)) return null;
+  const world = worldById(route?.world);
+  if (!route || !world) return null;
   return (
     <button class="mini-map" onClick={() => (mapOpen.value = true)} aria-label="Open the map of the valley" title="Open the map">
-      <RideCanvas route={route} source={source} view={miniView} aheadM={MINI_AHEAD_M} cls="map-canvas" />
+      <RideCanvas world={world} route={route} source={source} view={miniView} aheadM={MINI_AHEAD_M} cls="map-canvas" />
     </button>
   );
 }
 
 const km = (m: number) => (m / 1000).toFixed(m < 10_000 ? 1 : 0);
 
-function RiddenNote() {
-  const r = exploration.value?.ridden;
-  if (!r) return null;
+function RiddenNote({ world }: { world: World }) {
+  const all = exploration.value?.ridden;
+  if (!all) return null;
+  const r = riddenIn(world, all);
   const pct = (100 * r.riddenM) / r.totalM;
   return (
     <span>
@@ -122,28 +123,28 @@ const ShopNote = () => (
   </span>
 );
 
-function useRidden() {
+function useRidden(world: World) {
   useEffect(() => {
     void refreshExploration();
   }, []);
   const r = exploration.value?.ridden;
-  return useMemo(() => (r ? riddenPath(builtInWorld(), r) : null), [r]);
+  return useMemo(() => (r ? riddenPath(world, r) : null), [world, r]);
 }
 
 /** The whole valley over the ride screen: where you are, the way ahead and the roads you've ridden. */
 export function FullMap({ route, source = snap }: { route: Route | null; source?: ReadonlySignal<RideSnapshot | null> }) {
-  if (!mapOpen.value || !inWorld(route)) return null;
-  return <OpenMap route={route} source={source} />;
+  const world = worldById(route?.world);
+  if (!mapOpen.value || !route || !world) return null;
+  return <OpenMap world={world} route={route} source={source} />;
 }
 
-function OpenMap({ route, source }: { route: Route; source: ReadonlySignal<RideSnapshot | null> }) {
-  const done = useRidden();
-  const prices = usePrices();
-  const world = builtInWorld();
+function OpenMap({ world, route, source }: { world: World; route: Route; source: ReadonlySignal<RideSnapshot | null> }) {
+  const done = useRidden(world);
+  const prices = usePrices(world);
   const course = useMemo(() => {
     const c = world.courses.find((x) => x.id === route.id);
     return c ? legsLine(world, c.legs) : null;
-  }, [route.id]);
+  }, [world, route.id]);
   const close = () => (mapOpen.value = false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
@@ -155,7 +156,7 @@ function OpenMap({ route, source }: { route: Route; source: ReadonlySignal<RideS
   }, []);
   return (
     <div class="map-full" role="dialog" aria-label="Map of the valley" onClick={close}>
-      <RideCanvas route={route} source={source} view={wholeView} aheadM={MINI_AHEAD_M} layers={{ ridden: done, course, prices, names: true }} cls="map-canvas" />
+      <RideCanvas world={world} route={route} source={source} view={wholeView} aheadM={MINI_AHEAD_M} layers={{ ridden: done, course, prices, names: true }} cls="map-canvas" />
       <div class="map-key">
         <span>
           <i class="key ahead" /> Way ahead
@@ -166,7 +167,7 @@ function OpenMap({ route, source }: { route: Route; source: ReadonlySignal<RideS
           </span>
         )}
         <ShopNote />
-        <RiddenNote />
+        <RiddenNote world={world} />
       </div>
       <button class="map-close" onClick={close}>
         Close
@@ -180,9 +181,9 @@ export function CourseMap({ routeId, place }: { routeId: string; place: WorldPla
   const ref = useRef<HTMLCanvasElement>(null);
   const shownView = useRef<MapView | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
-  const done = useRidden();
-  const prices = usePrices();
-  const world = builtInWorld();
+  const world = worldOfRoute(routeId) ?? homeWorld();
+  const done = useRidden(world);
+  const prices = usePrices(world);
   const free = isFreeRide(routeId);
   const legs = world.courses.find((c) => c.id === routeId)?.legs;
   const shown = !!legs || free;
@@ -196,7 +197,7 @@ export function CourseMap({ routeId, place }: { routeId: string; place: WorldPla
       start = pathPose(r, routePath(r), 0);
     }
     const course = legs ? legsLine(world, legs) : null;
-    const mist = savedMist();
+    const mist = savedMist(world);
     const v = exploration.value;
     const locked = v ? world.roads.filter((r) => !isRoadOpen(world, v, r.id)).map((r) => r.id) : [];
     const draw = () => {
@@ -243,7 +244,7 @@ export function CourseMap({ routeId, place }: { routeId: string; place: WorldPla
           </span>
         )}
         <ShopNote />
-        <RiddenNote />
+        <RiddenNote world={world} />
       </figcaption>
     </figure>
   );
@@ -255,7 +256,7 @@ function BuyRoad({ road, close }: { road: string; close: () => void }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   if (!v) return null;
-  const w = builtInWorld();
+  const w = worldOfRoad(road) ?? homeWorld();
   const price = roadPrice(w, road, v.unlocked.length);
   const afford = price <= gelBalance.value;
   const buy = async () => {

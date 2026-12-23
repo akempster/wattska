@@ -1,10 +1,11 @@
 /** The ride: setting it up, the loop that runs it, and finishing it. */
 import {
-  builtInWorld,
   CommandThrottle,
   fmtCurrency,
   gradeAt,
+  homeWorld,
   isFreeRide,
+  worldById,
   RideEarner,
   RideEngine,
   type RideGhostChoice,
@@ -106,9 +107,10 @@ export async function prepareRide(setup: RideSetup): Promise<void> {
   const free = isFreeRide(route.id);
   if (routeLock(route.id)) throw new Error('this route is still locked');
   const v = exploration.value;
-  const access = v ? new RoadAccess(builtInWorld(), v, testSource() != null) : null;
+  const world = worldById(route.world);
+  const access = v && world ? new RoadAccess(world, v, testSource() != null) : null;
   rideAccess = access;
-  earner = v && !v.openAll ? new RideEarner(builtInWorld(), v.done ?? []) : null;
+  earner = v && !v.openAll ? new RideEarner(world, v.done ?? []) : null;
   earnCheckedAt = 0;
   rideGels.value = { earned: 0, award: null };
   const workout = setup.mode === 'workout' && setup.workoutId ? await loadWorkout(setup.workoutId) : undefined;
@@ -122,7 +124,7 @@ export async function prepareRide(setup: RideSetup): Promise<void> {
     intensityPct: setup.intensityPct,
     hrCapBpm: setup.hrCapBpm,
     racingLine: activeSetup.value.ride.racingLine,
-    nav: free ? WorldNav.free(freeStart(setup.from ?? 'last', !!setup.turnRound), access) : WorldNav.forRoute(route, access),
+    nav: free ? WorldNav.free(freeStart(world ?? homeWorld(), setup.from ?? 'last', !!setup.turnRound), access) : WorldNav.forRoute(route, access),
   });
   // Ghosts ride routes, not workouts or free rides.
   const g = setup.ghosts;

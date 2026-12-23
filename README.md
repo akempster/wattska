@@ -25,6 +25,7 @@ npm run dev     # API on :8787, app on :5173 (LAN-visible)
 npm test        # unit tests (Vitest)
 npm run typecheck
 npm run e2e      # browser tests (Playwright, uses the installed Chrome)
+                 # in parts, side by side: E2E_SLOT=1 npm run e2e -- --shard=1/3, and so on
 ```
 
 Open http://localhost:5173. On the **Devices** tab, choose **Simulator** to ride without hardware. To use a phone with real hardware, see [docs/hardware-checklist.md](docs/hardware-checklist.md).

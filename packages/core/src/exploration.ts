@@ -8,20 +8,12 @@ import { type BestBeaten, BestLedger } from './bests.ts';
 import type { CareerRide } from './career.ts';
 import type { CourseSection } from './nav.ts';
 import { coursesEver, replacementCourse } from './olddata.ts';
-import { riddenRoads, type Ridden } from './ridden.ts';
+import { riddenEverywhere, riddenRoads, type Ridden } from './ridden.ts';
 import { findCourse, roadById, SHOP_LANE_M, type Course, type World } from './world.ts';
 
 /** What the currency is called. Only here: code and saved data say "currency", so it can be renamed. */
 export const CURRENCY = { one: 'Gel', many: 'Gels' } as const;
 export const fmtCurrency = (n: number): string => `${Math.round(n)} ${Math.round(n) === 1 ? CURRENCY.one : CURRENCY.many}`;
-
-/** Open from the start: one loop from the village. */
-const START_ROADS = ['willow-lane', 'beech-hill', 'old-drove'];
-/** The course they make. */
-export const START_COURSE = 'valley-beeches-2';
-
-/** How much a road is worth seeing, set by hand: sights and character that can't be worked out from its shape. */
-const APPEAL: Record<string, number> = { 'mill-lane': 0.9, 'estuary-road': 1, 'coast-road': 1.1, 'west-ramp': 1, 'east-ramp': 1, 'high-street': 0.9, 'orchard-road': 1, hairpins: 1.4, 'ridge-road': 1.2 };
 
 const INNER = /-end$/;
 /** What's unlocked together: a road and the piece of it inside the ring road are one. Null for ring roads, which are always open. */
@@ -31,9 +23,9 @@ export function roadKey(world: World, road: string): string | null {
 }
 
 /** Roads that can be unlocked, by key. */
-export const lockableRoads = (world: World): string[] => [...new Set(world.roads.map((r) => roadKey(world, r.id)))].filter((k): k is string => !!k && !START_ROADS.includes(k));
+export const lockableRoads = (world: World): string[] => [...new Set(world.roads.map((r) => roadKey(world, r.id)))].filter((k): k is string => !!k && !world.startRoads.includes(k));
 
-/** Saved state of one rider's exploring. */
+/** Saved state of one rider's exploring, in every world: road ids are never shared, and there's one pocket of currency. */
 export interface Exploration {
   v: 1;
   /** When exploring began (epoch ms): only rides started after it earn anything. */
@@ -45,10 +37,10 @@ export interface Exploration {
 
 export const newExploration = (now: number): Exploration => ({ v: 1, since: now, unlocked: [], openAll: false });
 
-export function normaliseExploration(raw: unknown, world: World): Exploration | null {
+export function normaliseExploration(raw: unknown, worlds: readonly World[]): Exploration | null {
   const r = raw as Partial<Exploration> | null;
   if (!r || typeof r !== 'object' || typeof r.since !== 'number' || !Number.isFinite(r.since)) return null;
-  const can = lockableRoads(world);
+  const can = worlds.flatMap(lockableRoads);
   const seen = new Set<string>();
   const unlocked = (Array.isArray(r.unlocked) ? r.unlocked : []).filter(
     (u) => !!u && can.includes(u.road) && !seen.has(u.road) && !!seen.add(u.road) && Number.isFinite(u.cost) && u.cost >= 0 && Number.isFinite(u.at),
@@ -118,11 +110,10 @@ function roundOnce(sections: readonly CourseSection[] | undefined, distanceM: nu
 const DETOUR_M = 2 * SHOP_LANE_M + 40;
 
 /** What each ride earned, oldest first. */
-export function earnings(world: World, rides: EarningRide[], since: number): RideEarning[] {
+export function earnings(worlds: readonly World[], rides: EarningRide[], since: number): RideEarning[] {
   const done = new Set<string>();
   // Old rides of a retired course still earn what they did, and count for the course that replaced it.
-  const all = coursesEver(world);
-  const size = new Map(all.map((c) => [c.id, courseSize(world, c).lengthM]));
+  const all = worlds.flatMap((world) => coursesEver(world).map((c) => ({ c, world, lengthM: courseSize(world, c).lengthM })));
   // Rides from before exploring began earn nothing, but still set the bests to beat.
   const ledger = new BestLedger();
   return [...rides]
@@ -131,9 +122,9 @@ export function earnings(world: World, rides: EarningRide[], since: number): Rid
       const bests = ledger.ride(r).filter((b) => b.amount > 0);
       if (r.startedAt < since) return [];
       const firsts: RideEarning['firsts'] = [];
-      for (const c of all) {
+      for (const { c, world, lengthM } of all) {
         if (done.has(c.id) || (c.replacedBy && done.has(c.replacedBy))) continue;
-        if (!roundOnce(r.sections, r.distanceM, c.id, size.get(c.id)!)) continue;
+        if (!roundOnce(r.sections, r.distanceM, c.id, lengthM)) continue;
         done.add(c.id);
         if (c.replacedBy) done.add(c.replacedBy);
         firsts.push({ course: c.id, name: c.name, amount: firstReward(world, c) });
@@ -157,7 +148,7 @@ export interface GelAward {
  * works out the same from the saved ride, which only ever comes to as much or a little more.
  */
 export class RideEarner {
-  private readonly world: World;
+  private readonly world: World | null;
   private readonly done: Set<string>;
   private readonly size: Map<string, number>;
   private closed = 0;
@@ -166,20 +157,20 @@ export class RideEarner {
   /** Credited so far on this ride. */
   total = 0;
 
-  /** `done`: courses already earned a first time round for (ExplorationView.done). */
-  constructor(world: World, done: readonly string[]) {
+  /** `world`: the one being ridden, or null on the rider's own route. `done`: courses already earned a first time round for (ExplorationView.done). */
+  constructor(world: World | null, done: readonly string[]) {
     this.world = world;
     this.done = new Set(done);
-    this.size = new Map(world.courses.map((c) => [c.id, courseSize(world, c).lengthM]));
+    this.size = new Map(world?.courses.map((c) => [c.id, courseSize(world, c).lengthM]));
   }
 
   /** Call as the ride goes (a few times a second is plenty). `laps`: laps finished. Returns what's newly credited, if anything. */
   update(p: { sections: readonly CourseSection[]; distanceM: number; ascentM: number; laps: number }): GelAward | null {
     const firsts: RideEarning['firsts'] = [];
-    for (const c of this.world.courses) {
+    for (const c of this.world?.courses ?? []) {
       if (this.done.has(c.id) || !roundOnce(p.sections, p.distanceM, c.id, this.size.get(c.id)!)) continue;
       this.done.add(c.id);
-      firsts.push({ course: c.id, name: c.name, amount: firstReward(this.world, c) });
+      firsts.push({ course: c.id, name: c.name, amount: firstReward(this.world!, c) });
     }
     const closed = p.sections.filter((s) => s.toM < p.distanceM - 1).length;
     const checkpoint = firsts.length > 0 || closed > this.closed || p.laps > this.laps;
@@ -206,7 +197,7 @@ export function roadPrice(world: World, key: string, bought: number): number {
   const parts = world.roads.filter((r) => roadKey(world, r.id) === key);
   const lengthM = parts.reduce((a, r) => a + r.lengthM, 0);
   const climbM = parts.reduce((a, r) => a + Math.max(climbOf(r.pts), climbOf([...r.pts].reverse())), 0);
-  const base = ((lengthM / 1000) * 20 + climbM / 3.5) * (APPEAL[key] ?? 1);
+  const base = ((lengthM / 1000) * 20 + climbM / 3.5) * (world.appeal[key] ?? 1);
   return Math.round((base * (1 + DEARER * bought)) / 5) * 5;
 }
 
@@ -225,8 +216,8 @@ export interface ExplorationView {
   ridden: Ridden;
 }
 
-export function explorationView(world: World, s: Exploration, rides: EarningRide[], allRides: { routeId?: string; sections?: CourseSection[]; distanceM: number; startedAt: number }[]): ExplorationView {
-  const each = earnings(world, rides, s.since);
+export function explorationView(worlds: readonly World[], s: Exploration, rides: EarningRide[], allRides: { routeId?: string; sections?: CourseSection[]; distanceM: number; startedAt: number }[]): ExplorationView {
+  const each = earnings(worlds, rides, s.since);
   const earned = each.reduce((a, e) => a + e.total, 0);
   const spent = s.unlocked.reduce((a, u) => a + u.cost, 0);
   return {
@@ -240,11 +231,11 @@ export function explorationView(world: World, s: Exploration, rides: EarningRide
     // A retired course done counts for the one that replaced it.
     done: each.flatMap((e) =>
       e.firsts.flatMap((f) => {
-        const now = replacementCourse(world, f.course);
+        const now = worlds.map((w) => replacementCourse(w, f.course)).find((id) => id);
         return now ? [f.course, now] : [f.course];
       }),
     ),
-    ridden: riddenRoads(world, s.openAll ? allRides : allRides.filter((r) => r.startedAt >= s.since)),
+    ridden: riddenEverywhere(worlds, s.openAll ? allRides : allRides.filter((r) => r.startedAt >= s.since)),
   };
 }
 
@@ -253,7 +244,7 @@ type Opened = Pick<ExplorationView, 'openAll' | 'unlocked'>;
 export function isRoadOpen(world: World, v: Opened, road: string): boolean {
   if (v.openAll) return true;
   const k = roadKey(world, road);
-  return k == null || START_ROADS.includes(k) || v.unlocked.includes(k);
+  return k == null || world.startRoads.includes(k) || v.unlocked.includes(k);
 }
 
 /** Keys of the roads a course still needs, in the order ridden. Empty: it's open. */
@@ -320,7 +311,7 @@ export class RoadAccess {
   }
 }
 
-/** Before the server has ever answered: only the starting roads. */
+/** Nothing unlocked or ridden yet: only a world's starting roads. */
 export const startingView = (world: World): ExplorationView => ({ since: 0, openAll: false, unlocked: [], earned: 0, spent: 0, balance: 0, done: [], ridden: riddenRoads(world, []) });
 
 // ---------------------------------------------------------- seen so far

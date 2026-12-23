@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import { type GroundShade, rising, shadeByHeight } from './shade.ts';
-import { builtInWorld, worldShops, coastZAt, riverNear, seaDepth, tarnNear, type Landmark, type LandmarkKind, type Scenery, type Water } from '@neutron/core';
+import { coastZAt, riverNear, seaDepth, tarnNear, type Landmark, type LandmarkKind, type Scenery, type Shop, type Water } from '@neutron/core';
 
 /** Where the 3D view finds ground height (Ground.surface, falling back to Ground.height). */
 export type HeightAt = (x: number, z: number) => number;
@@ -414,7 +414,7 @@ function harbourMeshes(items: Landmark[], heightAt: HeightAt, w: Water, disposab
   return { group, boats };
 }
 
-export function sceneryMeshes(s: Scenery, heightAt: HeightAt, bounds: { minX: number; maxX: number }, roadW: number): SceneryMeshes {
+export function sceneryMeshes(s: Scenery, heightAt: HeightAt, bounds: { minX: number; maxX: number }, roadW: number, shops: readonly Shop[]): SceneryMeshes {
   const group = new THREE.Group();
   const detail: [THREE.Group, THREE.Group, THREE.Group] = [new THREE.Group(), new THREE.Group(), new THREE.Group()];
   group.add(...detail);
@@ -438,7 +438,6 @@ export function sceneryMeshes(s: Scenery, heightAt: HeightAt, bounds: { minX: nu
   const mill = s.landmarks.find((l) => l.kind === 'mill');
   const m = mill ? millMesh(mill, heightAt, s.water, disposables) : null;
   if (m) detail[0].add(m.group);
-  const shops = worldShops(builtInWorld());
   for (const l of s.landmarks) if (l.kind === 'bike-shop') detail[0].add(shopMesh(l, shops[l.variant]!.name, heightAt, disposables));
   const hb = harbourMeshes(s.landmarks.filter((l) => l.kind === 'quay' || l.kind === 'lighthouse' || (l.kind === 'boat' && l.detail === 0)), heightAt, s.water, disposables);
   const hb1 = harbourMeshes(s.landmarks.filter((l) => l.kind === 'boat' && l.detail > 0), heightAt, s.water, disposables);

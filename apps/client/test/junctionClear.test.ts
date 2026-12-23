@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { builtInWorld, exits } from '@neutron/core';
+import { homeWorld, exits } from '@neutron/core';
 import { Ground, ROAD_W, signpostSpot, treeSpots, worldRoads } from '../src/views/chase/scene.ts';
 
 describe('junctions in the 3D view', () => {
-  const world = builtInWorld();
+  const world = homeWorld();
   const roads = worldRoads(world);
   // The seed and length the scene uses, so these are the trees you see.
   const seed = world.id.split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7);

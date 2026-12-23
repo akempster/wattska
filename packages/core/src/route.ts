@@ -3,7 +3,7 @@
  * Points are resampled to a fixed spacing so look-ups are O(1).
  */
 import { freeRideRoute } from './nav.ts';
-import { worldCourseRoutes } from './world.ts';
+import { allWorlds, worldCourseRoutes } from './world.ts';
 
 export interface RoutePoint {
   /** Distance from start, metres. */
@@ -295,7 +295,7 @@ export function buildRoute(
 
 // ----------------------------------------------------------- built-in routes
 
-/** The built-in routes: the connected world's courses, both ways round, and free ride. */
+/** The built-in routes: each world's courses, both ways round, and its free ride. */
 export function syntheticRoutes(): Route[] {
-  return [...worldCourseRoutes(), freeRideRoute()];
+  return allWorlds().flatMap((w) => [...worldCourseRoutes(w), freeRideRoute(w)]);
 }

@@ -64,8 +64,8 @@ describe('route path', () => {
 
 describe('pathPose through junction corners', () => {
   it('turns smoothly, without a step at each road point', async () => {
-    const { builtInWorld, courseRoute, pathPose: pose, routePath: rp } = await import('../src/index.ts');
-    const world = builtInWorld();
+    const { homeWorld, courseRoute, pathPose: pose, routePath: rp } = await import('../src/index.ts');
+    const world = homeWorld();
     for (const course of world.courses) {
       const route = courseRoute(world, course);
       const path = rp(route);

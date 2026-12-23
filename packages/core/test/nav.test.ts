@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { builtInWorld, roadById, coursesAlong, legEnds, DEFAULT_PROFILE, gradeAt, pathPose, describePlace, elevationAt, freeRideId, legPoints, navRoute, normalisePlace, courseDirection, isReversed, turnedRound, villageStart, RideEngine, routePath, WorldNav, type Route, type WorldPlace } from '../src/index.ts';
+import { homeWorld, roadById, coursesAlong, legEnds, DEFAULT_PROFILE, gradeAt, pathPose, describePlace, elevationAt, freeRideId, legPoints, navRoute, normalisePlace, courseDirection, isReversed, turnedRound, worldStart, RideEngine, routePath, WorldNav, type Route, type WorldPlace } from '../src/index.ts';
 import { allRoutes } from './fixtures.ts';
 
-const world = builtInWorld();
+const world = homeWorld();
 const course = (id: string) => world.courses.find((c) => c.id === id)!;
 const route = (id: string): Route => allRoutes().find((r) => r.id === id)!;
 
@@ -376,8 +376,8 @@ describe('the other way round', () => {
     const [a, b] = [WorldNav.free(p).route().points[0]!, WorldNav.free(t).route().points[0]!];
     expect(Math.hypot(a.x! - b.x!, a.z! - b.z!)).toBeLessThan(2);
     expect(Math.abs(turnedRound(t).alongM - 1500)).toBeLessThanOrEqual(1);
-    expect(villageStart().leg).toEqual({ road: 'mill-lane', reverse: false });
-    expect(villageStart(true).leg).toEqual({ road: 'willow-lane', reverse: true });
+    expect(worldStart(world).leg).toEqual({ road: 'mill-lane', reverse: false });
+    expect(worldStart(world, true).leg).toEqual({ road: 'willow-lane', reverse: true });
   });
 });
 

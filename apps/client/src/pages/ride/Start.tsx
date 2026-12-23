@@ -1,6 +1,6 @@
 /** The start screen: setup, route or free-ride start, mode, ghosts, and the devices to ride with. */
 import {
-  builtInWorld,
+  homeWorld,
   courseDirection,
   CURRENCY,
   describePlace,
@@ -14,7 +14,8 @@ import {
   type RideGhostChoice,
   type RideMode,
   roadById,
-  START_COURSE,
+  type World,
+  worldOfRoute,
   turnedRound,
   type Workout,
   worldShops,
@@ -206,8 +207,9 @@ export function Setup({ go }: { go: (page: string) => void }) {
   const def = activeSetup.value.ride;
   // A setup may name a course that's still locked: offer the one that's open instead.
   const routeId = useSignal(def.routeId);
+  const world = worldOfRoute(routeId.value) ?? homeWorld();
   useEffect(() => {
-    if (routeId.value === def.routeId && routeLock(def.routeId)) routeId.value = START_COURSE;
+    if (routeId.value === def.routeId && routeLock(def.routeId)) routeId.value = world.startCourse;
   }, [!!exploration.value]);
   const mode = useSignal<RideMode>(def.mode);
   const erg = useSignal(def.ergWatts);
@@ -281,9 +283,9 @@ export function Setup({ go }: { go: (page: string) => void }) {
             Ride it in reverse <span class="hint">(with its own bests and ghosts)</span>
           </label>
         )}
-        {isFreeRide(routeId.value) && <FreeRideStart from={from} turn={turn} />}
-        <LockNote lock={lock} />
-        <CourseMap routeId={routeId.value} place={freeStart(from.value, turn.value)} />
+        {isFreeRide(routeId.value) && <FreeRideStart world={world} from={from} turn={turn} />}
+        <LockNote world={world} lock={lock} />
+        <CourseMap routeId={routeId.value} place={freeStart(world, from.value, turn.value)} />
         {mode.value === 'erg' && (
           <label>
             ERG target (W)
@@ -361,12 +363,11 @@ export function Setup({ go }: { go: (page: string) => void }) {
 }
 
 /** What's in the rider's pocket, and what a locked route still needs. */
-function LockNote({ lock }: { lock: ReturnType<typeof routeLock> }) {
+function LockNote({ world: w, lock }: { world: World; lock: ReturnType<typeof routeLock> }) {
   const busy = useSignal(false);
   const err = useSignal<string | null>(null);
   const v = exploration.value;
   if (!v || v.openAll) return null;
-  const w = builtInWorld();
   if (!lock)
     return (
       <p class="gel-balance">
@@ -404,15 +405,14 @@ function LockNote({ lock }: { lock: ReturnType<typeof routeLock> }) {
 }
 
 /** Free ride: carry on from where the last one stopped, or set off from a bike shop. */
-function FreeRideStart({ from, turn }: { from: { value: string }; turn: { value: boolean } }) {
+function FreeRideStart({ world: w, from, turn }: { world: World; from: { value: string }; turn: { value: boolean } }) {
   useEffect(() => {
     void syncPlace(); // another device may have ridden on
   }, []);
   const p = worldPlace.value;
-  const w = builtInWorld();
   const shops = worldShops(w);
-  const here = p && roadOpen(p.leg.road) ? p : null;
-  const on = shops.some((s) => s.id === from.value && shopReachable(s)) ? from.value : here ? 'last' : shops[0]!.id;
+  const here = p?.world === w.id && roadOpen(p.leg.road) ? p : null;
+  const on = shops.some((s) => s.id === from.value && shopReachable(s)) ? from.value : here ? 'last' : (shops[0]?.id ?? 'last');
   return (
     <fieldset class="ghosts">
       <legend>Start from</legend>

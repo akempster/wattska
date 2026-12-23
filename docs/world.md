@@ -27,7 +27,7 @@ Decisions taken:
 ## Model (`packages/core/src/world.ts`)
 
 ```ts
-World   { id, name, nodes: Node[], roads: Road[], courses: Course[] }
+World   { id, name, nodes: Node[], roads: Road[], courses: Course[], tracks, retired?, startRoads, startCourse, appeal }
 Node    { id, x, z, ele }                       // a junction or a road end; x east, z south (m)
 Road    { id, name, from, to, pts: {x,z,ele}[] } // 10 m spacing, from → to; ridden either way
 Course  { id, name, loop, legs: { road, reverse }[] }
@@ -40,6 +40,25 @@ Course  { id, name, loop, legs: { road, reverse }[] }
 - The valley is defined in code (hand-placed nodes; road shapes and profiles from a few parameters), and a
   test checks it: roads connect, grades stay within ±12 %, roads don't cross except at junctions, every
   course is a valid path.
+
+### More than one world
+
+Neutron Valley is the only world so far, but nothing outside `neutronValley()` and the scenery assumes so (NEU-33).
+
+- `allWorlds()` lists them, `homeWorld()` is where a new rider starts. Everything else finds its world from what it
+  has: `worldById` (a route's, place's, shop's or snapshot's `world`), `worldOfRoute` or `worldOfRoad`.
+- **Ids of roads and courses are never shared between worlds** (`addWorld` refuses a clash). So saved rides, setups
+  and unlocked roads need no world beside them, and one exploration file covers every world.
+- What differs between worlds is on the `World`: `startRoads`, `startCourse`, `appeal` (what a road is worth seeing)
+  and its shops, from the lanes.
+- There's one pocket of Gels, and each road bought makes the next dearer whichever world it's in. The exploration
+  view covers all worlds; `riddenIn(world, ridden)` gives one world's share of it, as the map shows.
+- The last free ride's place is the newest in any world. A free ride in another world starts at a bike shop.
+- To add one: build a `World` and add it to `allWorlds()`. Scenery is written for the valley's places, so a world
+  without a builder in `scenery.ts` gets plain ground, hedges and trees.
+- `packages/core/test/tinyWorld.ts` is a second world for tests: core, server and browser tests ride in it.
+
+Still to do for regions (NEU-17): a ride that crosses from one world to another, and wording that says "valley".
 
 ### Hairpins
 
@@ -227,7 +246,7 @@ Most roads start locked, and riding earns a currency that opens them (core `expl
 
 - The first time all the way round a course earns most (by length and climbing); its other direction earns half that. Every ride earns a little. `earnings()` works it out from the saved rides, so test rides and false starts never count.
 - Only rides started after `since` count: when the server first ran with exploring.
-- `roadPrice` goes by length, climbing and a hand-set `APPEAL`, and each road bought makes the next 15% dearer.
+- `roadPrice` goes by length, climbing and the world's hand-set `appeal`, and each road bought makes the next 15% dearer.
 - The balance is earned less spent, never below nothing (a deleted ride can leave less earned than spent).
 - **Personal bests** (`bests.ts`): beating a best 5 s, 1 min, 5 min or 20 min power pays 10, and a highest heart rate 5, at most once a day for each by the rider's own date. The first of a kind has nothing to beat and pays nothing. Rides from before exploring began set the marks but aren't paid. During a ride `LiveBests` credits them once the effort is over.
 - **During a ride** (`RideEarner`): a first time round a course is credited the moment the lap is done, with a pop-up; the little every ride earns is credited at the end of each lap and each stretch of a course (leaving it at a junction, or turning round), and the count beside the map ticks up (on Watch screens too: the live frame carries `gels`, the balance and the last award). It's rounded down, so it never comes to more than the server pays for the saved ride. The server sends `done`, the courses already paid for, so the ride knows which would still pay. Gels earned on a ride can be spent on it (`RoadAccess.earn`). The server only counts them once the ride is saved, so a road bought with them waits on this device and is sent again after the ride is uploaded.

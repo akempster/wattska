@@ -17,7 +17,7 @@ import { sha256 } from '../store.ts';
 import { joinOffer } from './joining.ts';
 import { clientVersionOf, type Ctx, ID_RE } from './context.ts';
 
-export function rideRoutes(app: FastifyInstance, { store, build, ix: { profileFtp, loadRides, counts, countedRides, minCountedS }, ex: { world, readExploration, earningRide } }: Ctx): void {
+export function rideRoutes(app: FastifyInstance, { store, build, ix: { profileFtp, loadRides, counts, countedRides, minCountedS }, ex: { worlds, readExploration, earningRide } }: Ctx): void {
   app.post('/api/rides', async (req, reply) => {
     const body = req.body as Buffer;
     if (!Buffer.isBuffer(body) || body.length < 14) return reply.code(400).send({ error: 'expected a FIT file body' });
@@ -60,7 +60,7 @@ export function rideRoutes(app: FastifyInstance, { store, build, ix: { profileFt
     await store.writeJson('rides.json', rides);
     const career = careerDelta(before, computeCareer(rides.filter(counts).map(careerRide)), entry.id);
     const { since } = await readExploration();
-    const earned: RideEarning | undefined = earnings(world, rides.filter(counts).map(earningRide), since).find((e) => e.id === entry.id);
+    const earned: RideEarning | undefined = earnings(worlds, rides.filter(counts).map(earningRide), since).find((e) => e.id === entry.id);
     return reply.code(201).send({ ride: entry, duplicate: false, pbs, career, ...(earned ? { earned } : {}), joins: joinOffer(rides, entry, since) });
   });
 

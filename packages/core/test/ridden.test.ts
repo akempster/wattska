@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { builtInWorld, encodeSections, parseSections, riddenRoads, roadById, WorldNav } from '../src/index.ts';
+import { homeWorld, encodeSections, parseSections, riddenRoads, roadById, WorldNav } from '../src/index.ts';
 
-const world = builtInWorld();
+const world = homeWorld();
 const course = (id: string) => world.courses.find((c) => c.id === id)!;
 const len = (road: string) => roadById(world, road).lengthM;
 /** A ride saved the way the app does it: its sections through the upload format. */

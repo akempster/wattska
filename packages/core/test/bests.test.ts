@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { builtInWorld, careerRideOf, type CareerRide, earnings, LiveBests, type Sample } from '../src/index.ts';
+import { homeWorld, careerRideOf, type CareerRide, earnings, LiveBests, type Sample } from '../src/index.ts';
 
 const START = Date.UTC(2026, 11, 20, 9);
 const DAY = 86400_000;
 const was = (daysAgo: number, w5: number, hr = 170): CareerRide => ({ id: `d${daysAgo}-${w5}`, date: new Date(START - daysAgo * DAY).toISOString(), distanceM: 0, movingS: 3600, ascentM: 0, workKj: 0, curve: { '5': w5 }, facts: { v: 3, maxSpeedMs: 0, efforts: {}, maxHrBpm: hr } });
 const earning = (r: CareerRide) => ({ ...r, startedAt: Date.parse(r.date!) });
-const paid = (rides: CareerRide[], since = 0) => earnings(builtInWorld(), rides.map(earning), since).map((e) => e.bests.map((b) => `${b.id}:${b.amount}`).join(' '));
+const paid = (rides: CareerRide[], since = 0) => earnings([homeWorld()], rides.map(earning), since).map((e) => e.bests.map((b) => `${b.id}:${b.amount}`).join(' '));
 
 describe('personal bests in the saved rides', () => {
   it('pay for beating a mark, not for setting the first', () => {
     expect(paid([was(3, 500), was(2, 500), was(1, 501, 171)])).toEqual(['', '', 'power-5:10 max-hr:5']);
-    expect(earnings(builtInWorld(), [was(3, 500), was(1, 600)].map(earning), 0)[1]!.total).toBe(10);
+    expect(earnings([homeWorld()], [was(3, 500), was(1, 600)].map(earning), 0)[1]!.total).toBe(10);
   });
 
   it('pay once a day for each kind, by the rider\'s own date', () => {

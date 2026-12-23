@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { builtInWorld, courseRoute, DEFAULT_PROFILE, encodeFit, encodeSections, RideEngine } from '@neutron/core';
+import { homeWorld, courseRoute, DEFAULT_PROFILE, encodeFit, encodeSections, RideEngine } from '@neutron/core';
 import { buildApp } from '../src/app.ts';
 import { allRoutes } from '../../../packages/core/test/fixtures.ts';
 
@@ -129,8 +129,8 @@ describe('server API', () => {
     const unlock = (road: string) => app.inject({ method: 'POST', url: '/api/exploration/unlock', payload: { road } });
     const upload = async (startedAt: number) => {
       const headers = { 'content-type': 'application/octet-stream' };
-      const beeches = builtInWorld().courses.find((c) => c.id === 'valley-beeches-2')!;
-      const lengthM = courseRoute(builtInWorld(), beeches).lengthM;
+      const beeches = homeWorld().courses.find((c) => c.id === 'valley-beeches-2')!;
+      const lengthM = courseRoute(homeWorld(), beeches).lengthM;
       const q = new URLSearchParams({ route: 'valley-beeches-2', sections: encodeSections([{ courseId: 'valley-beeches-2', fromM: 0, toM: lengthM, courseFromM: 0 }]) });
       return (await app.inject({ method: 'POST', url: `/api/rides?${q}`, headers, payload: Buffer.from(longRideFit(startedAt, lengthM)) })).json();
     };

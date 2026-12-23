@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { builtInWorld, courseRoute, exits, gradeAt, junctionCurves, legEnds, roadById, routePath } from '../src/index.ts';
+import { homeWorld, courseRoute, exits, gradeAt, junctionCurves, legEnds, roadById, routePath } from '../src/index.ts';
 import { allRoutes } from './fixtures.ts';
 
-const world = builtInWorld();
+const world = homeWorld();
 
 describe('Neutron Valley', () => {
   it('has roads that start and end on their nodes', () => {

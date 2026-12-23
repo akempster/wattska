@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { builtInWorld, pathPose, routePath, WorldNav, type Route } from '@neutron/core';
+import { homeWorld, pathPose, routePath, WorldNav, type Route } from '@neutron/core';
 import { bendAt, Lean, MAX_LEAN } from '../src/views/chase/lean.ts';
 
 /** 300 m straight along x, then round a bend of radius r (right for +r), points every 10 m. */
@@ -91,7 +91,7 @@ describe('leaning into bends', () => {
   });
 
   it('leans both ways up the hairpins, without twitching', () => {
-    const w = builtInWorld();
+    const w = homeWorld();
     const route = new WorldNav(w, null, [{ road: 'hairpins', reverse: false }]).route();
     const a = ride(route, 100, route.lengthM - 100, 7);
     expect(Math.max(...a)).toBeGreaterThan(0.12);

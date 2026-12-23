@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { builtInWorld, coastZAt, junctionCurves, riverNear, seaDepth, tarnNear, worldScenery } from '../src/index.ts';
+import { homeWorld, coastZAt, junctionCurves, riverNear, seaDepth, tarnNear, worldScenery } from '../src/index.ts';
 
-const world = builtInWorld();
+const world = homeWorld();
 const s = worldScenery(world)!;
 // Road centre lines, and the curves through junctions (their corners are road too).
 const roadPts = [...world.roads.flatMap((r) => r.pts.map((p) => ({ ...p, road: r.id }))), ...junctionCurves(world).flatMap((c) => c.pts.map((p) => ({ ...p, road: c.node })))];
@@ -34,7 +34,7 @@ describe('Neutron Valley scenery', () => {
 
   it('has a tarn by the Lookout, clear of the roads', () => {
     const t = s.water.tarns[0]!;
-    const lookout = builtInWorld().nodes.find((n) => n.id === 'lookout')!;
+    const lookout = homeWorld().nodes.find((n) => n.id === 'lookout')!;
     expect(Math.hypot(t.x - lookout.x, t.z - lookout.z)).toBeLessThan(800);
     for (const p of roadPts) expect(Math.hypot(p.x - t.x, p.z - t.z)).toBeGreaterThan(t.r + 60);
   });

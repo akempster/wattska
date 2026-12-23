@@ -17,6 +17,15 @@ export interface Ridden {
   totalM: number;
 }
 
+/** Roads worth exploring: a shop's lane isn't. */
+const toExplore = (world: World) => world.roads.filter((r) => !r.shop);
+
+/** How much of one world has been ridden, out of what's been ridden everywhere. */
+export function riddenIn(world: World, all: Ridden): { riddenM: number; totalM: number } {
+  const here = world.roads.flatMap((r) => all.roads[r.id] ?? []);
+  return { riddenM: here.reduce((a, [x, y]) => a + y - x, 0), totalM: toExplore(world).reduce((a, r) => a + r.lengthM, 0) };
+}
+
 /** What's needed of a saved ride. */
 export interface RiddenRide {
   routeId?: string;
@@ -85,7 +94,16 @@ export function riddenRoads(world: World, rides: RiddenRide[]): Ridden {
     roads[id] = m;
     riddenM += m.reduce((a, [x, y]) => a + y - x, 0);
   }
-  // A shop's lane isn't a road to explore.
-  const totalM = world.roads.filter((r) => !r.shop).reduce((a, r) => a + lengths.get(r.id)!, 0);
+  const totalM = toExplore(world).reduce((a, r) => a + lengths.get(r.id)!, 0);
   return { roads, riddenM, totalM };
+}
+
+/** The same over several worlds. Road ids are never shared, so they go in one list. */
+export function riddenEverywhere(worlds: readonly World[], rides: RiddenRide[]): Ridden {
+  const each = worlds.map((w) => riddenRoads(w, rides));
+  return {
+    roads: Object.assign({}, ...each.map((r) => r.roads)) as Ridden['roads'],
+    riddenM: each.reduce((a, r) => a + r.riddenM, 0),
+    totalM: each.reduce((a, r) => a + r.totalM, 0),
+  };
 }

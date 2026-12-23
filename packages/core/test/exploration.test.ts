@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   SHOP_LANE_M,
-  builtInWorld,
+  homeWorld,
   earnings,
   ExploredGrid,
   explorationView,
@@ -20,13 +20,13 @@ import {
   RoadAccess,
   roadById,
   roadPrice,
-  START_COURSE,
   startingView,
   WorldNav,
   type ExplorationView,
 } from '../src/index.ts';
 
-const w = builtInWorld();
+const w = homeWorld();
+const START_COURSE = w.startCourse;
 const withBalance = (balance: number, unlocked: string[] = []): ExplorationView => ({ ...startingView(w), balance, earned: balance, unlocked });
 const lengthOf = (id: string) => w.courses.find((c) => c.id === id)!.legs.reduce((a, l) => a + roadById(w, l.road).lengthM, 0);
 const lap = (id: string, courseId: string, startedAt: number, part = 1) => {
@@ -58,15 +58,15 @@ describe('what is open', () => {
 
   it('reads back saved state, dropping what makes no sense', () => {
     const s = { ...newExploration(5), unlocked: [{ road: 'mill-lane', cost: 80, at: 9 }] };
-    expect(normaliseExploration(JSON.parse(JSON.stringify(s)), w)).toEqual(s);
-    expect(normaliseExploration({ ...s, unlocked: [...s.unlocked, ...s.unlocked, { road: 'nowhere', cost: 1, at: 1 }, null] }, w)).toEqual(s);
-    expect(normaliseExploration(null, w)).toBeNull();
+    expect(normaliseExploration(JSON.parse(JSON.stringify(s)), [w])).toEqual(s);
+    expect(normaliseExploration({ ...s, unlocked: [...s.unlocked, ...s.unlocked, { road: 'nowhere', cost: 1, at: 1 }, null] }, [w])).toEqual(s);
+    expect(normaliseExploration(null, [w])).toBeNull();
   });
 });
 
 describe('earning', () => {
   it('pays for the first time round each way, then only a little', () => {
-    const e = earnings(w, [lap('c', START_COURSE, 30), lap('a', START_COURSE, 10), lap('b', `${START_COURSE}-reverse`, 20), lap('old', START_COURSE, 1)], 5);
+    const e = earnings([w], [lap('c', START_COURSE, 30), lap('a', START_COURSE, 10), lap('b', `${START_COURSE}-reverse`, 20), lap('old', START_COURSE, 1)], 5);
     expect(e.map((x) => x.id)).toEqual(['a', 'b', 'c']);
     expect(e[0]!.total).toBe(e[0]!.ride + firstReward(w, w.courses.find((c) => c.id === START_COURSE)!));
     expect(e[1]!.firsts[0]!.amount).toBeLessThan(e[0]!.firsts[0]!.amount);
@@ -75,7 +75,7 @@ describe('earning', () => {
   });
 
   it('needs the whole course in one go', () => {
-    expect(earnings(w, [lap('a', START_COURSE, 10, 0.9)], 0)[0]!.firsts).toEqual([]);
+    expect(earnings([w], [lap('a', START_COURSE, 10, 0.9)], 0)[0]!.firsts).toEqual([]);
   });
 
   it('counts a lap with a stop at a bike shop on the way as one go, but not two pieces of different laps', () => {
@@ -91,9 +91,9 @@ describe('earning', () => {
         { courseId: START_COURSE, fromM: 3000 + gap, toM: L + gap, courseFromM: 3000 + courseGap },
       ],
     });
-    expect(earnings(w, [split(detour)], 0)[0]!.firsts).toHaveLength(1);
-    expect(earnings(w, [split(5000)], 0)[0]!.firsts).toEqual([]);
-    expect(earnings(w, [split(detour, 500)], 0)[0]!.firsts).toEqual([]);
+    expect(earnings([w], [split(detour)], 0)[0]!.firsts).toHaveLength(1);
+    expect(earnings([w], [split(5000)], 0)[0]!.firsts).toEqual([]);
+    expect(earnings([w], [split(detour, 500)], 0)[0]!.firsts).toEqual([]);
   });
 
   it('leaves the shop lanes out of what there is to explore', () => {
@@ -104,12 +104,12 @@ describe('earning', () => {
   });
 
   it('buys the first road after a ride round the first course', () => {
-    const [e] = earnings(w, [lap('a', START_COURSE, 10)], 0);
+    const [e] = earnings([w], [lap('a', START_COURSE, 10)], 0);
     expect(e!.total).toBeGreaterThan(Math.min(...lockableRoads(w).map((r) => roadPrice(w, r, 0))));
   });
 
   it('lists the courses already paid a first time round for', () => {
-    const e = explorationView(w, newExploration(0), [lap('a', START_COURSE, 10), lap('b', START_COURSE, 20)], []);
+    const e = explorationView([w], newExploration(0), [lap('a', START_COURSE, 10), lap('b', START_COURSE, 20)], []);
     expect(e.done).toEqual([START_COURSE]);
   });
 
@@ -119,12 +119,12 @@ describe('earning', () => {
     const oldLen = old.legs.reduce((a, l) => a + roadById(w, l.road).lengthM, 0);
     const oldLap = { id: 'a', startedAt: 10, distanceM: Math.round(oldLen), ascentM: 100, sections: [{ courseId: old.id, fromM: 0, toM: Math.round(oldLen), courseFromM: 0 }] };
     // What it earned then, it earns now: the same reward for the same course.
-    const [e] = earnings(w, [oldLap], 0);
+    const [e] = earnings([w], [oldLap], 0);
     expect(e!.firsts).toEqual([{ course: old.id, name: old.name, amount: firstReward(w, old) }]);
     // …and the course that replaced it isn't paid again.
-    const each = earnings(w, [oldLap, lap('b', START_COURSE, 20)], 0);
+    const each = earnings([w], [oldLap, lap('b', START_COURSE, 20)], 0);
     expect(each[1]!.firsts).toEqual([]);
-    const v = explorationView(w, newExploration(0), [oldLap], [{ ...oldLap, routeId: old.id }]);
+    const v = explorationView([w], newExploration(0), [oldLap], [{ ...oldLap, routeId: old.id }]);
     expect(v.done).toEqual([old.id, START_COURSE]);
     expect(new RideEarner(w, v.done).update({ sections: lap('c', START_COURSE, 30).sections, distanceM: lengthOf(START_COURSE), ascentM: 0, laps: 1 })?.firsts ?? []).toEqual([]);
     // Its roads still count as ridden, inside the village too.
@@ -133,7 +133,7 @@ describe('earning', () => {
 
   it('never goes below nothing when a ride is deleted', () => {
     const s = { ...newExploration(0), unlocked: [{ road: 'mill-lane', cost: 80, at: 9 }] };
-    expect(explorationView(w, s, [], [])).toMatchObject({ balance: 0, spent: 80, unlocked: ['mill-lane'] });
+    expect(explorationView([w], s, [], [])).toMatchObject({ balance: 0, spent: 80, unlocked: ['mill-lane'] });
   });
 });
 
@@ -155,7 +155,7 @@ describe('earning during a ride', () => {
     expect(second.firsts).toEqual([]);
     expect(second.ride).toBeGreaterThan(5);
     // Never more than the saved ride will earn.
-    const saved = earnings(w, [{ id: 'r', startedAt: 1, distanceM: len * 2, ascentM: (len * 2) / 50, sections: at(len * 2).sections }], 0)[0]!;
+    const saved = earnings([w], [{ id: 'r', startedAt: 1, distanceM: len * 2, ascentM: (len * 2) / 50, sections: at(len * 2).sections }], 0)[0]!;
     expect(e.total).toBeLessThanOrEqual(saved.total);
     expect(saved.total - e.total).toBeLessThanOrEqual(1);
   });
@@ -183,7 +183,7 @@ describe('earning during a ride', () => {
   });
 
   it('counts the climbing as the saved ride will', () => {
-    const eng = new RideEngine({ route: freeRideRoute(), profile: DEFAULT_PROFILE, nav: WorldNav.free(), test: 'sim' });
+    const eng = new RideEngine({ route: freeRideRoute(homeWorld()), profile: DEFAULT_PROFILE, nav: WorldNav.free(), test: 'sim' });
     eng.start(0);
     for (let t = 1; t <= 900; t++) {
       eng.pushTelemetry({ powerW: 250, cadenceRpm: 90 }, t * 1000);
@@ -268,7 +268,7 @@ describe('riding with locked roads', () => {
 
   it('rides the engine round and round on open roads only', () => {
     const access = new RoadAccess(w, withBalance(0));
-    const eng = new RideEngine({ route: freeRideRoute(), profile: DEFAULT_PROFILE, nav: WorldNav.free({ ...toWillows, alongM: 0 }, access), test: 'sim' });
+    const eng = new RideEngine({ route: freeRideRoute(homeWorld()), profile: DEFAULT_PROFILE, nav: WorldNav.free({ ...toWillows, alongM: 0 }, access), test: 'sim' });
     eng.start(0);
     for (let d = 0; d < 60_000; d += 200) eng.seek(d);
     for (const l of eng.nav!.legList) expect(access.isOpen(l.road), l.road).toBe(true);

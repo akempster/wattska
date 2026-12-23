@@ -481,6 +481,9 @@ function valleyScenery(world: World): Scenery {
   };
 }
 
+/** Worlds with scenery of their own. It's written for the valley's places; another world needs its own builder here. */
+const HAS_SCENERY = new Set(['neutron-valley']);
+
 const waters = new Map<string, ReturnType<typeof valleyWater>>();
 const waterOf = (world: World) => {
   let w = waters.get(world.id);
@@ -489,13 +492,13 @@ const waterOf = (world: World) => {
 };
 
 /** Only the water of a world (much quicker than all its scenery), or null for a world without any. */
-export const worldWater = (world: World): Water | null => (world.id === 'neutron-valley' ? waterOf(world).water : null);
+export const worldWater = (world: World): Water | null => (HAS_SCENERY.has(world.id) ? waterOf(world).water : null);
 
 const cache = new Map<string, Scenery>();
 
 /** Scenery for a world (built once), or null for a world without any. */
 export function worldScenery(world: World): Scenery | null {
-  if (world.id !== 'neutron-valley') return null;
+  if (!HAS_SCENERY.has(world.id)) return null;
   let s = cache.get(world.id);
   if (!s) cache.set(world.id, (s = valleyScenery(world)));
   return s;

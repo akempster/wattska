@@ -19,7 +19,7 @@ import { roadKey, type RoadAccess, type Unlock } from './exploration.ts';
 import { placeOnCutRoad } from './olddata.ts';
 import type { Route } from './route.ts';
 import { SHOP_NOTICE_M, SHOP_STOP_M, shopAlong, worldShops, type Shop, type ShopAhead } from './shops.ts';
-import { builtInWorld, courseDirection, coursesAlong, exits, legEnds, legLength, legToward, legHeading, legsRoute, type Course, type Leg, type World } from './world.ts';
+import { courseDirection, coursesAlong, exits, freeRideId, homeWorld, legEnds, legLength, legToward, legHeading, legsRoute, worldById, type Course, type Leg, type World } from './world.ts';
 
 /** Where a free ride stopped, so the next one can carry on from there. */
 export interface WorldPlace {
@@ -38,13 +38,13 @@ export interface WorldPlace {
 /** A place this close to the end of its road is moved back, so the junction's choice is still ahead. */
 const PLACE_END_M = 30;
 
-/** Check and tidy a stored or received place. Null if it isn't one, or its road is no longer in the world. */
+/** Check and tidy a stored or received place. Null if it isn't one, or its world or road isn't known here. */
 export function normalisePlace(raw: unknown): WorldPlace | null {
   if (!raw || typeof raw !== 'object') return null;
   const p = raw as Partial<WorldPlace>;
-  const w = builtInWorld();
-  const road = w.roads.find((r) => r.id === p.leg?.road);
-  if (p.world !== w.id || !road || typeof p.leg!.reverse !== 'boolean') return null;
+  const w = worldById(p.world);
+  const road = w?.roads.find((r) => r.id === p.leg?.road);
+  if (!w || !road || typeof p.leg!.reverse !== 'boolean') return null;
   if (typeof p.alongM !== 'number' || !Number.isFinite(p.alongM) || typeof p.at !== 'number' || !Number.isFinite(p.at)) return null;
   const saved: Leg = { road: road.id, reverse: p.leg!.reverse };
   const { leg, alongM } = p.v === 2 ? { leg: saved, alongM: p.alongM } : placeOnCutRoad(w, saved, p.alongM);
@@ -60,22 +60,23 @@ export function normalisePlace(raw: unknown): WorldPlace | null {
 
 /** The same spot, facing the other way. */
 export function turnedRound(place: WorldPlace): WorldPlace {
-  const p = normalisePlace(place) ?? place;
+  const p = normalisePlace(place);
+  if (!p) return place;
   const leg = { road: p.leg.road, reverse: !p.leg.reverse };
-  return normalisePlace({ ...p, v: 2, leg, alongM: legLength(builtInWorld(), leg) - p.alongM }) ?? p;
+  return normalisePlace({ ...p, v: 2, leg, alongM: legLength(worldById(p.world)!, leg) - p.alongM }) ?? p;
 }
 
-/** Where a free ride starts afresh: leaving the village on the first course, or on it the other way round. */
-export function villageStart(reverse = false): WorldPlace {
-  const w = builtInWorld();
+/** Where a free ride starts afresh: at the start of the world's first course, or of it the other way round. */
+export function worldStart(w: World, reverse = false): WorldPlace {
   const id = courseDirection(w.courses[0]!.id, reverse);
   return { v: 2, world: w.id, leg: w.courses.find((c) => c.id === id)!.legs[0]!, alongM: 0, at: 0 };
 }
 
 /** "Willow lane, 2.3 km past Willows, heading for Village". */
 export function describePlace(place: WorldPlace): string {
-  const p = normalisePlace(place) ?? place;
-  const w = builtInWorld();
+  const p = normalisePlace(place);
+  if (!p) return 'Somewhere unknown';
+  const w = worldById(p.world)!;
   // Both ends looked at past any gate: along the whole lane, not the piece of it this side of the ring road.
   const to = legToward(w, p.leg);
   const from = legToward(w, { road: p.leg.road, reverse: !p.leg.reverse });
@@ -85,20 +86,15 @@ export function describePlace(place: WorldPlace): string {
 
 /** At a shop's door, facing back up its lane to the junction. */
 export function shopPlace(shop: Shop): WorldPlace {
-  const w = builtInWorld();
+  const w = worldById(shop.world)!;
   const road = w.roads.find((r) => r.id === shop.road)!;
   const leg = { road: road.id, reverse: true };
   return { v: 2, world: w.id, leg, alongM: Math.round(shopAlong(shop, leg, road.lengthM)), at: 0 };
 }
 
-const FREE_PREFIX = 'free-';
-/** The route id free rides in a world are filed under. */
-export const freeRideId = (world: World) => `${FREE_PREFIX}${world.id}`;
-export const isFreeRide = (routeId: string) => routeId === freeRideId(builtInWorld());
-
-/** Free ride in the built-in world as a Route to pick from the list: from the village, until a place is given to WorldNav.free. */
-export function freeRideRoute(): Route {
-  return WorldNav.free().route();
+/** Free ride in a world as a Route to pick from the list: from its first course's start, until a place is given to WorldNav.free. */
+export function freeRideRoute(world: World): Route {
+  return WorldNav.free(null, null, world).route();
 }
 
 /** Keep at least this much road planned ahead of the rider. */
@@ -249,20 +245,20 @@ export class WorldNav {
     if (!legs) this.extend(0);
   }
 
-  /** A free ride in the built-in world, from a place or (without one) from its first course's start. */
-  static free(from?: WorldPlace | null, access: RoadAccess | null = null): WorldNav {
-    const w = builtInWorld();
+  /** A free ride from a place, in the world it's in, or (without one) from the start of a world's first course. */
+  static free(from?: WorldPlace | null, access: RoadAccess | null = null, world: World = homeWorld()): WorldNav {
     const p = from ? normalisePlace(from) : null;
+    const w = worldById(p?.world) ?? world;
     const nav = new WorldNav(w, null, [p ? { ...p.leg, fromM: p.alongM } : w.courses[0]!.legs[0]!], access);
     nav.update(0);
     return nav;
   }
 
-  /** Navigation for a course of the built-in world, or null for any other route. */
+  /** Navigation for a course or free ride in a world, or null for any other route. */
   static forRoute(route: Route, access: RoadAccess | null = null): WorldNav | null {
-    const w = builtInWorld();
-    if (route.world !== w.id) return null;
-    if (isFreeRide(route.id)) return WorldNav.free(null, access);
+    const w = worldById(route.world);
+    if (!w) return null;
+    if (route.id === freeRideId(w)) return WorldNav.free(null, access, w);
     const c = w.courses.find((x) => x.id === route.id);
     return c ? new WorldNav(w, c, undefined, access) : null;
   }
@@ -653,8 +649,8 @@ export class WorldNav {
 
 /** Rebuild the ride road on another screen from a snapshot's legs. */
 export function navRoute(nav: NavSnapshot): Route | null {
-  const w = builtInWorld();
-  if (nav.world !== w.id || !nav.legs.length) return null;
+  const w = worldById(nav.world);
+  if (!w || !nav.legs.length) return null;
   const c = nav.courseId == null ? null : w.courses.find((x) => x.id === nav.courseId);
   if (c === undefined) return null;
   try {

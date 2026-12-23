@@ -1,6 +1,6 @@
 import type { ReadonlySignal } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { builtInWorld, DEFAULT_LANE, ExploredGrid, LANES, type RiderLook, type Route, type RideSnapshot } from '@neutron/core';
+import { DEFAULT_LANE, ExploredGrid, LANES, type RiderLook, type Route, type RideSnapshot, worldById } from '@neutron/core';
 import { exploration, log, rideGels, myLook, reloadApp, ride, setViewDescriber, snap, standUpPrompt } from '../store.ts';
 import { drawStrip, markerDistances, ProfileView } from './ProfileView.tsx';
 import type { ChaseScene } from './chase/scene.ts';
@@ -58,7 +58,8 @@ export function ChaseView({
         const t0 = performance.now();
         // Mist over what saved rides haven't reached; this ride clears more as it goes.
         const seen = exploration.peek();
-        const explored = seen && !seen.openAll && route.world === builtInWorld().id ? new ExploredGrid(builtInWorld(), seen.ridden, seen.done) : null;
+        const world = worldById(route.world);
+        const explored = seen && !seen.openAll && world ? new ExploredGrid(world, seen.ridden, seen.done) : null;
         scene = new m.ChaseScene(glRef.current!, route, { look: lookRef.current, explored });
         let shownLook = lookRef.current;
         // A course done for the first time on this ride clears its mist straight away.

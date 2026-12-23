@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { pathPose, routePath, atShop, builtInWorld, DEFAULT_PROFILE, freeRideRoute, lockableRoads, RideEngine, roadKey, SHOP_LANE_M, junctionCurves, LOOKS, normaliseLook, normalisePlace, normaliseProfile, riderLook, roadById, seaDepth, shopPlace, unlockedBetween, worldScenery, worldShops, WorldNav, DEFAULT_JERSEY_COLOUR, riverNear } from '../src/index.ts';
+import { pathPose, routePath, atShop, homeWorld, DEFAULT_PROFILE, freeRideRoute, lockableRoads, RideEngine, roadKey, SHOP_LANE_M, junctionCurves, LOOKS, normaliseLook, normalisePlace, normaliseProfile, riderLook, roadById, seaDepth, shopPlace, unlockedBetween, worldScenery, worldShops, WorldNav, DEFAULT_JERSEY_COLOUR, riverNear } from '../src/index.ts';
 
-const world = builtInWorld();
+const world = homeWorld();
 const shops = worldShops(world);
 const shop = (id: string) => shops.find((s) => s.id === id)!;
 
@@ -119,7 +119,7 @@ describe('bike shops', () => {
     const coast = roadById(world, 'coast-road');
     const leg = { road: coast.id, reverse: coast.to !== 'harbour' };
     const nav = WorldNav.free({ v: 2, world: world.id, leg, alongM: Math.round(coast.lengthM - 300), at: 0 });
-    const eng = new RideEngine({ route: freeRideRoute(), profile: DEFAULT_PROFILE, nav, test: 'sim' });
+    const eng = new RideEngine({ route: freeRideRoute(homeWorld()), profile: DEFAULT_PROFILE, nav, test: 'sim' });
     eng.start(0);
     const j = nav.junction(0)!;
     expect(eng.pickWay(j.options.findIndex((o) => o.shop))).toBe(true);
