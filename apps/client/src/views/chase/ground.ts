@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import { seededRandom } from '@neutron/core';
+import type { Grain } from './grain.ts';
 import { inMouth, type JunctionMouth, ROAD_W, type RoadLine } from './roads.ts';
 
 /** The ground stays at least this far below the road's centre-line height. */
@@ -372,7 +373,7 @@ export interface DetailPatch {
   z1: number;
 }
 
-export function groundMesh(g: Ground, lines: RoadLine[], mouths: JunctionMouth[] = [], patches: DetailPatch[] = []): THREE.Mesh {
+export function groundMesh(g: Ground, lines: RoadLine[], mouths: JunctionMouth[] = [], patches: DetailPatch[] = [], grain?: Grain): THREE.Mesh {
   const extent = Math.max(g.maxX - g.minX, g.maxZ - g.minZ);
   const step = Math.max(18, Math.min(60, extent / 280));
   const nx = Math.ceil((g.maxX - g.minX) / step) + 1;
@@ -504,7 +505,9 @@ export function groundMesh(g: Ground, lines: RoadLine[], mouths: JunctionMouth[]
   }
   flat.computeVertexNormals();
   geo.dispose();
-  const mesh = new THREE.Mesh(flat, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  grain?.apply(mat, 'grass');
+  const mesh = new THREE.Mesh(flat, mat);
   mesh.receiveShadow = true;
   return mesh;
 }

@@ -5,6 +5,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ## [Unreleased]
 
 ### Added
+- **3D verges and road surface (NEU-49):** grass tufts, wildflowers and grit grow along the road near the camera and sway in the wind, with heather and rough grass up on the moor. The tarmac has a fine grain and the fields a soft mottle, so speed shows in the ground going by. At High and Ultra only, with more of it at Ultra.
 - **Link to Nucleus (NEU-58):** optional, in **Settings → Nucleus**. Finished rides are sent to Nucleus, a separate health and fitness app you host yourself, and weight, FTP and max heart rate stay the same in both. If Nucleus is away, rides wait and go later. With logins on, each rider has their own link, and rides done signed out aren't sent. See [docs/nucleus.md](docs/nucleus.md).
 - **Optional logins (NEU-20):** each rider can have an account with their own rides, career, Gels and settings. Off unless `NEUTRON_LOGINS=1`, and using Neutron without signing in works as before. The first account has the data already there; others join by invite. See [docs/logins.md](docs/logins.md).
 - **Achievements for full trainer difficulty (NEU-54):** four, for riding the hills at their real steepness: climb the whole way to the pass, go all the way round a course, go round every course in Neutron Valley, and climb 1,000 m in total. They need 100% for the whole climb or lap, in Route mode with the trainer following the hills. A trainer that drops out for under 100 m doesn't spoil it. Rides from before difficulty was saved can't count.

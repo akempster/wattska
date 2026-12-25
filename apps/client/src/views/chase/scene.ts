@@ -34,9 +34,11 @@ import { fieldBoundaries, type Boundaries } from './hedges.ts';
 import { fieldLife, type Fields } from './fields.ts';
 import { GroundShade } from './shade.ts';
 import { Lean } from './lean.ts';
+import { Grain } from './grain.ts';
+import { Verge, vergeLevel } from './verge.ts';
 import { makeCyclist, type Cyclist } from './rider.ts';
 import { QualityGovernor, qualityPref, type DeviceHints, type QualityLevel } from './quality.ts';
-import { type DetailPatch, Ground, groundMesh } from './ground.ts';
+import { type DetailPatch, Ground, groundMesh, MOOR_FROM } from './ground.ts';
 import { LIFT, ROAD_W, roadMeshes, routeLine, worldRoads } from './roads.ts';
 import {
   disposeTree,
@@ -152,6 +154,9 @@ export class ChaseScene {
   private shade!: GroundShade;
   /** The same under the landmarks of the finer detail levels, shown along with them. */
   private finerShade: GroundShade[] = [];
+  /** Grass, flowers and grit by the road's edge, and the fine grain of the ground, near the camera. */
+  private verge!: Verge;
+  private readonly grain = new Grain();
   /** Sheep, cows and hay bales. */
   private fields!: Fields;
   private turbines!: Turbines;
@@ -346,8 +351,8 @@ export class ChaseScene {
     }
     for (const t of scenery?.water.tarns ?? []) patches.push({ cell: 12, x0: t.x - t.r - 90, x1: t.x + t.r + 90, z0: t.z - t.r - 90, z1: t.z + t.r + 90 });
     this.scene.add(
-      groundMesh(this.ground, lines, roads.mouths, patches),
-      roadMeshes(lines, roads.mouths, roads.giveWays, roads.kerbArcs, bridges),
+      groundMesh(this.ground, lines, roads.mouths, patches, this.grain),
+      roadMeshes(lines, roads.mouths, roads.giveWays, roads.kerbArcs, bridges, this.grain),
       this.trees,
       this.furniture,
     );
@@ -383,6 +388,16 @@ export class ChaseScene {
         onRun: (pts, wall) => this.shade.strip(pts, wall ? 0.6 : 1, 1.3, wall ? 0.45 : 0.55),
       });
       this.scene.add(this.boundaries.group);
+      this.verge = new Verge({
+        lines,
+        seed,
+        height,
+        paved: (x, z) => g.paved(x, z),
+        // The bridge has walls in place of verges.
+        skip: (x, z) => !!g.wet?.(x, z) || (g.sand?.(x, z) ?? 0) > 0 || bridges.some((b) => (x - b.x) ** 2 + (z - b.z) ** 2 < (b.r + 1) ** 2) || built.some((l) => (x - l.x) ** 2 + (z - l.z) ** 2 < 100),
+        moorFrom: MOOR_FROM,
+      });
+      this.scene.add(this.verge.group);
       // Sheep, cows and hay bales in the open fields beyond.
       this.fields = fieldLife({
         seed,
@@ -471,6 +486,8 @@ export class ChaseScene {
     const count = q.detail === 3 ? total : Math.round(this.treesHigh * (q.detail === 2 ? 1 : q.detail === 1 ? 0.7 : 0.45));
     for (const c of this.trees.children) if (c instanceof THREE.InstancedMesh) c.count = count;
     this.shade.setTrees(count);
+    this.verge.setLevel(vergeLevel(q.detail));
+    this.grain.show(q.detail >= 2);
     this.fogFar = q.fogFar;
     (this.scene.fog as THREE.Fog).far = q.fogFar * (this.look?.fogFarScale ?? 1);
     this.detailView = [350, 600, 900, 1300][q.detail] ?? 600;
@@ -728,6 +745,7 @@ export class ChaseScene {
     for (const s of [this.shade, ...this.finerShade]) s.update(this.camPos.x, this.camPos.z, SHADE_VIEW_M);
     this.fields.update(this.camPos.x, this.camPos.z, this.detailView);
     this.fields.animate(f.dt);
+    this.verge.update(this.camPos.x, this.camPos.z, this.clock, wind);
     this.birds.update(f.dt, this.camPos, this.ahead.subVectors(this.camLook, this.camPos), (x, z) => this.ground.surfaceAt(x, z), this.look.rain);
 
     // The sun's shadow box follows the rider, centred a little ahead (where the view is), moved in
@@ -811,6 +829,8 @@ export class ChaseScene {
     this.skyTex?.dispose();
     this.rain?.dispose();
     this.turbines.dispose();
+    this.verge.dispose();
+    this.grain.dispose();
     this.flag?.dispose();
     this.birds.dispose();
     this.hills.geometry.dispose();

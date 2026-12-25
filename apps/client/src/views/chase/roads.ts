@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import { exits, junctionCurves, type Leg, type Route, type RoutePath, type World } from '@neutron/core';
+import type { Grain } from './grain.ts';
 
 export const ROAD_W = 6;
 /** The road sits this far above the ground under it so the two never fight. */
@@ -312,10 +313,12 @@ function subLine(l: RoadLine, from: number, to: number): RoadLine | null {
   return { x, z, ele: e, loop: false };
 }
 
-export function roadMeshes(lines: RoadLine[], mouths: JunctionMouth[] = [], giveWays: GiveWay[] = [], kerbArcs: RoadLine[] = [], bridges: { x: number; z: number; r: number }[] = []): THREE.Object3D {
+export function roadMeshes(lines: RoadLine[], mouths: JunctionMouth[] = [], giveWays: GiveWay[] = [], kerbArcs: RoadLine[] = [], bridges: { x: number; z: number; r: number }[] = [], grain?: Grain): THREE.Object3D {
   const group = new THREE.Group();
   const bankM = new THREE.MeshLambertMaterial({ color: '#8fb862', side: THREE.DoubleSide });
   const asphaltM = new THREE.MeshLambertMaterial({ color: '#4a4f57', polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  grain?.apply(asphaltM, 'tarmac');
+  grain?.apply(bankM, 'grass');
   const white = new THREE.MeshBasicMaterial({ color: '#e8e8e8', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const dashes = new THREE.MeshBasicMaterial({ color: '#f0f0f0', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   for (const l of lines) {
