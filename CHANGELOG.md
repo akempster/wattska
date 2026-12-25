@@ -36,6 +36,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - **Reading old data (NEU-34):** it's all in one module now, with a rule in `docs/world.md` on when a change needs a new id and how long old forms are read. Settings a device kept from before setups existed (4 December) are no longer carried over.
 
 ### Fixed
+- **Floating trees in 3D:** trees on ridges and hilltops hung in the air, some of them well above the ground. Every tree now stands on the ground as it's drawn.
 - **3D bridge on Orchard road:** it was built level on a sloping road, so its deck stood over the road at the downhill end and the rider went through it. It now follows the road's slope. Its ends now meet the land too: the banks run right up to it and down to the ground, with stone walls holding them, where the road used to hang in the air.
 - A setup changed while an earlier change was still being saved could go back to the earlier one.
 - **Typing decimals in Settings (NEU-56):** weight, height, drag area and rolling resistance keep the point while you type (a comma works too), and weight is kept to 0.1 kg. An emptied weight box keeps the last weight; it used to be saved as the default. Chainrings and cassette can be typed normally too.

@@ -73,6 +73,14 @@ export function junctions(world: World, g: Ground): THREE.Object3D {
   return group;
 }
 
+/** A tree: where it stands, its size, and a number (0 to 1) its colour and turn come from. */
+export interface TreeSpot {
+  x: number;
+  z: number;
+  s: number;
+  c: number;
+}
+
 /** How many trees High draws for this much road. */
 export const treeTarget = (lengthM: number) => Math.min(12000, Math.round(lengthM * 0.35) + 1500);
 
@@ -81,11 +89,11 @@ export const treeTarget = (lengthM: number) => Math.min(12000, Math.round(length
  * `more` asks for that many times the usual number: the first ones are the same trees as without
  * it, so a level that draws fewer shows exactly the woods it always did.
  */
-export function treeSpots(g: Ground, lengthM: number, seed: number, skip?: (x: number, z: number) => boolean, more = 1): { x: number; y: number; z: number; s: number; c: number }[] {
+export function treeSpots(g: Ground, lengthM: number, seed: number, skip?: (x: number, z: number) => boolean, more = 1): TreeSpot[] {
   // Most trees go where you can see them: within a few hundred metres of the road.
   const want = Math.round(treeTarget(lengthM) * more);
   const rnd = seededRandom(seed ^ 0x5eed);
-  const spots: { x: number; y: number; z: number; s: number; c: number }[] = [];
+  const spots: TreeSpot[] = [];
   for (let tries = 0; spots.length < want && tries < want * 6; tries++) {
     let x: number;
     let z: number;
@@ -105,12 +113,17 @@ export function treeSpots(g: Ground, lengthM: number, seed: number, skip?: (x: n
     if (dist < ROAD_W / 2 + 5 || g.paved(x, z) || g.wet?.(x, z) || skip?.(x, z)) continue;
     // Fewer trees up on the moor, none above the treeline.
     if (h > MOOR_FROM && rnd() < (h - MOOR_FROM) / (TREELINE - MOOR_FROM)) continue;
-    spots.push({ x, y: g.surface?.(x, z) ?? h, z, s: 0.7 + rnd() * 0.9, c: rnd() });
+    spots.push({ x, z, s: 0.7 + rnd() * 0.9, c: rnd() });
   }
   return spots;
 }
 
-export function trees(spots: { x: number; y: number; z: number; s: number; c: number }[]): THREE.Object3D {
+/**
+ * The trees, standing on the ground as it's drawn. Its big flat pieces cut below the modelled
+ * crests, by many metres in places, so the ground mesh has to be built first.
+ */
+export function trees(spots: TreeSpot[], g: Ground): THREE.Object3D {
+  if (!g.surface) throw new Error('Build the ground mesh before planting trees on it');
   const crownGeo = new THREE.ConeGeometry(2.2, 6, 6);
   crownGeo.translate(0, 5.5, 0);
   const trunkGeo = new THREE.CylinderGeometry(0.25, 0.35, 2.6, 5);
@@ -127,7 +140,7 @@ export function trees(spots: { x: number; y: number; z: number; s: number; c: nu
   const palette = ['#2f6b3a', '#3d7d3f', '#2a5e36', '#4a8a45', '#56783a'].map((c) => new THREE.Color(c));
   spots.forEach((p, i) => {
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.c * 6.28);
-    m.compose(v.set(p.x, p.y - 0.3, p.z), q, sc.set(p.s, p.s * (0.85 + p.c * 0.4), p.s));
+    m.compose(v.set(p.x, g.surfaceAt(p.x, p.z) - 0.3, p.z), q, sc.set(p.s, p.s * (0.85 + p.c * 0.4), p.s));
     crowns.setMatrixAt(i, m);
     trunks.setMatrixAt(i, m);
     crowns.setColorAt(i, palette[Math.floor(p.c * palette.length)]!);

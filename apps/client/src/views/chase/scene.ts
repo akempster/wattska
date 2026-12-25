@@ -334,8 +334,6 @@ export class ChaseScene {
     const noTrees = (x: number, z: number) => shops.some((l) => Math.hypot(l.x - x, l.z - z) < 32) || inOrchard(x, z);
     // Half as many trees again for Ultra; the levels below draw the first of them, as they always did.
     const spots = treeSpots(this.ground, roadLen, seed, scenery ? noTrees : undefined, ULTRA_TREES);
-    this.trees = trees(spots);
-    this.treesHigh = Math.min(this.trees.userData.total as number, treeTarget(roadLen));
     // Finer ground round the bridge and the mill, so the river shows under the road.
     const patches: DetailPatch[] = [];
     const bridges: BridgeSpan[] = [];
@@ -355,8 +353,12 @@ export class ChaseScene {
       patches.push({ cell: 12, x0: Math.min(...xs) - 80, x1: Math.max(...xs) + 80, z0: Math.min(...zs) - 80, z1: Math.max(...zs) + 80 });
     }
     for (const t of scenery?.water.tarns ?? []) patches.push({ cell: 12, x0: t.x - t.r - 90, x1: t.x + t.r + 90, z0: t.z - t.r - 90, z1: t.z + t.r + 90 });
+    const land = groundMesh(this.ground, lines, roads.mouths, patches, this.grain);
+    // Planted once the ground is there to stand on.
+    this.trees = trees(spots, this.ground);
+    this.treesHigh = Math.min(this.trees.userData.total as number, treeTarget(roadLen));
     this.scene.add(
-      groundMesh(this.ground, lines, roads.mouths, patches, this.grain),
+      land,
       roadMeshes(lines, roads.mouths, roads.giveWays, roads.kerbArcs, bridges, this.grain),
       this.trees,
       this.furniture,
