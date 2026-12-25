@@ -35,6 +35,7 @@ import { fieldLife, type Fields } from './fields.ts';
 import { GroundShade } from './shade.ts';
 import { Lean } from './lean.ts';
 import { Grain } from './grain.ts';
+import { WaterLook } from './water.ts';
 import { Verge, vergeLevel } from './verge.ts';
 import { makeCyclist, type Cyclist } from './rider.ts';
 import { QualityGovernor, qualityPref, type DeviceHints, type QualityLevel } from './quality.ts';
@@ -157,6 +158,8 @@ export class ChaseScene {
   /** Grass, flowers and grit by the road's edge, and the fine grain of the ground, near the camera. */
   private verge!: Verge;
   private readonly grain = new Grain();
+  /** The sea, the river and the tarns. */
+  private readonly water = new WaterLook();
   /** Sheep, cows and hay bales. */
   private fields!: Fields;
   private turbines!: Turbines;
@@ -437,7 +440,7 @@ export class ChaseScene {
     }
     if (scenery) {
       const g = this.ground;
-      this.scenery = sceneryMeshes(scenery, (x, z) => g.surfaceAt(x, z), { minX: g.minX, maxX: g.maxX }, ROAD_W, worldShops(world!));
+      this.scenery = sceneryMeshes(scenery, (x, z) => g.surfaceAt(x, z), { minX: g.minX, maxX: g.maxX }, ROAD_W, worldShops(world!), this.water);
       for (const lv of [1, 2]) {
         const shade = new GroundShade((x, z) => g.surfaceAt(x, z));
         shadeLandmarks(scenery.landmarks, lv, shade);
@@ -575,6 +578,7 @@ export class ChaseScene {
     this.sun.color.set(l.sunColour);
     this.sun.intensity = l.sunIntensity;
     this.sun.shadow.intensity = l.shadow;
+    this.water.sky(l, this.sunDir);
     this.hemi.color.set(l.hemiSky);
     this.hemi.groundColor.set(l.hemiGround);
     this.hemi.intensity = l.hemiIntensity;
@@ -648,6 +652,7 @@ export class ChaseScene {
     const wind = 1 + 0.6 * (1 - (this.look?.disc ?? 1)) + 0.5 * (this.look?.rain ?? 0);
     this.turbines.update(f.dt, wind);
     this.flag?.update(this.clock, wind);
+    this.water.update(this.clock, wind);
     const dpr = Math.min(this.dprCap, window.devicePixelRatio || 1);
     if (this.canvas.width !== Math.round(w * dpr) || this.canvas.height !== Math.round(h * dpr)) {
       this.renderer.setPixelRatio(dpr);
@@ -831,6 +836,7 @@ export class ChaseScene {
     this.turbines.dispose();
     this.verge.dispose();
     this.grain.dispose();
+    this.water.dispose();
     this.flag?.dispose();
     this.birds.dispose();
     this.hills.geometry.dispose();

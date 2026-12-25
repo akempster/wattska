@@ -20,8 +20,7 @@ export interface Water {
   river: { x: number; z: number; level: number }[];
   /** River width (m). */
   riverW: number;
-  /** Where the river passes under a road. */
-  /** `grade`: the road's slope along `heading`, which the bridge follows. */
+  /** Where the river passes under a road. `grade`: the road's slope along `heading`, which the bridge follows. */
   bridge: { x: number; z: number; heading: number; ele: number; grade: number; road: string } | null;
   /** Small mountain lakes: centre, radius (m) and surface height. */
   tarns: { x: number; z: number; r: number; level: number }[];

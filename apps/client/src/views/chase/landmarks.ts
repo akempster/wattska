@@ -6,6 +6,7 @@
  * the finer ones on a struggling device.
  */
 import * as THREE from 'three';
+import { NO_SURF, WATER_AT, type WaterLook } from './water.ts';
 import { type GroundShade, rising, shadeByHeight } from './shade.ts';
 import { coastZAt, riverNear, seaDepth, tarnNear, type Landmark, type LandmarkKind, type Scenery, type Shop, type Water } from '@neutron/core';
 
@@ -132,8 +133,8 @@ function instanced(items: Landmark[], heightAt: HeightAt, detail: THREE.Group[],
   }
 }
 
-function seaMesh(w: Water, minX: number, maxX: number): THREE.Mesh {
-  // Facets near the shore catch the light; a few big quads further out.
+function seaMesh(w: Water, minX: number, maxX: number, look: WaterLook): THREE.Mesh {
+  // Small pieces near the shore; a few big quads further out.
   const step = 60;
   const x0 = Math.max(w.coastX0, minX - 6000);
   const x1 = Math.min(w.coastX0 + (w.coastZ.length - 1) * 50, maxX + 6000);
@@ -141,9 +142,9 @@ function seaMesh(w: Water, minX: number, maxX: number): THREE.Mesh {
   const rows = [-40, 0, 60, 140, 260, 420, 650, 1000, 1600, 2600, 4500, 9000, 20000];
   const pos: number[] = [];
   const col: number[] = [];
+  const at: number[] = [];
   const base = new THREE.Color('#3f86ad');
   const deep = new THREE.Color('#2d6e96');
-  const c = new THREE.Color();
   let seed = 11;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const grid: [number, number, number][][] = [];
@@ -166,25 +167,30 @@ function seaMesh(w: Water, minX: number, maxX: number): THREE.Mesh {
         [a, d, b],
         [b, d, e],
       ]) {
-        c.copy(base).lerp(deep, Math.min(1, r / 8)).offsetHSL(0, 0, (rnd() - 0.5) * 0.04);
         for (const p of tri) {
+          const out = p[2] - coastZAt(w, p[0]);
+          const c = base.clone().lerp(deep, Math.max(0, Math.min(1, out / 1600)));
           pos.push(p[0], p[1], p[2]);
           col.push(c.r, c.g, c.b);
+          at.push(p[0], p[2], out);
         }
       }
     }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute(WATER_AT, new THREE.Float32BufferAttribute(at, 3));
   g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+  const m = new THREE.Mesh(g, look.material({ vertexColors: true, chop: 1, flow: 0 }));
   m.receiveShadow = true;
   return m;
 }
 
-function riverMesh(w: Water): THREE.Mesh {
+function riverMesh(w: Water, look: WaterLook): THREE.Mesh {
   const r = w.river;
   const pos: number[] = [];
+  const at: number[] = [];
+  let along = 0;
   const idx: number[] = [];
   for (let i = 0; i < r.length; i++) {
     const a = r[Math.max(0, i - 1)]!;
@@ -196,13 +202,16 @@ function riverMesh(w: Water): THREE.Mesh {
     const half = (w.riverW / 2) * (1 + Math.max(0, (i - r.length + 15) / 15) * 2);
     const p = r[i]!;
     pos.push(p.x - nx * half, p.level, p.z - nz * half, p.x + nx * half, p.level, p.z + nz * half);
+    if (i) along += Math.hypot(p.x - r[i - 1]!.x, p.z - r[i - 1]!.z);
+    at.push(-half, along, NO_SURF, half, along, NO_SURF);
     if (i) idx.push(2 * i - 2, 2 * i, 2 * i - 1, 2 * i - 1, 2 * i, 2 * i + 1);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
-  const m = new THREE.Mesh(g, mat('#4b93b8', { side: THREE.DoubleSide }));
+  g.setAttribute(WATER_AT, new THREE.Float32BufferAttribute(at, 3));
+  const m = new THREE.Mesh(g, look.material({ colour: '#4b93b8', chop: 0.55, flow: 1.4 }));
   m.receiveShadow = true;
   return m;
 }
@@ -415,20 +424,22 @@ function harbourMeshes(items: Landmark[], heightAt: HeightAt, w: Water, disposab
   return { group, boats };
 }
 
-export function sceneryMeshes(s: Scenery, heightAt: HeightAt, bounds: { minX: number; maxX: number }, roadW: number, shops: readonly Shop[]): SceneryMeshes {
+export function sceneryMeshes(s: Scenery, heightAt: HeightAt, bounds: { minX: number; maxX: number }, roadW: number, shops: readonly Shop[], look: WaterLook): SceneryMeshes {
   const group = new THREE.Group();
   const detail: [THREE.Group, THREE.Group, THREE.Group] = [new THREE.Group(), new THREE.Group(), new THREE.Group()];
   group.add(...detail);
   const disposables: { dispose(): void }[] = [];
-  const sea = seaMesh(s.water, bounds.minX, bounds.maxX);
-  const river = riverMesh(s.water);
+  const sea = seaMesh(s.water, bounds.minX, bounds.maxX, look);
+  const river = riverMesh(s.water, look);
   disposables.push(sea.geometry, sea.material as THREE.Material, river.geometry, river.material as THREE.Material);
   group.add(sea, river);
   if (s.water.bridge) group.add(bridgeMesh(s.water, roadW, disposables));
   for (const t of s.water.tarns) {
-    // Dark and still: a hill lake reflects the sky less than the open sea.
+    // Dark and still: a hill lake, sheltered, with small ripples.
     const g = new THREE.CircleGeometry(t.r + 2, 48).rotateX(-Math.PI / 2);
-    const m = mat('#3f7896');
+    const p = g.getAttribute('position');
+    g.setAttribute(WATER_AT, new THREE.Float32BufferAttribute(Array.from({ length: p.count }, (_, i) => [p.getX(i), p.getZ(i), NO_SURF]).flat(), 3));
+    const m = look.material({ colour: '#33667f', chop: 0.3, flow: 0 });
     disposables.push(g, m);
     const lake = new THREE.Mesh(g, m);
     lake.position.set(t.x, t.level, t.z);
