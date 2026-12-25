@@ -16,6 +16,16 @@ describe('Neutron Valley scenery', () => {
     expect(coastZAt(s.water, hb.x) - hb.z).toBeLessThan(250);
   });
 
+  it('has a bridge on the slope of its road, so its deck stays under the wheels from end to end', () => {
+    const b = s.water.bridge!;
+    const near = world.roads.find((r) => r.id === b.road)!.pts.filter((p) => Math.hypot(p.x - b.x, p.z - b.z) < 20);
+    expect(near.length).toBeGreaterThan(2);
+    for (const p of near) {
+      const along = (p.x - b.x) * Math.cos(b.heading) + (p.z - b.z) * Math.sin(b.heading);
+      expect(Math.abs(b.ele + b.grade * along - p.ele)).toBeLessThan(0.05); // the slab is 5 cm down
+    }
+  });
+
   it('has a river that meets a road only at its bridge, flows downhill and ends in the sea', () => {
     const b = s.water.bridge!;
     expect(b).not.toBeNull();

@@ -21,7 +21,8 @@ export interface Water {
   /** River width (m). */
   riverW: number;
   /** Where the river passes under a road. */
-  bridge: { x: number; z: number; heading: number; ele: number; road: string } | null;
+  /** `grade`: the road's slope along `heading`, which the bridge follows. */
+  bridge: { x: number; z: number; heading: number; ele: number; grade: number; road: string } | null;
   /** Small mountain lakes: centre, radius (m) and surface height. */
   tarns: { x: number; z: number; r: number; level: number }[];
 }
@@ -242,6 +243,7 @@ function valleyWater(world: World): { water: Water; crossAt: number; roadDist: (
           z: a.z + (b.z - a.z) * hit.u,
           heading: Math.atan2(b.z - a.z, b.x - a.x),
           ele: a.ele + (b.ele - a.ele) * hit.u,
+          grade: (b.ele - a.ele) / Math.hypot(b.x - a.x, b.z - a.z),
           road: r.id,
         };
         crossAt = i;

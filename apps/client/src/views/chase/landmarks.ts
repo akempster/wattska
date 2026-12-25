@@ -207,7 +207,7 @@ function riverMesh(w: Water): THREE.Mesh {
   return m;
 }
 
-/** Stone parapets either side of the road where it crosses the river, and piers in the water. */
+/** Stone parapets either side of the road where it crosses the river, and piers in the water. All on the road's slope. */
 function bridgeMesh(w: Water, roadW: number, disposables: { dispose(): void }[]): THREE.Group {
   const b = w.bridge!;
   const group = new THREE.Group();
@@ -216,10 +216,11 @@ function bridgeMesh(w: Water, roadW: number, disposables: { dispose(): void }[])
   const pierGeo = new THREE.BoxGeometry(2.2, 1, roadW + 1.4);
   disposables.push(stone, wallGeo, pierGeo);
   const level = riverNear(w, b.x, b.z).level;
+  const slope = Math.atan(b.grade);
   for (const side of [-1, 1]) {
     const wall = new THREE.Mesh(wallGeo, stone);
     wall.position.set(b.x - Math.sin(b.heading) * (roadW / 2 + 0.35) * side, b.ele + 0.6, b.z + Math.cos(b.heading) * (roadW / 2 + 0.35) * side);
-    wall.rotation.y = -b.heading;
+    wall.rotation.set(0, -b.heading, slope);
     wall.castShadow = true;
     group.add(wall);
   }
@@ -227,11 +228,11 @@ function bridgeMesh(w: Water, roadW: number, disposables: { dispose(): void }[])
   const deck = new THREE.Mesh(new THREE.BoxGeometry(34, 0.8, roadW + 1.4), stone);
   disposables.push(deck.geometry);
   deck.position.set(b.x, b.ele - 0.45, b.z);
-  deck.rotation.y = -b.heading;
+  deck.rotation.set(0, -b.heading, slope);
   group.add(deck);
   for (const along of [-9, 9]) {
     const pier = new THREE.Mesh(pierGeo, stone);
-    const hgt = b.ele - level + 1.5;
+    const hgt = b.ele + b.grade * along - 0.4 - level + 1.5; // up into the slab
     pier.scale.y = hgt;
     pier.position.set(b.x + Math.cos(b.heading) * along, level - 1.5 + hgt / 2, b.z + Math.sin(b.heading) * along);
     pier.rotation.y = -b.heading;
