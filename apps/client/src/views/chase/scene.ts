@@ -23,7 +23,7 @@ import {
   worldScenery,
   worldShops,
 } from '@neutron/core';
-import { bank, carveForWater, sceneryMeshes, shadeLandmarks, wet, type SceneryMeshes } from './landmarks.ts';
+import { bank, BRIDGE_HALF, carveForWater, sceneryMeshes, shadeLandmarks, wet, type SceneryMeshes } from './landmarks.ts';
 import { distantHills, type HillsOptions } from './hills.ts';
 import { Rain } from './rain.ts';
 import { turbineSites, turbines, type Turbines } from './turbines.ts';
@@ -40,7 +40,7 @@ import { Verge, vergeLevel } from './verge.ts';
 import { makeCyclist, type Cyclist } from './rider.ts';
 import { QualityGovernor, qualityPref, type DeviceHints, type QualityLevel } from './quality.ts';
 import { type DetailPatch, Ground, groundMesh, MOOR_FROM } from './ground.ts';
-import { LIFT, ROAD_W, roadMeshes, routeLine, worldRoads } from './roads.ts';
+import { type BridgeSpan, LIFT, ROAD_W, roadMeshes, routeLine, worldRoads } from './roads.ts';
 import {
   disposeTree,
   furniture,
@@ -60,6 +60,8 @@ export {
   LIFT,
   type Marks,
   ROAD_W,
+  besideBridges,
+  DEEP_BANK_M,
   type RoadLine,
   routeLine,
   worldLines,
@@ -336,14 +338,14 @@ export class ChaseScene {
     this.treesHigh = Math.min(this.trees.userData.total as number, treeTarget(roadLen));
     // Finer ground round the bridge and the mill, so the river shows under the road.
     const patches: DetailPatch[] = [];
-    const bridges: { x: number; z: number; r: number }[] = [];
+    const bridges: BridgeSpan[] = [];
     const br = scenery?.water.bridge;
     if (br) {
       const mill = scenery!.landmarks.find((l) => l.kind === 'mill');
       const xs = [br.x, mill?.x ?? br.x];
       const zs = [br.z, mill?.z ?? br.z];
       patches.push({ x0: Math.min(...xs) - 90, x1: Math.max(...xs) + 90, z0: Math.min(...zs) - 90, z1: Math.max(...zs) + 90 });
-      bridges.push({ x: br.x, z: br.z, r: 17 });
+      bridges.push({ x: br.x, z: br.z, r: BRIDGE_HALF });
     }
     // Finer ground where roads wind close together (the hairpins' slope) and round a tarn's shore.
     for (const r of world?.roads ?? []) {

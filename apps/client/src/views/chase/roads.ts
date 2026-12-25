@@ -257,8 +257,41 @@ function roadStrip(l: RoadLine, width: number, off: number, lift: number, every 
   return geo;
 }
 
+/** A bridge: its middle, and half its length (m). */
+export interface BridgeSpan {
+  x: number;
+  z: number;
+  r: number;
+}
+/** Banks go down 4 m, but this far (m) by a bridge, where the ground drops to the river. */
+const BANK_M = 4;
+export const DEEP_BANK_M = 9;
+/** How near a bridge's end the deep banks start (m). */
+const DEEP_NEAR_M = 45;
+
+/** The parts of a line's banks up to a bridge and on from it: the bridge itself has none. */
+export function besideBridges(l: RoadLine, bridges: BridgeSpan[]): RoadLine[] {
+  if (l.loop) return [l];
+  for (const b of bridges) {
+    let s = 0;
+    let best = { d: Infinity, at: 0 };
+    for (let i = 1; i < l.x.length; i++) {
+      const dx = l.x[i]! - l.x[i - 1]!;
+      const dz = l.z[i]! - l.z[i - 1]!;
+      const len = Math.hypot(dx, dz);
+      const t = Math.max(0, Math.min(1, ((b.x - l.x[i - 1]!) * dx + (b.z - l.z[i - 1]!) * dz) / (len * len || 1)));
+      const d = Math.hypot(l.x[i - 1]! + dx * t - b.x, l.z[i - 1]! + dz * t - b.z);
+      if (d < best.d) best = { d, at: s + len * t };
+      s += len;
+    }
+    if (best.d > ROAD_W) continue; // another road's bridge
+    return [subLine(l, 0, s - (best.at - b.r)), subLine(l, best.at + b.r, 0)].flatMap((p) => (p ? besideBridges(p, bridges.filter((o) => o !== b)) : []));
+  }
+  return [l];
+}
+
 /** Grass banks falling away from both road edges, so where the ground was sunk the road doesn't float. */
-function verges(l: RoadLine, skip?: (x: number, z: number) => boolean): THREE.BufferGeometry {
+function verges(l: RoadLine, bridges: BridgeSpan[]): THREE.BufferGeometry {
   const n = l.x.length;
   const count = l.loop ? n + 1 : n;
   const pos: number[] = [];
@@ -272,9 +305,10 @@ function verges(l: RoadLine, skip?: (x: number, z: number) => boolean): THREE.Bu
     const rz = Math.cos(h);
     const y = l.ele[i]!;
     // Four points across: outer-left, left edge, right edge, outer-right.
-    for (const [o, dy] of [[-(ROAD_W / 2 + 4), -4], [-ROAD_W / 2, LIFT - 0.02], [ROAD_W / 2, LIFT - 0.02], [ROAD_W / 2 + 4, -4]] as const)
+    const down = bridges.some((b) => Math.hypot(l.x[i]! - b.x, l.z[i]! - b.z) < b.r + DEEP_NEAR_M) ? DEEP_BANK_M : BANK_M;
+    for (const [o, dy] of [[-(ROAD_W / 2 + down), -down], [-ROAD_W / 2, LIFT - 0.02], [ROAD_W / 2, LIFT - 0.02], [ROAD_W / 2 + down, -down]] as const)
       pos.push(l.x[i]! + rx * o, y + dy, l.z[i]! + rz * o);
-    if (k > 0 && !skip?.(l.x[i]!, l.z[i]!)) {
+    if (k > 0) {
       const p = (k - 1) * 4;
       const q = k * 4;
       idx.push(p, q, p + 1, p + 1, q, q + 1, p + 2, q + 2, p + 3, p + 3, q + 2, q + 3);
@@ -313,7 +347,7 @@ function subLine(l: RoadLine, from: number, to: number): RoadLine | null {
   return { x, z, ele: e, loop: false };
 }
 
-export function roadMeshes(lines: RoadLine[], mouths: JunctionMouth[] = [], giveWays: GiveWay[] = [], kerbArcs: RoadLine[] = [], bridges: { x: number; z: number; r: number }[] = [], grain?: Grain): THREE.Object3D {
+export function roadMeshes(lines: RoadLine[], mouths: JunctionMouth[] = [], giveWays: GiveWay[] = [], kerbArcs: RoadLine[] = [], bridges: BridgeSpan[] = [], grain?: Grain): THREE.Object3D {
   const group = new THREE.Group();
   const bankM = new THREE.MeshLambertMaterial({ color: '#8fb862', side: THREE.DoubleSide });
   const asphaltM = new THREE.MeshLambertMaterial({ color: '#4a4f57', polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
@@ -326,10 +360,11 @@ export function roadMeshes(lines: RoadLine[], mouths: JunctionMouth[] = [], give
     if (!body) continue;
     const banked = l.trimBanks ? subLine(body, l.trimBanks[0], l.trimBanks[1]) : body;
     if (l.banks !== false && banked) {
-      const overWater = bridges.length ? (x: number, z: number) => bridges.some((b) => Math.hypot(x - b.x, z - b.z) < b.r) : undefined;
-      const bank = new THREE.Mesh(verges(banked, overWater), bankM);
-      bank.receiveShadow = true;
-      group.add(bank);
+      for (const part of besideBridges(banked, bridges)) {
+        const bank = new THREE.Mesh(verges(part, bridges), bankM);
+        bank.receiveShadow = true;
+        group.add(bank);
+      }
     }
     const asphalt = new THREE.Mesh(roadStrip(body, ROAD_W, 0, LIFT), asphaltM);
     asphalt.receiveShadow = true;

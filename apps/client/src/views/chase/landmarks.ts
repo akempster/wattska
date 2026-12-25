@@ -6,6 +6,7 @@
  * the finer ones on a struggling device.
  */
 import * as THREE from 'three';
+import { DEEP_BANK_M } from './roads.ts';
 import { NO_SURF, WATER_AT, type WaterLook } from './water.ts';
 import { type GroundShade, rising, shadeByHeight } from './shade.ts';
 import { coastZAt, riverNear, seaDepth, tarnNear, type Landmark, type LandmarkKind, type Scenery, type Shop, type Water } from '@neutron/core';
@@ -216,12 +217,15 @@ function riverMesh(w: Water, look: WaterLook): THREE.Mesh {
   return m;
 }
 
+/** Half the bridge's length (m). */
+export const BRIDGE_HALF = 17;
+
 /** Stone parapets either side of the road where it crosses the river, and piers in the water. All on the road's slope. */
 function bridgeMesh(w: Water, roadW: number, disposables: { dispose(): void }[]): THREE.Group {
   const b = w.bridge!;
   const group = new THREE.Group();
   const stone = mat('#a99f8b');
-  const wallGeo = new THREE.BoxGeometry(34, 1.1, 0.5);
+  const wallGeo = new THREE.BoxGeometry(2 * BRIDGE_HALF, 1.1, 0.5);
   const pierGeo = new THREE.BoxGeometry(2.2, 1, roadW + 1.4);
   disposables.push(stone, wallGeo, pierGeo);
   const level = riverNear(w, b.x, b.z).level;
@@ -234,11 +238,29 @@ function bridgeMesh(w: Water, roadW: number, disposables: { dispose(): void }[])
     group.add(wall);
   }
   // Under the deck: a slab, and piers down to the water.
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(34, 0.8, roadW + 1.4), stone);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(2 * BRIDGE_HALF, 0.8, roadW + 1.4), stone);
   disposables.push(deck.geometry);
   deck.position.set(b.x, b.ele - 0.45, b.z);
   deck.rotation.set(0, -b.heading, slope);
   group.add(deck);
+  // At each end a wall across the bank, as wide as the bank is all the way down: it holds the earth back.
+  const half = roadW / 2;
+  const end = new THREE.Shape([
+    new THREE.Vector2(-half - 0.7, -0.1),
+    new THREE.Vector2(half + 0.7, -0.1),
+    new THREE.Vector2(half + 0.7 + DEEP_BANK_M, -DEEP_BANK_M),
+    new THREE.Vector2(-half - 0.7 - DEEP_BANK_M, -DEEP_BANK_M),
+  ]);
+  const endGeo = new THREE.ExtrudeGeometry(end, { depth: 1.2, bevelEnabled: false }).translate(0, 0, -0.6).rotateY(Math.PI / 2);
+  disposables.push(endGeo);
+  for (const side of [-1, 1]) {
+    const along = side * (BRIDGE_HALF - 0.5);
+    const w = new THREE.Mesh(endGeo, stone);
+    w.position.set(b.x + Math.cos(b.heading) * along, b.ele + b.grade * along, b.z + Math.sin(b.heading) * along);
+    w.rotation.y = -b.heading;
+    w.castShadow = w.receiveShadow = true;
+    group.add(w);
+  }
   for (const along of [-9, 9]) {
     const pier = new THREE.Mesh(pierGeo, stone);
     const hgt = b.ele + b.grade * along - 0.4 - level + 1.5; // up into the slab
