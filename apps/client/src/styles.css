@@ -73,6 +73,41 @@ nav .status {
   gap: 8px;
   align-items: center;
 }
+/* Too narrow for one line: the name and status above, every page in a row below. */
+@media (max-width: 820px) {
+  nav {
+    flex-wrap: wrap;
+    gap: 2px 1px;
+    padding-bottom: 4px;
+  }
+  nav .brand {
+    flex: 0 0 90px;
+    margin-right: 0;
+    padding-block: 2px;
+  }
+  nav .status {
+    order: 1;
+    flex: 1 1 calc(100% - 91px); /* the rest of the line */
+    min-width: 0;
+    justify-content: flex-end;
+  }
+  nav .status a {
+    padding-block: 2px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  nav .status > span {
+    flex: none;
+  }
+  nav > a:not(.brand) {
+    order: 2;
+    flex: 1 1 auto;
+    padding: 9px 0;
+    text-align: center;
+    font-size: 14px;
+  }
+}
 .dot {
   width: 10px;
   height: 10px;
