@@ -10,6 +10,38 @@ import { log } from './log.ts';
 import { refreshCareer, rememberRide } from './rewards.ts';
 import { finished, type FinishedRide, recovery, ride } from './state.ts';
 
+/** The ride as last kept in case of a crash (rides.ts writes it every 10 s). */
+const CRASH_COPY = 'active-ride';
+
+/** What goes to the server with a ride's file. Kept beside it, each under `pending-<name>:<id>`. */
+type Details = Partial<Record<(typeof DETAILS)[number], string>>;
+const DETAILS = ['name', 'route', 'sections', 'difficulty', 'signedout'] as const;
+
+const detailsOf = (r: RideRecord): Details => ({
+  name: rideName(r),
+  // Workout rides don't count as rides of the route (for ghosts).
+  route: r.workout ? undefined : r.routeId,
+  sections: !r.workout && r.sections?.length ? encodeSections(r.sections) : undefined,
+  difficulty: r.difficulty?.length ? encodeDifficulty(r.difficulty) : undefined,
+  signedout: r.signedOut ? '1' : undefined,
+});
+
+/** Store a finished ride in the crash copy's place, in one step. If this device can't, the crash copy stays. */
+async function store(put: Record<string, unknown>): Promise<boolean> {
+  try {
+    await kv.change(put, [CRASH_COPY]);
+    return true;
+  } catch (e) {
+    log(`this device could not store the ride: ${(e as Error).message}`);
+    return false;
+  }
+}
+
+/** The server has a ride this device couldn't store: its crash copy would only make a second one. */
+async function dropCrashCopy(): Promise<void> {
+  if (finished.value?.unstored && finished.value.upload === 'ok') await kv.del(CRASH_COPY);
+}
+
 export async function saveRecord(record: RideRecord): Promise<void> {
   if (record.test) return saveTestRide(record);
   const fit = encodeFit(record, { software: BUILD.version });
@@ -17,40 +49,34 @@ export async function saveRecord(record: RideRecord): Promise<void> {
   if (!check.ok) log(`warning: FIT self-check failed: ${check.errors.join('; ')}`);
   const ftpEstimate = ftpTestEstimate(record.workout?.id, record.samples.map((s) => s.powerW ?? 0), clockS(record.samples));
   const hrPeak = peakHr(record.samples.map((s) => s.heartRateBpm));
-  const fin: FinishedRide = { record, fit, upload: 'pending', ftpEstimate, hrPeak };
-  await kv.set(`pending-name:${record.id}`, rideName(record));
-  // Workout rides don't count as rides of the route (for ghosts).
-  if (!record.workout) await kv.set(`pending-route:${record.id}`, record.routeId);
-  if (!record.workout && record.sections?.length) await kv.set(`pending-sections:${record.id}`, encodeSections(record.sections));
-  if (record.difficulty?.length) await kv.set(`pending-difficulty:${record.id}`, encodeDifficulty(record.difficulty));
-  if (record.signedOut) await kv.set(`pending-signedout:${record.id}`, '1');
+  const details = detailsOf(record);
+  const kept = Object.fromEntries(DETAILS.map((k) => [`pending-${k}:${record.id}`, details[k]]));
+  const stored = await store({ ...kept, [`pending-upload:${record.id}`]: fit });
+  const fin: FinishedRide = { record, fit, upload: 'pending', ftpEstimate, hrPeak, unstored: !stored };
   finished.value = fin;
-  await rememberRide(record);
+  await rememberRide(record).catch((e: Error) => log(`career not kept for offline: ${e.message}`));
   // The journey moves on only with a saved ride: not a discarded one, nor a test ride.
   if (record.place && record.place.at >= (worldPlace.value?.at ?? 0)) {
     keepPlace(record.place);
     void syncPlace();
   }
-  await kv.set(`pending-upload:${record.id}`, fit);
-  await uploadPending(record.id, fit);
+  await uploadPending(record.id, fit, details);
+  await dropCrashCopy();
 }
 
-export async function uploadPending(id: string, fit: Uint8Array): Promise<void> {
+async function keptDetails(id: string): Promise<Details> {
+  const d: Details = {};
+  for (const k of DETAILS) d[k] = await kv.get<string>(`pending-${k}:${id}`);
+  return d;
+}
+
+export async function uploadPending(id: string, fit: Uint8Array, details?: Details): Promise<void> {
   try {
-    const name = await kv.get<string>(`pending-name:${id}`);
-    const routeId = await kv.get<string>(`pending-route:${id}`);
-    const sections = await kv.get<string>(`pending-sections:${id}`);
-    const difficulty = await kv.get<string>(`pending-difficulty:${id}`);
-    const signedOut = await kv.get<string>(`pending-signedout:${id}`);
+    const { name, route: routeId, sections, difficulty, signedout: signedOut } = details ?? (await keptDetails(id));
     const start = decodeFit(fit).startTime;
     const tz = start ? String(tzMinAt(Date.parse(start))) : null;
     const res = await api.uploadRide(fit, { name, route: routeId, sections, difficulty, tz, signedOut });
-    await kv.del(`pending-upload:${id}`);
-    await kv.del(`pending-name:${id}`);
-    await kv.del(`pending-route:${id}`);
-    await kv.del(`pending-sections:${id}`);
-    await kv.del(`pending-difficulty:${id}`);
-    await kv.del(`pending-signedout:${id}`);
+    await kv.change({}, ['upload', ...DETAILS].map((k) => `pending-${k}:${id}`));
     if (routeId && ghostOffers.value?.routeId === routeId) ghostOffers.value = null; // a new best or last ride
     if (finished.value?.record.id === id)
       finished.value = { ...finished.value, upload: 'ok', serverId: res.ride.id, pbs: res.pbs, career: res.career, earned: res.earned, joins: res.joins };
@@ -72,9 +98,11 @@ export async function uploadPending(id: string, fit: Uint8Array): Promise<void> 
  * offer an FTP or max HR from made-up numbers.
  */
 async function saveTestRide(record: RideRecord): Promise<void> {
-  finished.value = { record, fit: encodeFit(record, { software: BUILD.version }), upload: 'pending' };
-  await kv.set(`pending-test:${record.id}`, record);
+  const fit = encodeFit(record, { software: BUILD.version });
+  const stored = await store({ [`pending-test:${record.id}`]: record });
+  finished.value = { record, fit, upload: 'pending', unstored: !stored };
   await uploadTestRide(record);
+  await dropCrashCopy();
 }
 
 export async function uploadTestRide(record: RideRecord): Promise<void> {
@@ -116,11 +144,10 @@ export async function saveRecovered(): Promise<void> {
   const r = recovery.value;
   if (!r) return;
   recovery.value = null;
-  await kv.del('active-ride');
   await saveRecord(r);
 }
 
 export async function discardRecovered(): Promise<void> {
   recovery.value = null;
-  await kv.del('active-ride');
+  await kv.del(CRASH_COPY);
 }

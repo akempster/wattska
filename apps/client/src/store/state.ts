@@ -76,6 +76,8 @@ export interface FinishedRide {
   hrPeak?: number | null;
   upload: 'pending' | 'ok' | 'error' | 'offline';
   error?: string;
+  /** This device couldn't store it: until the server has it, this page holds the only whole copy. */
+  unstored?: boolean;
   serverId?: string;
   /** The ride just before it, if they could be joined; true once they are. */
   joins?: JoinOffer | null;

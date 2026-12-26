@@ -288,11 +288,11 @@ export async function finishRide(): Promise<void> {
     t.send({ kind: 'sim', params: { grade: 0, crr: 0.004, cw: 0.2, windMs: 0 } }).catch(() => {});
   ride.value = null;
   snap.value = null;
-  await kv.del('active-ride');
   void sendRideTrace(record.id);
   if (record.samples.length < 10 && !record.markers?.length) {
     log('ride too short to save (under 10 s)');
+    await kv.del('active-ride');
     return;
   }
-  await saveRecord(record);
+  await saveRecord(record); // takes the place of the crash copy
 }

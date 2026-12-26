@@ -140,7 +140,7 @@ export function Finished() {
       )}
       <p class="hint">
         Server:{' '}
-        {f.upload === 'ok' ? (test ? 'saved with the test rides ✓' : 'saved ✓') : f.upload === 'pending' ? 'uploading…' : `not saved yet (${f.error}); will retry on next start`}
+        {f.upload === 'ok' ? (test ? 'saved with the test rides ✓' : 'saved ✓') : f.upload === 'pending' ? 'uploading…' : f.unstored ? `not saved yet (${f.error}), and this device couldn’t store the ride: download the file below before leaving` : `not saved yet (${f.error}); will retry on next start`}
       </p>
       <div class="btns">
         <button class="primary" onClick={() => downloadBytes(f.fit, name, 'application/vnd.ant.fit')}>
