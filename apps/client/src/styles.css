@@ -297,9 +297,29 @@ table.rides td {
   white-space: nowrap;
 }
 @media (max-width: 640px) {
-  table.rides td:nth-child(5),
-  table.rides td:nth-child(6) {
-    display: none;
+  /* Each ride over two lines: what and when with its buttons, then the numbers. */
+  table.rides tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: start;
+    gap: 4px 14px;
+    padding: 8px 0;
+    border-top: 1px solid var(--line);
+  }
+  table.rides td {
+    padding: 0;
+    border: 0;
+    order: 2;
+  }
+  table.rides td:first-child {
+    order: 0;
+    flex: 1 1 calc(100% - 160px);
+    min-width: 0;
+    white-space: normal;
+  }
+  table.rides td.btns {
+    order: 1;
+    flex-wrap: nowrap;
   }
 }
 

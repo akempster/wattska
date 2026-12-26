@@ -39,6 +39,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - **Reading old data (NEU-34):** it's all in one module now, with a rule in `docs/world.md` on when a change needs a new id and how long old forms are read. Settings a device kept from before setups existed (4 December) are no longer carried over.
 
 ### Fixed
+- **The Rides page fits a phone (NEU-72):** each ride takes two lines, with Delete in reach and the normalized power and heart rate shown too. The page no longer scrolls sideways.
 - **Smaller loose ends (NEU-71):**
   - One false second of very high power no longer counts as a best, or as the ride's highest power.
   - A very long ride's details are no longer refused by the server.
