@@ -93,7 +93,8 @@ export interface RideRecord {
   laps: Lap[];
   events: TimerEvent[];
   stats: RideStats;
-  workout?: { id: string; name: string; completed: boolean; ftpW: number };
+  /** `hrCapped`: the heart-rate cap lowered its targets at some point. */
+  workout?: { id: string; name: string; completed: boolean; ftpW: number; hrCapped?: boolean };
   standUp?: { prompted: number; completed: number };
   /** In a connected world: the stretches that followed a course (docs/world.md). */
   sections?: CourseSection[];
@@ -198,6 +199,7 @@ export class RideEngine {
   hrCapBpm: number | null;
   /** Multiplier applied by the heart-rate cap (1 = no reduction). */
   private capFactor = 1;
+  private hrCapped = false;
   private lastStepIdx = -1;
   private skipOffsetS = 0;
   standUp = { prompted: 0, completed: 0 };
@@ -672,8 +674,10 @@ export class RideEngine {
       // Heart-rate cap: ease the target off while HR is over the cap.
       const hr = this.current(now).heartRateBpm;
       if (this.hrCapBpm && hr != null) {
-        if (hr > this.hrCapBpm) this.capFactor = Math.max(0.5, this.capFactor - 0.02 * dt);
-        else if (hr < this.hrCapBpm - 3) this.capFactor = Math.min(1, this.capFactor + 0.01 * dt);
+        if (hr > this.hrCapBpm) {
+          this.capFactor = Math.max(0.5, this.capFactor - 0.02 * dt);
+          this.hrCapped = true;
+        } else if (hr < this.hrCapBpm - 3) this.capFactor = Math.min(1, this.capFactor + 0.01 * dt);
       }
     }
 
@@ -910,7 +914,7 @@ export class RideEngine {
         : undefined,
       difficulty: this.difficulty.map((s) => ({ ...s })),
       workout: this.workout
-        ? { id: this.workout.id, name: this.workout.name, completed: workoutAt(this.workout, this.workoutTimeS).done, ftpW: this.ftpW }
+        ? { id: this.workout.id, name: this.workout.name, completed: workoutAt(this.workout, this.workoutTimeS).done, ftpW: this.ftpW, ...(this.hrCapped ? { hrCapped: true } : {}) }
         : undefined,
       standUp: this.standUp.prompted ? { ...this.standUp } : undefined,
     };

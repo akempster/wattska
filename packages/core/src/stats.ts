@@ -138,6 +138,12 @@ export function ftp20Estimate(powers: readonly number[], t?: readonly number[]):
   return c[1200] ? Math.round(c[1200] * 0.95) : null;
 }
 
+/**
+ * The heart-rate cap held a ramp test back, so it says nothing about FTP. The 20 minutes of the other test
+ * have no target for the cap to lower.
+ */
+export const testHeldBack = (w: { id: string; hrCapped?: boolean } | undefined): boolean => w?.id === 'ramp-test' && !!w.hrCapped;
+
 /** FTP estimate for a finished FTP-test workout, or undefined for any other ride. */
 export function ftpTestEstimate(workoutId: string | undefined, powers: readonly number[], t?: readonly number[]): number | null | undefined {
   if (workoutId === 'ramp-test') return rampTestFtp(powers, t);

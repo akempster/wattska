@@ -13,6 +13,7 @@ import {
   RideEngine,
   StandUpCoach,
   stepTarget,
+  testHeldBack,
   workoutAt,
   workoutDuration,
 } from '../src/index.ts';
@@ -95,6 +96,28 @@ describe('workouts', () => {
     expect(s.hrCapped).toBe(true);
     const uncapped = Math.round((0.45 + (0.2 * 60) / 480) * 200);
     expect(s.targetW!).toBeLessThan(uncapped);
+  });
+
+  it("remembers that the cap held a ramp test back, so it can't give an FTP", () => {
+    const ramp = (hr: number, hrCapBpm?: number) => {
+      const eng = new RideEngine({ route: allRoutes()[0]!, profile: DEFAULT_PROFILE, workout: BUILTIN_WORKOUTS.find((x) => x.id === 'ramp-test')!, hrCapBpm });
+      let now = 0;
+      eng.start(now);
+      for (let i = 0; i < 9000; i++) {
+        now += 100;
+        // The rider holds what's asked.
+        eng.pushTelemetry({ powerW: eng.workoutTarget() ?? 0, heartRateBpm: i < 6000 ? 120 : hr }, now);
+        eng.tick(now);
+      }
+      return { target: eng.workoutTarget(), workout: eng.finish(now).workout };
+    };
+    const free = ramp(170);
+    const under = ramp(150, 160);
+    const held = ramp(170, 160);
+    expect(under.target).toBe(free.target);
+    expect(held.target!).toBeLessThan(free.target!);
+    expect([free, under, held].map((r) => testHeldBack(r.workout))).toEqual([false, false, true]);
+    expect(testHeldBack({ id: 'ftp-20', hrCapped: true })).toBe(false); // its 20 minutes have no target to lower
   });
 
   it('uses free-ride steps as simulation', () => {

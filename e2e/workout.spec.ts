@@ -48,3 +48,42 @@ test('workout ride follows ERG targets and opens the ride detail page', async ({
   await expect(page.getByRole('heading', { name: 'Time in power zones' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Laps' })).toBeVisible();
 });
+
+test('a heart-rate cap on a ramp test: warned first, off for one test if you say so, and no FTP from a test it held back', async ({ page, request }) => {
+  const { setups } = await (await request.get('/api/setups')).json();
+  await page.goto('/#ride');
+  await page.getByRole('button', { name: 'Use simulator' }).click();
+  await page.getByRole('button', { name: 'Workout' }).click();
+  const choose = page.getByRole('combobox', { name: 'Workout' });
+  const without = page.getByLabel('Ride this test without the cap');
+  const rideTest = async () => {
+    await page.getByRole('button', { name: 'Go to start line' }).click();
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await page.waitForTimeout(12_000);
+  };
+  const end = async () => {
+    await page.getByRole('button', { name: 'End' }).click();
+    await page.getByRole('button', { name: 'Save & end' }).click();
+    await expect(page.getByText('saved with the test rides ✓')).toBeVisible({ timeout: 10_000 });
+  };
+  await choose.selectOption('ramp-test');
+  await expect(without).toHaveCount(0);
+  await page.getByLabel(/Heart-rate cap/).fill('80'); // the simulated rider's is always over this
+  await expect(without).not.toBeChecked();
+
+  await rideTest();
+  await expect(page.getByText('HR cap', { exact: true })).toBeVisible();
+  await end();
+  await expect(page.getByText('No FTP from this test')).toBeVisible();
+
+  // The cap is remembered; going without it isn't.
+  await expect(page.getByLabel(/Heart-rate cap/)).toHaveValue('80');
+  await expect(without).not.toBeChecked();
+  await without.check();
+  await rideTest();
+  await expect(page.locator('.workout-panel')).toBeVisible();
+  await expect(page.getByText('HR cap', { exact: true })).toHaveCount(0);
+  await end();
+  await expect(page.getByText('No FTP from this test')).toHaveCount(0);
+  await request.put('/api/setups', { data: { setups } }); // no cap for the tests after this one
+});

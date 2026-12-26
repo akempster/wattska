@@ -1,5 +1,5 @@
 /** The finish screen: the ride saved, bests, career gains and what to do next. */
-import { type CareerDelta, fmtCurrency, fmtDuration, fmtKm, unlockedBetween } from '@neutron/core';
+import { type CareerDelta, fmtCurrency, fmtDuration, fmtKm, testHeldBack, unlockedBetween } from '@neutron/core';
 import { useSignal } from '@preact/signals';
 import { downloadBytes, type PersonalBest } from '../../api.ts';
 import { BUILD } from '../../build.ts';
@@ -112,6 +112,9 @@ export function Finished() {
             <li>Distance and climbing: {f.earned.ride}</li>
           </ul>
         </div>
+      )}
+      {testHeldBack(f.record.workout) && (
+        <p class="hint">No FTP from this test: the heart-rate cap held it back. To get one, tick “without the cap” when you start the test, if you can safely go all out.</p>
       )}
       {f.ftpEstimate != null && (
         <div class="pbs">

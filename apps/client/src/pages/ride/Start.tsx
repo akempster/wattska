@@ -71,14 +71,20 @@ const MODES: { id: RideMode; label: string }[] = [
   { id: 'workout', label: 'Workout' },
 ];
 
+/** The heart-rate cap as typed, or undefined for none. */
+const capOf = (typed: string): number | undefined => (Number(typed) >= 80 ? Number(typed) : undefined);
+
 function WorkoutPicker({
   workoutId,
   intensity,
   hrCap,
+  noCap,
 }: {
   workoutId: { value: string };
   intensity: { value: number };
   hrCap: { value: string };
+  /** Ride a test without the cap, this once. */
+  noCap: { value: boolean };
 }) {
   const preview = useSignal<Workout | null>(null);
   const msg = useSignal<string | null>(null);
@@ -119,6 +125,18 @@ function WorkoutPicker({
           <input type="number" min={80} max={200} placeholder="none" value={hrCap.value} onInput={(e) => (hrCap.value = (e.target as HTMLInputElement).value)} />
         </label>
       </div>
+      {capOf(hrCap.value) && preview.value?.special === 'ramp-test' && (
+        <div class="warn">
+          A ramp test goes until you can’t hold it. The cap of {capOf(hrCap.value)} bpm would lower the targets first, and the test couldn’t give an FTP.
+          <label class="check">
+            <input type="checkbox" checked={noCap.value} onChange={(e) => (noCap.value = (e.target as HTMLInputElement).checked)} />
+            Ride this test without the cap
+          </label>
+        </div>
+      )}
+      {capOf(hrCap.value) && preview.value?.special === 'ftp-20' && (
+        <p class="hint">The cap eases off the warm-up and the 5-minute effort only. In the 20 minutes all-out you set the power, so it can’t hold you back.</p>
+      )}
       <label>
         Import a Zwift workout (.zwo)
         <input
@@ -216,6 +234,7 @@ export function Setup({ go }: { go: (page: string) => void }) {
   const workoutId = useSignal(def.workoutId);
   const intensity = useSignal(def.intensityPct);
   const hrCap = useSignal(def.hrCapBpm ? String(def.hrCapBpm) : '');
+  const noCap = useSignal(false);
   const ghosts = useSignal<RideGhostChoice>(def.ghosts);
   const line = useSignal(def.racingLine);
   const from = useSignal('last');
@@ -254,7 +273,7 @@ export function Setup({ go }: { go: (page: string) => void }) {
             </button>
           ))}
         </div>
-        {mode.value === 'workout' && <WorkoutPicker workoutId={workoutId} intensity={intensity} hrCap={hrCap} />}
+        {mode.value === 'workout' && <WorkoutPicker workoutId={workoutId} intensity={intensity} hrCap={hrCap} noCap={noCap} />}
         <label>
           {mode.value === 'sim' ? 'Route' : 'Scenery (route shown while you ride)'}
           <select
@@ -323,7 +342,7 @@ export function Setup({ go }: { go: (page: string) => void }) {
             onClick={async () => {
               err.value = null;
               try {
-                const cap = Number(hrCap.value);
+                const cap = capOf(hrCap.value);
                 // The setup remembers these choices for next time.
                 updateActiveSetup({
                   ride: {
@@ -333,7 +352,7 @@ export function Setup({ go }: { go: (page: string) => void }) {
                     ergWatts: erg.value,
                     workoutId: workoutId.value,
                     intensityPct: intensity.value,
-                    hrCapBpm: Number.isFinite(cap) && cap >= 80 ? cap : undefined,
+                    hrCapBpm: cap,
                     ghosts: ghosts.value,
                     racingLine: line.value,
                   },
@@ -344,7 +363,7 @@ export function Setup({ go }: { go: (page: string) => void }) {
                   ergWatts: erg.value,
                   workoutId: workoutId.value,
                   intensityPct: intensity.value,
-                  hrCapBpm: Number.isFinite(cap) && cap >= 80 ? cap : undefined,
+                  hrCapBpm: noCap.value && workoutId.value === 'ramp-test' ? undefined : cap,
                   ghosts: ghosts.value,
                   from: from.value,
                   turnRound: turn.value,
