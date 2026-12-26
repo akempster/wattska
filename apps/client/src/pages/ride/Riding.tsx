@@ -296,6 +296,13 @@ export function Riding({ go }: { go: (page: string) => void }) {
     void loadRoute(eng.route.id).then((r) => (route.value = r));
   }, [eng]);
 
+  const otherPages = (
+    <>
+      <button onClick={() => go('settings')}>Settings</button>
+      <button onClick={() => go('devices')}>Devices</button>
+    </>
+  );
+
   return (
     <div class="ride">
       <RideScene
@@ -312,96 +319,101 @@ export function Riding({ go }: { go: (page: string) => void }) {
       />
       <ShiftFlash />
       <PressFlash />
-      <div class="ride-controls">
-        <ViewToggle view={activeSetup.value.view} set={(view) => updateActiveSetup({ view })} />
-        <DomestiqueToggle view={activeSetup.value.view} />
-        {activeSetup.value.view === 'chase' && eng.mode === 'sim' && (
-          <button
-            class={`small${eng.racingLine ? ' on' : ''}`}
-            onClick={() => setRacingLine(!eng.racingLine)}
-            title={eng.racingLine ? 'Following the racing line; Left/Right or tap to steer by lane' : 'Follow the racing line'}
-          >
-            Line
-          </button>
-        )}
-        {s?.state === 'ready' && (
-          <button class="primary big" onClick={startRide}>
-            Start
-          </button>
-        )}
-        {shop && <button onClick={() => (shopOpen.value = true)}>🚲 {shop}</button>}
-        {(s?.state === 'riding' || s?.state === 'paused') && (
-          <>
-            <button onClick={togglePause}>{s.state === 'paused' ? 'Resume' : 'Pause'}</button>
-            <button onClick={() => controlAction('lap')}>Lap</button>
-            {s.turnRound && (
-              <button
-                disabled={s.turnRound !== 'ok'}
-                title={s.turnRound === 'junction' ? 'Too close to a junction' : s.turnRound === 'soon' ? 'Ride on a little first' : 'Head back the way you came'}
-                onClick={() => controlAction('turn-round')}
-              >
-                ⟲ {s.turnRound === 'junction' ? 'No turning at a junction' : 'Turn round'}
-              </button>
-            )}
-            {s.mode !== 'workout' && (
-              <div class="seg small">
-                <button class={s.mode === 'sim' ? 'on' : ''} onClick={() => setMode('sim')}>
-                  Route
+      {/* Two groups, so a sideways phone can put one at each side of the rider. */}
+      <div class={`ride-controls${activeSetup.value.view === 'chase' ? '' : ' flat'}`}>
+        <div class="rc-group">
+          <ViewToggle view={activeSetup.value.view} set={(view) => updateActiveSetup({ view })} />
+          <DomestiqueToggle view={activeSetup.value.view} />
+          {activeSetup.value.view === 'chase' && eng.mode === 'sim' && (
+            <button
+              class={`small${eng.racingLine ? ' on' : ''}`}
+              onClick={() => setRacingLine(!eng.racingLine)}
+              title={eng.racingLine ? 'Following the racing line; Left/Right or tap to steer by lane' : 'Follow the racing line'}
+            >
+              Line
+            </button>
+          )}
+          {s?.state === 'ready' && (
+            <button class="primary big" onClick={startRide}>
+              Start
+            </button>
+          )}
+          {shop && <button onClick={() => (shopOpen.value = true)}>🚲 {shop}</button>}
+          {(s?.state === 'riding' || s?.state === 'paused') && (
+            <>
+              <button onClick={togglePause}>{s.state === 'paused' ? 'Resume' : 'Pause'}</button>
+              <button onClick={() => controlAction('lap')}>Lap</button>
+              {s.turnRound && (
+                <button
+                  disabled={s.turnRound !== 'ok'}
+                  title={s.turnRound === 'junction' ? 'Too close to a junction' : s.turnRound === 'soon' ? 'Ride on a little first' : 'Head back the way you came'}
+                  onClick={() => controlAction('turn-round')}
+                >
+                  ⟲ {s.turnRound === 'junction' ? 'No turning at a junction' : 'Turn round'}
                 </button>
-                <button class={s.mode === 'erg' ? 'on' : ''} onClick={() => setMode('erg')}>
-                  ERG
+              )}
+            </>
+          )}
+          {s?.state === 'paused' && otherPages}
+        </div>
+        <div class="rc-group">
+          {(s?.state === 'riding' || s?.state === 'paused') && (
+            <>
+              {s.mode !== 'workout' && (
+                <div class="seg small">
+                  <button class={s.mode === 'sim' ? 'on' : ''} onClick={() => setMode('sim')}>
+                    Route
+                  </button>
+                  <button class={s.mode === 'erg' ? 'on' : ''} onClick={() => setMode('erg')}>
+                    ERG
+                  </button>
+                </div>
+              )}
+              {s.mode === 'erg' && (
+                <>
+                  <button onClick={() => controlAction('down')}>−10 W</button>
+                  <span class="erg-target">{s.ergWatts} W</span>
+                  <button onClick={() => controlAction('up')}>+10 W</button>
+                </>
+              )}
+              {shifting(s) && (!remoteOn || activeSetup.value.ride.gearButtons) && (
+                <>
+                  <button onClick={() => controlAction('down')} aria-label="Shift to an easier gear">
+                    − Gear
+                  </button>
+                  <span class="erg-target">Gear {s.gear!.n}</span>
+                  <button onClick={() => controlAction('up')} aria-label="Shift to a harder gear">
+                    Gear +
+                  </button>
+                </>
+              )}
+              {s.mode === 'sim' && !s.gear && <span class="hint">Difficulty {feel.value.difficultyPct}% (↑/↓)</span>}
+              {!confirmEnd.value ? (
+                <button class="danger" onClick={() => (confirmEnd.value = true)}>
+                  End
                 </button>
-              </div>
-            )}
-            {s.mode === 'erg' && (
-              <>
-                <button onClick={() => controlAction('down')}>−10 W</button>
-                <span class="erg-target">{s.ergWatts} W</span>
-                <button onClick={() => controlAction('up')}>+10 W</button>
-              </>
-            )}
-            {shifting(s) && (!remoteOn || activeSetup.value.ride.gearButtons) && (
-              <>
-                <button onClick={() => controlAction('down')} aria-label="Shift to an easier gear">
-                  − Gear
-                </button>
-                <span class="erg-target">Gear {s.gear!.n}</span>
-                <button onClick={() => controlAction('up')} aria-label="Shift to a harder gear">
-                  Gear +
-                </button>
-              </>
-            )}
-            {s.mode === 'sim' && !s.gear && <span class="hint">Difficulty {feel.value.difficultyPct}% (↑/↓)</span>}
-            {!confirmEnd.value ? (
-              <button class="danger" onClick={() => (confirmEnd.value = true)}>
-                End
-              </button>
-            ) : (
-              <>
-                <button class="danger" onClick={() => finishRide()}>
-                  Save &amp; end
-                </button>
-                <button onClick={() => (confirmEnd.value = false)}>Keep riding</button>
-              </>
-            )}
-          </>
-        )}
-        {s?.state === 'ready' && (
-          <button
-            onClick={() => {
-              ride.value = null;
-              snap.value = null;
-            }}
-          >
-            Back
-          </button>
-        )}
-        {(s?.state === 'ready' || s?.state === 'paused') && (
-          <>
-            <button onClick={() => go('settings')}>Settings</button>
-            <button onClick={() => go('devices')}>Devices</button>
-          </>
-        )}
+              ) : (
+                <>
+                  <button class="danger" onClick={() => finishRide()}>
+                    Save &amp; end
+                  </button>
+                  <button onClick={() => (confirmEnd.value = false)}>Keep riding</button>
+                </>
+              )}
+            </>
+          )}
+          {s?.state === 'ready' && (
+            <button
+              onClick={() => {
+                ride.value = null;
+                snap.value = null;
+              }}
+            >
+              Back
+            </button>
+          )}
+          {s?.state === 'ready' && otherPages}
+        </div>
         {s && <TestBar s={s} />}
       </div>
       {shop && shopOpen.value && <ShopScreen name={shop} />}

@@ -554,8 +554,22 @@ table.rides td {
   background: var(--panel);
   border-top: 1px solid var(--gold);
 }
+.rc-group {
+  display: contents;
+}
 .ride-controls button {
   background: #0d1117d9;
+}
+.ride-controls button.small,
+.ride-controls .seg.small button {
+  min-height: 36px;
+  min-width: 36px;
+}
+.ride-controls .hint,
+.ride-controls .erg-target {
+  background: #0d1117cc;
+  border-radius: 8px;
+  padding: 4px 10px;
 }
 .ride-controls button.primary {
   background: var(--accent);
@@ -600,13 +614,62 @@ table.rides td {
   .tile.big .tile-value {
     font-size: 26px;
   }
+  /* The buttons at either side, so the rider and the road between them stay clear. */
   .ride-controls {
-    margin-bottom: 40px;
-    padding: 4px;
+    position: absolute;
+    inset: auto 0 0;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    align-items: flex-end;
+    margin-bottom: 0;
+    padding: 0 calc(8px + env(safe-area-inset-right)) env(safe-area-inset-bottom) calc(8px + env(safe-area-inset-left));
+    pointer-events: none;
+  }
+  .rc-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    width: 40%;
+    /* Above the route strip, and the 3D quality badge in its corner. */
+    margin-bottom: calc(clamp(36px, 12vh, 70px) + 54px);
+  }
+  .rc-group + .rc-group {
+    width: 44%;
+    justify-content: flex-end;
+    margin-bottom: calc(clamp(36px, 12vh, 70px) + 6px);
+  }
+  /* In 2D the rider is near the left edge, with nothing in the corner below. */
+  .ride-controls.flat .rc-group:first-child {
+    width: 32%;
+    margin-left: 20%;
+    margin-bottom: calc(clamp(36px, 12vh, 70px) + 6px);
+  }
+  .rc-group > *,
+  .test-bar {
+    pointer-events: auto;
   }
   .ride-controls button {
-    min-height: 34px;
+    min-height: 36px;
     padding: 4px 10px;
+  }
+  .ride-controls .erg-target {
+    font-size: 16px;
+    min-width: 60px;
+  }
+  /* The simulator's bar lies over the route strip. */
+  .ride-controls .test-bar {
+    position: absolute;
+    inset: auto calc(8px + env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));
+    flex-wrap: nowrap;
+    padding: 0;
+  }
+  .test-bar .test-seek {
+    flex: 1 1 40px;
+    min-width: 40px;
+  }
+  .test-bar > * {
+    flex: none;
   }
 }
 
@@ -1552,6 +1615,17 @@ fieldset.ghosts input.watts {
   top: -20px;
   font-weight: 700;
   animation: gel-rise 2.5s ease-out forwards;
+}
+/* Phone in landscape: under the tiles, as the ride's buttons have the corner below. */
+@media (max-height: 520px) and (min-width: 560px) {
+  .gel-count {
+    align-self: start;
+    margin-bottom: 0;
+  }
+  .mini-map {
+    align-self: start;
+    margin-top: 34px;
+  }
 }
 @keyframes gel-rise {
   from { opacity: 1; transform: translateY(6px); }
