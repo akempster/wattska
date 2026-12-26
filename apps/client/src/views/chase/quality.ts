@@ -21,8 +21,10 @@ export interface QualityLevel {
   tier: Quality;
   /** Largest device-pixel ratio to render at. */
   maxDpr: number;
-  /** Shadow map size, or 0 for no shadows. */
+  /** Shadow map size round the rider, or 0 for no shadows. */
   shadowMap: number;
+  /** Size of the wide shadow map for the middle distance (out to 250 m), or 0 for none. */
+  farShadow: number;
   /**
    * How much scenery: landmarks up to this level (core scenery.ts has 0 to 2), and with it the
    * share of the trees and how far hedges, fields and animals are drawn. 3 adds more trees and
@@ -38,14 +40,14 @@ export interface QualityLevel {
  * and full resolution only on top of that (the dearest step on a phone's dense screen).
  */
 export const LEVELS: QualityLevel[] = [
-  { tier: 'ultra', maxDpr: 3, shadowMap: 4096, detail: 3, fogFar: 3400 },
-  { tier: 'ultra', maxDpr: 2, shadowMap: 4096, detail: 3, fogFar: 3400 },
-  { tier: 'high', maxDpr: 2, shadowMap: 4096, detail: 2, fogFar: 2600 },
-  { tier: 'high', maxDpr: 1.5, shadowMap: 2048, detail: 2, fogFar: 2600 },
-  { tier: 'medium', maxDpr: 1.5, shadowMap: 1024, detail: 1, fogFar: 2300 },
-  { tier: 'medium', maxDpr: 1.15, shadowMap: 1024, detail: 1, fogFar: 2300 },
-  { tier: 'low', maxDpr: 1, shadowMap: 0, detail: 0, fogFar: 1700 },
-  { tier: 'low', maxDpr: 0.75, shadowMap: 0, detail: 0, fogFar: 1400 },
+  { tier: 'ultra', maxDpr: 3, shadowMap: 4096, farShadow: 2048, detail: 3, fogFar: 3400 },
+  { tier: 'ultra', maxDpr: 2, shadowMap: 4096, farShadow: 2048, detail: 3, fogFar: 3400 },
+  { tier: 'high', maxDpr: 2, shadowMap: 4096, farShadow: 0, detail: 2, fogFar: 2600 },
+  { tier: 'high', maxDpr: 1.5, shadowMap: 2048, farShadow: 0, detail: 2, fogFar: 2600 },
+  { tier: 'medium', maxDpr: 1.5, shadowMap: 1024, farShadow: 0, detail: 1, fogFar: 2300 },
+  { tier: 'medium', maxDpr: 1.15, shadowMap: 1024, farShadow: 0, detail: 1, fogFar: 2300 },
+  { tier: 'low', maxDpr: 1, shadowMap: 0, farShadow: 0, detail: 0, fogFar: 1700 },
+  { tier: 'low', maxDpr: 0.75, shadowMap: 0, farShadow: 0, detail: 0, fogFar: 1400 },
 ];
 
 /** The best level of a tier. */
@@ -213,6 +215,6 @@ export function setQualityPref(p: QualityPref): void {
 /** A level in words: "Medium", with the details for a log line. */
 export function describeLevel(l: QualityLevel): { name: string; detail: string } {
   const name = l.tier[0]!.toUpperCase() + l.tier.slice(1);
-  const detail = `${l.maxDpr}× resolution, ${l.shadowMap ? `${l.shadowMap} shadows` : 'no shadows'}, detail ${l.detail}, ${l.fogFar} m view`;
+  const detail = `${l.maxDpr}× resolution, ${l.shadowMap ? `${l.shadowMap}${l.farShadow ? `+${l.farShadow}` : ''} shadows` : 'no shadows'}, detail ${l.detail}, ${l.fogFar} m view`;
   return { name, detail };
 }

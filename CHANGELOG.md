@@ -5,6 +5,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ## [Unreleased]
 
 ### Added
+- **3D shadows (NEU-46):** the sun's shadows are crisp where they start and softer further out, as real ones are. At Ultra, trees, hedges, animals and buildings up the road cast shadows too, out to 250 m; before, there were none past about 45 m. It takes less work to draw than before.
 - **3D water (NEU-48):** the sea, the river and the tarn reflect the sky, ripple with the wind and glint in the sun, and waves break along the beaches. The colours follow the time of day and the weather. At every quality level.
 - **3D verges and road surface (NEU-49):** grass tufts, wildflowers and grit grow along the road near the camera and sway in the wind, with heather and rough grass up on the moor. The tarmac has a fine grain and the fields a soft mottle, so speed shows in the ground going by. At High and Ultra only, with more of it at Ultra.
 - **Link to Nucleus (NEU-58):** optional, in **Settings → Nucleus**. Finished rides are sent to Nucleus, a separate health and fitness app you host yourself, and weight, FTP and max heart rate stay the same in both. If Nucleus is away, rides wait and go later. With logins on, each rider has their own link, and rides done signed out aren't sent. See [docs/nucleus.md](docs/nucleus.md).

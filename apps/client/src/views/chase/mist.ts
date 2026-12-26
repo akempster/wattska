@@ -8,6 +8,7 @@
  */
 import * as THREE from 'three';
 import type { ExploredGrid, World } from '@neutron/core';
+import { shadowUniforms } from './shadows.ts';
 
 /** Mist is thin closer than this (m) and full from here on. */
 const NEAR_M = 50;
@@ -22,9 +23,9 @@ const uniforms = {
   uMistOn: { value: 0 },
 };
 
-/** Give a material's shader the mist's values. Needed only where a material sets its own onBeforeCompile. */
+/** Give a material's shader the mist's values, and the shadows'. Needed only where a material sets its own onBeforeCompile. */
 export function addMist(sh: { uniforms: Record<string, THREE.IUniform> }): void {
-  Object.assign(sh.uniforms, uniforms);
+  Object.assign(sh.uniforms, uniforms, shadowUniforms);
 }
 THREE.Material.prototype.onBeforeCompile = addMist;
 

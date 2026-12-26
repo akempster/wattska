@@ -36,6 +36,7 @@ import { GroundShade } from './shade.ts';
 import { Lean } from './lean.ts';
 import { Grain } from './grain.ts';
 import { WaterLook } from './water.ts';
+import { FAR_LAYER, FarShadow, nearMap, TreeShadows } from './shadows.ts';
 import { Verge, vergeLevel } from './verge.ts';
 import { makeCyclist, type Cyclist } from './rider.ts';
 import { QualityGovernor, qualityPref, type DeviceHints, type QualityLevel } from './quality.ts';
@@ -100,16 +101,18 @@ function sunDirection(elevDeg: number, azDeg: number, out: THREE.Vector3): THREE
 /** Auto drifts with the clock and the weather: update the light this often (ms), and the far hills' colouring less often. */
 const SKY_RECHECK_MS = 5_000;
 const HILLS_RECOLOUR_MS = 60_000;
-/** Half the shadow box's width (m), and how far ahead of the rider its centre sits (most of what's seen is ahead). */
 /** One pixel's worth of space, for reading back when timing a frame. */
 const PIXEL = new Uint8Array(4);
+/** Half the shadow box's width (m), and how far ahead of the rider its centre sits (most of what's seen is ahead). */
 const SHADOW_HALF = 32;
+const SHADOW_AHEAD = 16;
+/** Trees whose shadows reach the box: picked again after the rider has gone this far (m). */
+const SHADOW_TREES_SLACK = 20;
 /** Trees this near a road have shaded ground under them, and how far off any shaded ground is drawn (m). */
 const SHADE_TREES_M = 120;
 const SHADE_VIEW_M = 250;
 /** Ultra's trees, as a multiple of High's. */
 const ULTRA_TREES = 1.5;
-const SHADOW_AHEAD = 16;
 
 /**
  * Fog as haze, not a wall: up to the quality level's fog distance it thickens to HAZE_MAX,
@@ -192,6 +195,12 @@ export class ChaseScene {
   private ghosts = new Map<string, { c: Cyclist; label: THREE.Sprite; crank: number; lastD: number; movedAt: number; lean: Lean }>();
   private crank = 0;
   private shadowAt = new THREE.Vector3();
+  private readonly treeShadows: TreeShadows;
+  private readonly farTrees: TreeShadows;
+  private readonly farShadow: FarShadow;
+  private treesShown = 0;
+  /** The way the view looks, along the ground. */
+  private readonly facing = new THREE.Vector2(1, 0);
   private shadowRight = new THREE.Vector3();
   private shadowUp = new THREE.Vector3();
   /** How far into an aero tuck (eases in on fast descents while freewheeling). */
@@ -283,7 +292,6 @@ export class ChaseScene {
     this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight('#fff1d6', 2.2);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(1024, 1024);
     const sc = this.sun.shadow.camera;
     sc.left = sc.bottom = -SHADOW_HALF;
     sc.right = sc.top = SHADOW_HALF;
@@ -357,10 +365,15 @@ export class ChaseScene {
     // Planted once the ground is there to stand on.
     this.trees = trees(spots, this.ground);
     this.treesHigh = Math.min(this.trees.userData.total as number, treeTarget(roadLen));
+    this.treeShadows = new TreeShadows(this.trees, spots, false);
+    const farTrees = (this.farTrees = new TreeShadows(this.trees, spots, true));
+    this.farShadow = new FarShadow(farTrees);
     this.scene.add(
       land,
       roadMeshes(lines, roads.mouths, roads.giveWays, roads.kerbArcs, bridges, this.grain),
       this.trees,
+      this.treeShadows.group,
+      farTrees.group,
       this.furniture,
     );
     if (world) {
@@ -453,6 +466,10 @@ export class ChaseScene {
       }
       this.scene.add(this.scenery.group);
     }
+    // Everything that casts a shadow and stays put goes in the wide map too (the rider and ghosts are added after).
+    this.scene.traverse((o) => {
+      if (o.castShadow && !this.treeShadows.group.children.includes(o)) o.layers.enable(FAR_LAYER);
+    });
     this.rider = makeCyclist(opts.look ?? { jersey: DEFAULT_JERSEY_COLOUR });
     this.scene.add(this.rider.group);
     this.applyQuality(this.quality.level);
@@ -482,16 +499,14 @@ export class ChaseScene {
     const shadows = q.shadowMap > 0;
     if (this.sun.castShadow !== shadows || (shadows && this.sun.shadow.mapSize.x !== q.shadowMap)) {
       this.sun.castShadow = shadows;
-      if (shadows) {
-        this.sun.shadow.mapSize.set(q.shadowMap, q.shadowMap);
-        this.sun.shadow.map?.dispose();
-        this.sun.shadow.map = null;
-      }
+      nearMap(this.sun, q.shadowMap, SHADOW_HALF);
     }
+    this.farShadow.setSize(q.farShadow);
     if (this.scenery) this.scenery.detail.forEach((g, i) => (g.visible = i <= q.detail));
     const total = (this.trees.userData.total as number) ?? 0;
     const count = q.detail === 3 ? total : Math.round(this.treesHigh * (q.detail === 2 ? 1 : q.detail === 1 ? 0.7 : 0.45));
     for (const c of this.trees.children) if (c instanceof THREE.InstancedMesh) c.count = count;
+    this.treesShown = count;
     this.shade.setTrees(count);
     this.verge.setLevel(vergeLevel(q.detail));
     this.grain.show(q.detail >= 2);
@@ -775,6 +790,12 @@ export class ChaseScene {
       snap(up);
       this.sun.target.position.copy(c);
       this.sun.position.copy(c).addScaledVector(this.sunDir, 150);
+      if (this.sun.castShadow) {
+        // The lower the sun, the further off a tree can be and still throw its shadow in here.
+        const reach = Math.round((SHADOW_HALF * 1.5) / Math.max(0.35, this.sunDir.y));
+        this.treeShadows.update(c.x, c.z, reach, this.treesShown, SHADOW_TREES_SLACK);
+        this.facing.set(fx / fl, fz / fl);
+      }
     }
     this.sunSprite.position.copy(this.camPos).addScaledVector(this.sunDir, 8500);
     this.rain?.update(f.dt, this.camPos.x, this.camPos.y, this.camPos.z);
@@ -794,6 +815,7 @@ export class ChaseScene {
     // When timing a frame, start from an idle GPU so the time is this frame's alone.
     if (this.timing) this.renderer.getContext().finish();
     const t0 = performance.now();
+    if (this.sun.castShadow) this.farShadow.update(this.renderer, this.scene, pos, this.facing.x, this.facing.y, this.sunDir, this.treesShown);
     const cam = this.camera;
     cam.near = 10;
     cam.far = 9000;
@@ -841,6 +863,10 @@ export class ChaseScene {
     this.verge.dispose();
     this.grain.dispose();
     this.water.dispose();
+    this.farShadow.dispose();
+    this.farTrees.dispose();
+    this.treeShadows.dispose();
+    nearMap(this.sun, 0, SHADOW_HALF);
     this.flag?.dispose();
     this.birds.dispose();
     this.hills.geometry.dispose();

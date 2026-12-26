@@ -145,8 +145,7 @@ export function trees(spots: TreeSpot[], g: Ground): THREE.Object3D {
     trunks.setMatrixAt(i, m);
     crowns.setColorAt(i, palette[Math.floor(p.c * palette.length)]!);
   });
-  crowns.castShadow = true;
-  trunks.castShadow = true;
+  // Their shadows come from stand-ins, only for the trees near enough (TreeShadows).
   const group = new THREE.Group();
   group.add(crowns, trunks);
   group.userData.total = spots.length;
