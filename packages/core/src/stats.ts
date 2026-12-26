@@ -65,6 +65,20 @@ export function normalizedPower(powers: readonly number[], t?: readonly number[]
   return Math.pow(full.reduce((a, m) => a + m ** 4, 0) / full.length, 0.25);
 }
 
+/** A lone second this far (W) above one and a half times the seconds either side of it isn't legs. */
+const SPIKE_W = 300;
+
+/**
+ * Power without false readings: one second far above both its neighbours, brought down to the higher
+ * of them. A real sprint, however sudden, lasts longer than a second.
+ */
+export function withoutSpikes(powers: readonly number[]): number[] {
+  return powers.map((w, i) => {
+    const beside = Math.max(powers[i - 1] ?? 0, powers[i + 1] ?? 0);
+    return powers.length > 1 && w > 1.5 * beside + SPIKE_W ? beside : w;
+  });
+}
+
 export function computeStats(samples: Sample[], startedAt: number, endedAt: number): RideStats {
   const powers = samples.map((s) => s.powerW ?? 0);
   const realPowers = samples.filter((s) => s.powerW != null).map((s) => s.powerW!);
@@ -83,7 +97,7 @@ export function computeStats(samples: Sample[], startedAt: number, endedAt: numb
     distanceM,
     ascentM: Math.round(ascent),
     avgPowerW: round(mean(realPowers)),
-    maxPowerW: max(realPowers),
+    maxPowerW: max(withoutSpikes(realPowers)),
     normalizedPowerW: round(normalizedPower(powers, clockS(samples))),
     avgHeartRate: round(mean(hrs)),
     maxHeartRate: max(hrs),
@@ -101,16 +115,17 @@ export const CURVE_DURATIONS = [1, 5, 10, 15, 30, 60, 120, 180, 300, 600, 1200, 
 /**
  * Mean-maximal power for each duration that fits in the riding.
  * Input is 1 Hz power (missing samples as 0). `t` (s) says when each second was ridden:
- * a rest counts as no power, so efforts either side of one don't join up.
+ * a rest counts as no power, so efforts either side of one don't join up. A false reading of one second is left out.
  */
 export function powerCurve(powers: readonly number[], durations = CURVE_DURATIONS, t?: readonly number[]): Record<number, number> {
   // A rest as long as the longest effort already keeps its two sides apart.
   const longest = Math.max(0, ...durations);
+  const clean = withoutSpikes(powers);
   const prefix = [0];
   for (let i = 0; i < powers.length; i++) {
     const before = prefix.at(-1)!;
     for (let r = Math.min(longest, restBefore(t, i)); r > 0; r--) prefix.push(before);
-    prefix.push(before + (powers[i] ?? 0));
+    prefix.push(before + (clean[i] ?? 0));
   }
   const n = prefix.length - 1;
   const out: Record<number, number> = {};

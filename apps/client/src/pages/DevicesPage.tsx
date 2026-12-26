@@ -91,7 +91,7 @@ function DeviceRow({ kind }: { kind: DeviceKind }) {
               Pair (Bluetooth)
             </button>
             {kind === 'trainer' && (
-              <button onClick={() => connectTacxFec()} disabled={!bluetoothAvailable()} title="Fallback if FTMS misbehaves">
+              <button onClick={() => connectTacxFec()} disabled={!bluetoothAvailable()} title="For Tacx trainers: also tells the trainer your weight, which standard Bluetooth (FTMS) can't">
                 Pair (Tacx FE-C)
               </button>
             )}

@@ -46,7 +46,13 @@ export interface AppOptions {
 const VERSION_HEADER = 'x-neutron-version';
 
 export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
-  const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 1024 * 1024, rewriteUrl: (req) => plainUrl(req.url ?? '/') });
+  const app = Fastify({
+    logger: opts.logger ?? false,
+    bodyLimit: 1024 * 1024,
+    // A long ride's roads and difficulty come in its upload's address, which can pass Node's 16 kB.
+    http: { maxHeaderSize: 128 * 1024 },
+    rewriteUrl: (req) => plainUrl(req.url ?? '/'),
+  });
   const riders = new Riders(opts.dataDir, opts.minCountedS ?? MIN_COUNTED_S, app.log, opts.nucleus);
   app.addHook('onClose', () => riders.close());
   const { store } = await riders.get(HOME);

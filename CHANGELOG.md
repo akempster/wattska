@@ -39,6 +39,10 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - **Reading old data (NEU-34):** it's all in one module now, with a rule in `docs/world.md` on when a change needs a new id and how long old forms are read. Settings a device kept from before setups existed (4 December) are no longer carried over.
 
 ### Fixed
+- **Smaller loose ends (NEU-71):**
+  - One false second of very high power no longer counts as a best, or as the ride's highest power.
+  - A very long ride's details are no longer refused by the server.
+  - The app says that standard Bluetooth (FTMS) can't tell the trainer your weight, and Tacx FE-C can.
 - **Chain loss is counted once (NEU-70):** the trainer measures power after the chain, and the speed model took off another 2.4 %. The same effort is now about 1 % faster on the flat and 2.4 % on steep climbs, so ghosts and best times from before are a little easier to beat.
 - **Imported routes have an end (NEU-69):** at the end of a GPX route the speed carried on but the distance stopped. The ride screen now says the route is finished, and how long it took, and there is always road ahead: a route that comes back to its start goes round again, and any other turns back the way it came.
 - **The hills come back after a workout (NEU-68):** the trainer stayed flat once a workout was over, while the road on screen climbed. It now goes back to the road's slope over half a minute. The −5% and +5% buttons go with the workout.

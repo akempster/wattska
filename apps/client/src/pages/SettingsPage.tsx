@@ -398,6 +398,12 @@ function SetupsCard({ focus }: { focus: boolean }) {
           ))}
         </select>
       </label>
+      {s.devices.trainer === 'ftms' && (
+        <p class="hint">
+          Standard Bluetooth (FTMS) has no way to tell the trainer your weight, so hills may feel a little light or heavy. A Tacx can use FE-C, which does. Your speed on
+          the road always uses your own weight.
+        </p>
+      )}
       <div class="checks">
         Also pair:
         {(
