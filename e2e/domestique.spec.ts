@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test';
 test.use({ launchOptions: { args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] } });
 
 test('another computer draws the 3D view, and this one takes over if it goes', async ({ page, browser }) => {
+  test.setTimeout(120_000);
   await page.goto('/#ride');
   await page.getByRole('button', { name: 'Use simulator' }).click();
   await page.getByRole('button', { name: 'Go to start line' }).click();
@@ -22,7 +23,8 @@ test('another computer draws the 3D view, and this one takes over if it goes', a
   await expect(domestique.locator('canvas')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'HD', exact: true }).click();
-  await expect(page.locator('.chase-q')).toHaveText(/^HD \d+×\d+/, { timeout: 20_000 });
+  // Two 3D views without a graphics card: slow to get going when the computer is busy.
+  await expect(page.locator('.chase-q')).toHaveText(/^HD \d+×\d+/, { timeout: 40_000 });
   await expect(page.locator('.chase-gl')).toHaveCount(0);
   expect(await page.locator('video').evaluate((v: HTMLVideoElement) => v.videoWidth / v.videoHeight / (v.clientWidth / v.clientHeight))).toBeCloseTo(1, 1);
   await expect(domestique.getByRole('status')).toHaveText(/^Sending .* to 1 screen/, { timeout: 15_000 });

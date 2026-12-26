@@ -1,12 +1,8 @@
 /** A screen's side: asks the domestique for its picture, and keeps asking if it stops coming. */
 import { signal } from '@preact/signals';
+import { Asking } from './asking.ts';
 import type { Size } from './picture.ts';
 import { gathered, type Say, Wire } from './signal.ts';
-
-/** No new frame for this long (ms): it has stopped. */
-export const LOST_MS = 2500;
-/** Ask again this long after asking (ms), if nothing has come of it. */
-const ASK_AGAIN_MS = 6000;
 
 const KEY = 'neutron.domestique';
 /** Whether this device wants the domestique's picture for its 3D view (kept on the device). */
@@ -26,8 +22,7 @@ export class Follow {
   private readonly wire: Wire;
   private pc: RTCPeerConnection | null = null;
   private n = 0;
-  private askedAt = -Infinity;
-  private frameAt = -Infinity;
+  private readonly asking = new Asking();
   private wanted: (() => Size) | null = null;
   private readonly timer: ReturnType<typeof setInterval>;
 
@@ -37,7 +32,7 @@ export class Follow {
       here: (h) => {
         domestiqueHere.value = h;
         if (h) {
-          this.askedAt = -Infinity; // it may be a new one: no need to wait
+          this.asking.askNow(); // it may be a new one: no need to wait
           this.check();
         }
       },
@@ -60,23 +55,24 @@ export class Follow {
 
   /** A frame has been shown. */
   frame(): void {
-    this.frameAt = performance.now();
+    this.asking.frame(performance.now());
   }
 
   /** Frames are arriving. */
   get coming(): boolean {
-    return performance.now() - this.frameAt < LOST_MS;
+    return this.asking.coming(performance.now());
   }
 
   private check(): void {
     const now = performance.now();
-    if (!this.wanted || !domestiqueHere.peek() || this.coming || now - this.askedAt < ASK_AGAIN_MS) return;
-    this.askedAt = now;
+    if (!this.wanted || !domestiqueHere.peek() || !this.asking.due(now)) return;
+    this.asking.asked(now);
     this.wire.say({ ask: this.wanted(), n: ++this.n });
   }
 
   private async hear(say: Say): Promise<void> {
     if (!('offer' in say) || say.n !== this.n || !this.wanted) return;
+    this.asking.heard(performance.now());
     this.pc?.close();
     const pc = (this.pc = new RTCPeerConnection());
     pc.ontrack = (e) => {
@@ -100,7 +96,7 @@ export class Follow {
     this.pc?.close();
     this.pc = null;
     this.stream.value = null;
-    this.frameAt = this.askedAt = -Infinity;
+    this.asking.reset();
   }
 
   close(): void {

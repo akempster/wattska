@@ -39,6 +39,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - **Reading old data (NEU-34):** it's all in one module now, with a rule in `docs/world.md` on when a change needs a new id and how long old forms are read. Settings a device kept from before setups existed (4 December) are no longer carried over.
 
 ### Fixed
+- **HD from a slow or busy computer:** the screen asked again every 6 seconds until a picture came, and each time the setting up started over, so a computer that needed longer never got there. It now lets an answer that's on its way finish, and waits longer after each try.
 - **Rests count in power bests (NEU-61):** best 5, 10, 20 minutes and longer, the power curve and the FTP estimate used to join up the riding either side of a pause, so efforts with rests between them looked like one long one. A rest now counts as no power. Normalised power no longer carries the effort before a rest over to the riding after it. Stored curves are worked out again once, so a best set with a pause in it may go down.
 - **Floating trees in 3D:** trees on ridges and hilltops hung in the air, some of them well above the ground. Every tree now stands on the ground as it's drawn.
 - **3D bridge on Orchard road:** it was built level on a sloping road, so its deck stood over the road at the downhill end and the rider went through it. It now follows the road's slope. Its ends now meet the land too: the banks run right up to it and down to the ground, with stone walls holding them, where the road used to hang in the air.

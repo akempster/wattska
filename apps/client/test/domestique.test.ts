@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ASK_AGAIN_MS, ASK_AT_MOST_MS, Asking, LOST_MS } from '../src/domestique/asking.ts';
 import { drawSize, quickStart } from '../src/domestique/picture.ts';
 
 describe('what the domestique draws', () => {
@@ -26,5 +27,62 @@ describe('what the domestique draws', () => {
     const out = quickStart(sdp, 15000, 3000);
     expect(out).toContain('a=fmtp:102 profile-level-id=42e01f;x-google-start-bitrate=15000;x-google-min-bitrate=3000\r\n');
     expect(out).toContain('a=fmtp:103 apt=102\r\n');
+  });
+});
+
+describe('asking the domestique for its picture', () => {
+  /** Ask whenever it's due, checking twice a second as the screen does, against a computer that takes `offerMs` to offer and `frameMs` more to a first frame. */
+  const follow = (offerMs: number, frameMs: number, untilMs: number) => {
+    const a = new Asking();
+    const asks: number[] = [];
+    for (let now = 0; now <= untilMs; now += 500) {
+      const since = now - (asks.at(-1) ?? Infinity);
+      if (since === offerMs) a.heard(now);
+      if (since >= offerMs + frameMs) a.frame(now);
+      if (a.due(now)) {
+        a.asked(now);
+        asks.push(now);
+      }
+    }
+    return { asks, coming: a.coming(untilMs) };
+  };
+
+  it('asks once when all is well', () => {
+    expect(follow(500, 500, 60_000)).toEqual({ asks: [0], coming: true });
+  });
+
+  it('lets an offer lead to a picture', () => {
+    expect(follow(5000, 5000, 60_000)).toEqual({ asks: [0], coming: true });
+  });
+
+  it('gets there with a computer slower than the first wait', () => {
+    const { asks, coming } = follow(10_000, 8000, 120_000);
+    expect(coming).toBe(true);
+    expect(asks.length).toBeLessThanOrEqual(3);
+  });
+
+  it('keeps asking one that never answers, less and less often', () => {
+    const { asks } = follow(Infinity, 0, 120_000);
+    const waits = asks.slice(1).map((t, i) => t - asks[i]!);
+    expect(waits.slice(0, 3)).toEqual([ASK_AGAIN_MS, ASK_AGAIN_MS * 2, ASK_AT_MOST_MS]);
+    expect(Math.max(...waits)).toBe(ASK_AT_MOST_MS);
+  });
+
+  it("doesn't start over when the first frames stall, but asks at once when a running picture stops", () => {
+    const a = new Asking();
+    a.asked(0);
+    a.frame(5000);
+    expect(a.due(5000 + LOST_MS)).toBe(false);
+    for (let t = 8000; t <= 12_000; t += 500) a.frame(t);
+    expect(a.due(12_000 + LOST_MS - 1)).toBe(false);
+    expect(a.due(12_000 + LOST_MS)).toBe(true);
+  });
+
+  it("doesn't wait when someone new turns up", () => {
+    const a = new Asking();
+    a.asked(0);
+    expect(a.due(100)).toBe(false);
+    a.askNow();
+    expect(a.due(100)).toBe(true);
   });
 });
