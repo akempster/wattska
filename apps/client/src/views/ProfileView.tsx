@@ -410,13 +410,15 @@ function drawLapAndFinish(
       ctx.fillText(`Lap ${i + 1}`, x, y - 50);
     });
   } else if (route.loop) {
-    for (let m = Math.ceil(from / route.lengthM) * route.lengthM; m <= to; m += route.lengthM) {
+    const every = route.turnsBackAtM ?? route.lengthM;
+    for (let m = Math.ceil(from / every) * every; m <= to; m += every) {
       if (m <= 0) continue;
       const x = xOfM(m);
       const y = roadY(m);
       chequer(ctx, x - 4, y - 44, 8, 44, 4);
       ctx.fillStyle = '#f0f6fc';
-      ctx.fillText(`Lap ${Math.round(m / route.lengthM) + 1}`, x, y - 50);
+      const n = Math.round(m / every);
+      ctx.fillText(route.turnsBackAtM == null ? `Lap ${n + 1}` : n % 2 ? 'Finish' : 'Start', x, y - 50);
     }
   } else if (route.lengthM > from && route.lengthM < to) {
     // Finish banner on two poles.

@@ -55,7 +55,9 @@ export interface GiveWay {
 }
 
 export function routeLine(route: Route, path: RoutePath): RoadLine {
-  return { x: path.x, z: path.z, ele: route.points.map((p) => p.ele), loop: route.loop, marks: FULL_MARKS() };
+  // Ridden out and back, it's still one road: draw it once.
+  const n = route.turnsBackAtM == null ? path.x.length : Math.round(route.turnsBackAtM / route.spacingM) + 1;
+  return { x: path.x.slice(0, n), z: path.z.slice(0, n), ele: route.points.slice(0, n).map((p) => p.ele), loop: route.loop && route.turnsBackAtM == null, marks: FULL_MARKS() };
 }
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));

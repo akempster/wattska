@@ -788,7 +788,8 @@ export class ChaseScene {
     const ground = this.ground.height(want.x, want.z).h;
     want.y = Math.max(want.y, ground + 1.5, elevationAt(this.route, f.d - 5.5) + 1.6);
     const ahead = pathPose(this.route, this.path, f.d + 12);
-    const look = turning
+    // About to turn round: the road ahead is already behind the rider, so look straight on.
+    const look = turning || Math.cos(ahead.heading - p.heading) < -0.8
       ? new THREE.Vector3(pos.x + fx * 12, pos.y + 1.3, pos.z + fz * 12)
       : new THREE.Vector3(ahead.x, elevationAt(this.route, f.d + 12) + 1.3, ahead.z);
     if (!this.camPos || this.camPos.distanceTo(want) > 60) {

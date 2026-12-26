@@ -234,6 +234,7 @@ export function furniture(route: Route, path: RoutePath): THREE.Object3D {
   };
   // In a world, an arch wherever the course comes round to its start/finish again.
   for (const d of route.lapLinesM ?? [0]) if (d < route.lengthM) arch(d);
+  if (route.turnsBackAtM != null) arch(route.turnsBackAtM);
   // A ride road in a world has no finish: its end is just as far as it's planned.
   if (!route.loop && !route.world && !route.lapLinesM) arch(route.lengthM);
   // Summit flags.

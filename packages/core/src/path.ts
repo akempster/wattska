@@ -130,7 +130,17 @@ function meanderPath(route: Route, rnd: () => number, x: Float64Array, z: Float6
 
 /** Where on the ground distance `d` is, and which way the road points there. */
 export function pathPose(route: Route, path: RoutePath, d: number): PathPose {
+  if (route.turnsBackAtM != null) return poseOutAndBack(route, path, d, route.turnsBackAtM);
   return (route.turns?.length ? poseByTurn(route, path, d) : null) ?? poseOnPath(route, path, d);
+}
+
+/** On a road ridden out and back: as if it were one-way, facing the other way on the return. */
+function poseOutAndBack(route: Route, path: RoutePath, d: number, endM: number): PathPose {
+  const len = route.lengthM;
+  const on = ((d % len) + len) % len;
+  const n = Math.round(endM / route.spacingM) + 1;
+  const p = poseOnPath({ lengthM: endM, spacingM: route.spacingM, loop: false }, path, Math.min(on, len - on), n);
+  return on > endM ? { ...p, heading: p.heading + Math.PI } : p;
 }
 
 /** Close to where the rider turned round: the way in and the way out are kept apart. Null elsewhere. */
@@ -165,8 +175,7 @@ function poseByTurn(route: Route, path: RoutePath, d: number): PathPose | null {
   };
 }
 
-function poseOnPath(route: Route, path: RoutePath, d: number): PathPose {
-  const n = route.points.length;
+function poseOnPath(route: Pick<Route, 'lengthM' | 'spacingM' | 'loop'>, path: RoutePath, d: number, n = path.x.length): PathPose {
   const L = route.lengthM;
   const dd = route.loop ? ((d % L) + L) % L : Math.max(0, Math.min(L, d));
   const fx = dd / route.spacingM;

@@ -92,7 +92,7 @@ export interface RideSnapshot {
    * start/finish line (null when none is planned ahead), the lap of the course
    * under way (1 = first), the last full lap's moving time and how long ago it ended.
    */
-  finish?: { toM: number | null; lap: number; lastLapS: number | null; sinceLineS: number | null } | null;
+  finish?: { toM: number | null; lap: number; lastLapS: number | null; sinceLineS: number | null; /** Out and back along one road: which end is next. */ next?: 'end' | 'start' } | null;
   /** Stopped in a connected world: whether the rider can turn round here, or why not (too near a junction, or the start or last turn). */
   turnRound?: TurnRound;
   /** How much faster than real time the ride clock runs (simulator fast-forward; 1 or absent = real time). */

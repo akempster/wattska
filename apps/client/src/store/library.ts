@@ -1,11 +1,14 @@
 /** Routes, workouts and ghosts: from the app itself or the server, cached for offline. */
 import { signal } from '@preact/signals';
-import { BUILTIN_WORKOUTS, type Route, syntheticRoutes, type Workout } from '@neutron/core';
+import { BUILTIN_WORKOUTS, endlessRoute, type Route, syntheticRoutes, type Workout } from '@neutron/core';
 import { api, type GhostOffer } from '../api.ts';
 import { kv } from '../idb.ts';
 import { routes, workouts } from './state.ts';
 
-export async function loadRoute(id: string): Promise<Route> {
+/** A route to ride: an imported one never runs out (core endlessRoute). */
+export const loadRoute = async (id: string): Promise<Route> => endlessRoute(await storedRoute(id));
+
+async function storedRoute(id: string): Promise<Route> {
   const local = syntheticRoutes().find((r) => r.id === id);
   if (local) return local;
   const cached = await kv.get<Route>(`route:${id}`);

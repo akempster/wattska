@@ -65,7 +65,15 @@ export function FinishCallout({ f }: { f: NonNullable<RideSnapshot['finish']> })
       <div class="climb-callout finish-callout">
         <span class="chequer-dot" />
         <span>
-          <b>Lap {f.lap - 1} done</b> in {fmtDuration(f.lastLapS * 1000)} · lap {f.lap} under way
+          {f.next ? (
+            <>
+              <b>{f.next === 'start' ? 'Route finished' : 'Back at the start'}</b> in {fmtDuration(f.lastLapS * 1000)} · end the ride, or carry on {f.next === 'start' ? 'back the way you came' : 'and go again'}
+            </>
+          ) : (
+            <>
+              <b>Lap {f.lap - 1} done</b> in {fmtDuration(f.lastLapS * 1000)} · lap {f.lap} under way
+            </>
+          )}
         </span>
       </div>
     );
@@ -74,7 +82,8 @@ export function FinishCallout({ f }: { f: NonNullable<RideSnapshot['finish']> })
     <div class="climb-callout finish-callout">
       <span class="chequer-dot" />
       <span>
-        Start/finish in <b>{Math.max(10, Math.round(f.toM / 10) * 10)} m</b> · end of lap {f.lap}
+        {f.next === 'end' ? 'Finish' : f.next === 'start' ? 'Start' : 'Start/finish'} in <b>{Math.max(10, Math.round(f.toM / 10) * 10)} m</b>
+        {!f.next && ` · end of lap ${f.lap}`}
       </span>
     </div>
   );

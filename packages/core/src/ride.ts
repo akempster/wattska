@@ -715,12 +715,17 @@ export class RideEngine {
     return this.route.loop ? [0] : [];
   }
 
+  /** On a loop, how far apart its lines are: there is one at each end of a road ridden out and back. */
+  private get lineEveryM(): number {
+    return this.route.turnsBackAtM ?? this.route.lengthM;
+  }
+
   /** Riding from a to b went over a start/finish line (not the start itself). */
   private crossedLine(a: number, b: number): boolean {
     if (b <= a) return false;
     if (this.route.lapLinesM) return this.route.lapLinesM.some((l) => l > 0 && a < l && l <= b);
     if (!this.route.loop) return false;
-    const len = this.route.lengthM;
+    const len = this.lineEveryM;
     return Math.floor(b / len) > Math.floor(a / len);
   }
 
@@ -734,7 +739,7 @@ export class RideEngine {
       const ahead = lines.filter((l) => l > d);
       toM = ahead.length ? Math.min(...ahead) - d : null;
     } else {
-      const len = this.route.lengthM;
+      const len = this.lineEveryM;
       toM = (Math.floor(d / len) + 1) * len - d;
     }
     const n = this.lineCrossings.length;
@@ -744,6 +749,7 @@ export class RideEngine {
       lap: n + 1,
       lastLapS: last == null ? null : Math.round((last - (n > 1 ? this.lineCrossings[n - 2]! : 0)) / 1000),
       sinceLineS: last == null ? null : Math.round((this.movingMs - last) / 1000),
+      ...(this.route.turnsBackAtM != null ? { next: Math.floor(d / this.lineEveryM) % 2 ? ('start' as const) : ('end' as const) } : {}),
     };
   }
 

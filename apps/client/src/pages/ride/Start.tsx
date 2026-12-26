@@ -292,6 +292,9 @@ export function Setup({ go }: { go: (page: string) => void }) {
             ))}
           </select>
         </label>
+        {routes.value.some((r) => r.id === routeId.value && r.source !== 'synthetic') && (
+          <p class="hint">Past the end you can ride on: a round trip goes round again, any other route turns back.</p>
+        )}
         {courseDirection(routeId.value, true) && (
           <label class="check">
             <input

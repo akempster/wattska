@@ -36,6 +36,8 @@ export interface Route {
    * (each time the course's first leg begins). A plain loop's line is at 0.
    */
   lapLinesM?: number[];
+  /** Out and back along one road (endlessRoute): where it ends and the rider turns round, half way along `lengthM`. */
+  turnsBackAtM?: number;
   /** A ride road in a world: where the rider turned round and went back the way they came, in order. */
   turns?: RouteTurn[];
 }
@@ -291,6 +293,44 @@ export function buildRoute(
     geo: true,
     source,
   };
+}
+
+// ------------------------------------------------------- riding past the end
+
+/** Ends this close (m, and as a share of the length) make a round trip: people trim their recordings near home. */
+const ROUND_TRIP_GAP_M = 200;
+const ROUND_TRIP_GAP_SHARE = 0.05;
+/** More height than this (m) between the ends isn't GPS drift. */
+const ROUND_TRIP_RISE_M = 30;
+
+/**
+ * An imported route as it's ridden, so there is always road ahead: one that comes back to its start goes
+ * round again, and any other turns back at its end. The stored route stays as it is.
+ */
+export function endlessRoute(route: Route): Route {
+  const { points, spacingM } = route;
+  if (route.loop || route.world || points.length < 3) return route;
+  const a = points[0]!;
+  const z = points.at(-1)!;
+  const n = points.length;
+  const at = (ps: RoutePoint[]) => ps.map((p, i) => ({ ...p, d: i * spacingM }));
+  if (route.geo && a.lat != null && a.lon != null && z.lat != null && z.lon != null) {
+    const gap = haversine(a.lat, a.lon, z.lat, z.lon);
+    const rise = z.ele - a.ele;
+    if (gap <= Math.min(ROUND_TRIP_GAP_M, route.lengthM * ROUND_TRIP_GAP_SHARE) && Math.abs(rise) <= ROUND_TRIP_RISE_M) {
+      // The drift in height is spread along the way, so the ends meet without a step.
+      const level = points.map((p, i) => ({ ...p, ele: p.ele - (rise * i) / (n - 1) }));
+      const steps = Math.round(gap / spacingM);
+      const closing = Array.from({ length: Math.max(0, steps - 1) }, (_, i): RoutePoint => {
+        const f = (i + 1) / steps;
+        return { d: 0, ele: a.ele, lat: z.lat! + (a.lat! - z.lat!) * f, lon: z.lon! + (a.lon! - z.lon!) * f };
+      });
+      const all = at([...(steps === 0 ? level.slice(0, -1) : level), ...closing]);
+      return { ...route, points: all, lengthM: all.length * spacingM, loop: true };
+    }
+  }
+  const all = at([...points, ...points.slice(1, -1).reverse()]);
+  return { ...route, points: all, lengthM: all.length * spacingM, loop: true, turnsBackAtM: (n - 1) * spacingM };
 }
 
 // ----------------------------------------------------------- built-in routes
