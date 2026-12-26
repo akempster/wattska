@@ -10,6 +10,7 @@
 import { fullAscent, type DifficultyStep } from './difficulty.ts';
 import type { FullRiding } from './fullDifficulty.ts';
 import { peakHr } from './hr.ts';
+import { rolling30 } from './stats.ts';
 import { homeWorld, isReversed } from './world.ts';
 
 // ------------------------------------------------------------ per-ride facts
@@ -20,7 +21,7 @@ export const EFFORT_DISTANCES = [5000, 10000, 20000, 40000, 50000, 100000] as co
 export const POWER_RECORD_DURATIONS = [5, 60, 300, 1200, 3600] as const;
 
 /** Current version of RideFacts; stored facts with a lower version are worked out again. */
-export const FACTS_VERSION = 3;
+export const FACTS_VERSION = 4;
 
 /**
  * Shorter than this (timer seconds) and a stored ride is a false start: it stays
@@ -55,16 +56,13 @@ export interface RideFacts {
 
 /**
  * Seconds in each hard zone from 1 Hz power. Uses a 30 s rolling average so
- * a few spiky seconds don't count as an interval.
+ * a few spiky seconds don't count as an interval. `t` (s) says when each was
+ * recorded, so an effort before a rest doesn't count again after it.
  */
-export function hardSeconds(power: (number | null)[], ftpW: number): HardSeconds {
+export function hardSeconds(power: readonly (number | null)[], ftpW: number, t?: readonly number[]): HardSeconds {
   const out: HardSeconds = { tempo: 0, threshold: 0, vo2: 0 };
   if (!(ftpW > 0)) return out;
-  let sum = 0;
-  for (let i = 0; i < power.length; i++) {
-    sum += power[i] ?? 0;
-    if (i >= 30) sum -= power[i - 30] ?? 0;
-    const avg = sum / Math.min(i + 1, 30);
+  for (const avg of rolling30(power, t)) {
     const r = avg / ftpW;
     if (r > 1.05) out.vo2++;
     else if (r > 0.9) out.threshold++;
@@ -74,7 +72,8 @@ export function hardSeconds(power: (number | null)[], ftpW: number): HardSeconds
 }
 
 /**
- * Fastest time to cover each distance, from cumulative distance samples.
+ * Fastest time to cover each distance, from cumulative distance samples. By the clock (`t`, s), so a pause
+ * on the way counts, as it does in power bests.
  * Linear within a sample step; samples with no distance are skipped.
  */
 export function fastestEfforts(
@@ -119,7 +118,7 @@ export function rideFacts(
     v: FACTS_VERSION,
     maxSpeedMs: +maxSpeedMs.toFixed(2),
     efforts: fastestEfforts(detail.t, detail.distanceM),
-    ...(ftpW && detail.power ? { hard: hardSeconds(detail.power, ftpW), ftpW } : {}),
+    ...(ftpW && detail.power ? { hard: hardSeconds(detail.power, ftpW, detail.t), ftpW } : {}),
     ...(hr != null ? { maxHrBpm: hr } : {}),
     ...(difficulty?.length && detail.altitudeM ? { fullAscentM: fullAscent(detail.distanceM, detail.altitudeM, difficulty) } : {}),
   };

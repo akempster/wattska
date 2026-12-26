@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { careerDelta, type CareerRide, careerRideOf, computeCareer, decodeFitDetail, DEFAULT_PROFILE, encodeFit, LiveCareer, powerCurve, RideEngine, type RideNote, type Sample } from '../src/index.ts';
+import { careerDelta, type CareerRide, careerRideOf, computeCareer, decodeFitDetail, DEFAULT_PROFILE, encodeFit, LiveCareer, powerCurve, RideEngine, rideFacts, type RideNote, type Sample } from '../src/index.ts';
 import { allRoutes } from './fixtures.ts';
 
 const START = Date.UTC(2026, 11, 20, 9);
@@ -34,6 +34,27 @@ describe('achievements during the ride', () => {
     const live = careerRideOf('now', ride.startedAt, ride.samples, null).curve!;
     expect(live).toEqual(powerCurve(saved.power.map((w) => w ?? 0), [5, 60, 300, 1200], saved.t));
     expect(live['300']).toBeLessThan(230); // 200 s at 300 W, then a rest
+  });
+
+  it('go by the same fastest 5 km and hard minutes as the saved ride, with a pause on the way', () => {
+    const eng = new RideEngine({ route: allRoutes()[0]!, profile: DEFAULT_PROFILE });
+    let now = START + 730;
+    eng.start(now);
+    for (let i = 0; i < 7200; i++) {
+      now += 100;
+      if (i === 3303) eng.pause(now); // under 5 km either side
+      if (i === 4203) eng.resume(now); // 90 s
+      eng.pushTelemetry({ powerW: i < 3300 ? 280 : 240, cadenceRpm: 90, heartRateBpm: 140 }, now);
+      eng.tick(now);
+    }
+    const ride = eng.finish(now);
+    const saved = rideFacts(decodeFitDetail(encodeFit(ride)), 250);
+    const live = careerRideOf('now', ride.startedAt, ride.samples, 250).facts!;
+    expect(live.efforts['5000']).toBe(saved.efforts['5000']);
+    expect(live.hard).toEqual(saved.hard);
+    // With the pause left out it would be faster.
+    const moving = rideFacts({ t: ride.samples.map((_, i) => i), speedMs: [], distanceM: ride.samples.map((s) => s.distanceM) });
+    expect(live.efforts['5000']! - moving.efforts['5000']!).toBeGreaterThan(30);
   });
 
   it('come as they are earned, once each, and not before the ride counts', () => {

@@ -71,6 +71,15 @@ describe('levels', () => {
     expect(rideXp({ id: 'x', distanceM: 30000, movingS: 3600, ascentM: 300, workKj: 700 })).toBe(300);
   });
 
+  it("doesn't count an effort again after a rest", () => {
+    // A minute hard, a 5-minute rest, then easy.
+    const p = [...Array(60).fill(300), ...Array(60).fill(100)];
+    const t = p.map((_, i) => (i < 60 ? i : i + 300));
+    expect(hardSeconds(p, 250, t)).toEqual({ tempo: 0, threshold: 0, vo2: 60 });
+    const joinedUp = hardSeconds(p, 250);
+    expect(joinedUp.tempo + joinedUp.threshold + joinedUp.vo2).toBeGreaterThan(60);
+  });
+
   it('adds an effort bonus for hard minutes on top of the base', () => {
     // 10 min easy, 20 min at threshold, 5 min above, against FTP 250 (30 s smoothing blurs the edges).
     const p = [...Array(600).fill(150), ...Array(1200).fill(250), ...Array(300).fill(300)];

@@ -32,6 +32,7 @@ export const tzMinAt = (ms: number): number => -new Date(ms).getTimezoneOffset()
 /** A ride's samples (one a second) as the career sees the stored ride. Runs on the rider's device, so by its clock. `along`: the courses it followed and its trainer difficulty. */
 export function careerRideOf(id: string, startedAt: number, samples: readonly Sample[], ftpW: number | null, along: { sections?: readonly CourseSection[]; difficulty?: readonly DifficultyStep[] } = {}): CareerRide {
   const power = samples.map((s) => s.powerW);
+  const t = clockS(samples);
   let ascentM = 0;
   let work = 0;
   for (let i = 0; i < samples.length; i++) {
@@ -41,7 +42,7 @@ export function careerRideOf(id: string, startedAt: number, samples: readonly Sa
   const distanceM = samples.at(-1)?.distanceM ?? 0;
   const facts = rideFacts(
     {
-      t: samples.map((_, i) => i),
+      t,
       speedMs: samples.map((s) => s.speedMs),
       distanceM: samples.map((s) => s.distanceM),
       altitudeM: samples.map((s) => s.altitudeM),
@@ -60,7 +61,7 @@ export function careerRideOf(id: string, startedAt: number, samples: readonly Sa
     movingS: samples.length,
     ascentM,
     workKj: Math.floor(work / 1000),
-    curve: powerCurve(power.map((w) => w ?? 0), [5, 60, 300, 1200], clockS(samples)),
+    curve: powerCurve(power.map((w) => w ?? 0), [5, 60, 300, 1200], t),
     facts,
     ...(full ? { full } : {}),
   };

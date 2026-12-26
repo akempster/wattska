@@ -153,8 +153,8 @@ export function openRideIndex(store: Store, minCountedS: number, log: FastifyBas
       const curveOk = r.curve && (r.curveV ?? 1) >= CURVE_VERSION;
       if (factsOk && curveOk) continue;
       try {
-        const a = analyse(new Uint8Array(await store.read(r.file)), ftp, r.difficulty);
-        // Facts that are fine stay: worked out again, their hard minutes would go by today's FTP.
+        // Hard minutes keep to the FTP the ride was scored with, not today's.
+        const a = analyse(new Uint8Array(await store.read(r.file)), r.facts?.ftpW ?? ftp, r.difficulty);
         if (!factsOk) r.facts = a.facts;
         r.curve = a.curve;
         r.curveV = a.curveV;

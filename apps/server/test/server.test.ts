@@ -546,6 +546,17 @@ describe('records you can trust', () => {
       a = await buildApp({ dataDir: d });
       expect((await a.inject({ method: 'GET', url: '/api/stats/bests' })).json().curve['600'].watts).toBe(125);
       expect(JSON.parse(await readFile(index, 'utf8'))[0]).toMatchObject({ curveV: 4, facts });
+      await a.close();
+
+      // Facts from before a rest ended an effort: worked out again, still against that FTP.
+      rides[0].facts = { ...facts, v: 3 };
+      await writeFile(index, JSON.stringify(rides));
+      a = await buildApp({ dataDir: d });
+      const again = JSON.parse(await readFile(index, 'utf8'))[0].facts;
+      expect(again).toMatchObject({ v: 4, ftpW: 200, efforts: facts.efforts });
+      // Of the 600 s, all but the half minute it takes to build up again after the rest.
+      expect(again.hard.vo2).toBeGreaterThan(565);
+      expect(again.hard.vo2).toBeLessThan(590);
     } finally {
       await a.close();
       await rm(d, { recursive: true, force: true });

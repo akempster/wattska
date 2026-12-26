@@ -34,31 +34,35 @@ function restBefore(t: readonly number[] | undefined, i: number): number {
 }
 
 /**
- * Normalized Power: 30 s rolling mean, raised to the 4th power, averaged, 4th root.
- * `t` (s) says when each second was ridden: the rolling mean falls away over a rest,
- * but the rest itself isn't averaged in, as NP goes with the time spent riding.
+ * Mean power over the 30 s up to each sample. `t` (s) says when each was recorded: the mean falls
+ * away over a rest. In the ride's first 30 s it's the mean so far.
  */
-export function normalizedPower(powers: readonly number[], t?: readonly number[]): number | null {
-  if (powers.length < 30) return null;
+export function rolling30(powers: readonly (number | null)[], t?: readonly number[]): Float64Array {
+  const out = new Float64Array(powers.length);
   const win = new Float64Array(30);
-  let at = 0;
-  let sum = 0;
-  let acc = 0;
   let n = 0;
+  let sum = 0;
   const push = (w: number) => {
-    sum += w - win[at]!;
-    win[at] = w;
-    at = (at + 1) % 30;
+    sum += w - win[n % 30]!;
+    win[n++ % 30] = w;
   };
   for (let i = 0; i < powers.length; i++) {
     for (let r = Math.min(30, restBefore(t, i)); r > 0; r--) push(0);
-    push(powers[i]!);
-    if (i >= 29) {
-      acc += (Math.max(0, sum) / 30) ** 4;
-      n++;
-    }
+    push(powers[i] ?? 0);
+    out[i] = Math.max(0, sum) / Math.min(n, 30);
   }
-  return Math.pow(acc / n, 0.25);
+  return out;
+}
+
+/**
+ * Normalized Power: 30 s rolling mean, raised to the 4th power, averaged, 4th root.
+ * The rolling mean falls away over a rest (`t`, as above), but the rest itself isn't
+ * averaged in, as NP goes with the time spent riding.
+ */
+export function normalizedPower(powers: readonly number[], t?: readonly number[]): number | null {
+  if (powers.length < 30) return null;
+  const full = rolling30(powers, t).subarray(29);
+  return Math.pow(full.reduce((a, m) => a + m ** 4, 0) / full.length, 0.25);
 }
 
 export function computeStats(samples: Sample[], startedAt: number, endedAt: number): RideStats {
