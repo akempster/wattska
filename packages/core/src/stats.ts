@@ -21,17 +21,40 @@ const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.l
 const max = (xs: number[]) => (xs.length ? Math.max(...xs) : null);
 const round = (x: number | null) => (x == null ? null : Math.round(x));
 
-/** Normalized Power: 30 s rolling mean, raised to the 4th power, averaged, 4th root. */
-export function normalizedPower(powers: number[]): number | null {
+/** Nothing recorded for longer than this (s) is a rest; a shorter gap is only an uneven clock. */
+const REST_S = 3;
+
+/** When each sample was recorded, in whole seconds as a FIT file has it. */
+export const clockS = (samples: readonly Pick<Sample, 't'>[]): number[] => samples.map((s) => Math.floor(s.t / 1000));
+
+/** Seconds missing before sample `i` because the ride was paused (or two rides were joined). */
+function restBefore(t: readonly number[] | undefined, i: number): number {
+  const gap = t && i > 0 ? t[i]! - t[i - 1]! : 0;
+  return gap > REST_S ? Math.round(gap) - 1 : 0;
+}
+
+/**
+ * Normalized Power: 30 s rolling mean, raised to the 4th power, averaged, 4th root.
+ * `t` (s) says when each second was ridden: the rolling mean falls away over a rest,
+ * but the rest itself isn't averaged in, as NP goes with the time spent riding.
+ */
+export function normalizedPower(powers: readonly number[], t?: readonly number[]): number | null {
   if (powers.length < 30) return null;
+  const win = new Float64Array(30);
+  let at = 0;
   let sum = 0;
   let acc = 0;
   let n = 0;
+  const push = (w: number) => {
+    sum += w - win[at]!;
+    win[at] = w;
+    at = (at + 1) % 30;
+  };
   for (let i = 0; i < powers.length; i++) {
-    sum += powers[i]!;
-    if (i >= 30) sum -= powers[i - 30]!;
+    for (let r = Math.min(30, restBefore(t, i)); r > 0; r--) push(0);
+    push(powers[i]!);
     if (i >= 29) {
-      acc += (sum / 30) ** 4;
+      acc += (Math.max(0, sum) / 30) ** 4;
       n++;
     }
   }
@@ -57,7 +80,7 @@ export function computeStats(samples: Sample[], startedAt: number, endedAt: numb
     ascentM: Math.round(ascent),
     avgPowerW: round(mean(realPowers)),
     maxPowerW: max(realPowers),
-    normalizedPowerW: round(normalizedPower(powers)),
+    normalizedPowerW: round(normalizedPower(powers, clockS(samples))),
     avgHeartRate: round(mean(hrs)),
     maxHeartRate: max(hrs),
     avgCadence: round(mean(cads)),
@@ -72,16 +95,23 @@ export function computeStats(samples: Sample[], startedAt: number, endedAt: numb
 export const CURVE_DURATIONS = [1, 5, 10, 15, 30, 60, 120, 180, 300, 600, 1200, 1800, 2700, 3600, 5400, 7200];
 
 /**
- * Mean-maximal power for each duration that fits in the ride.
- * Input is 1 Hz power (missing samples as 0).
+ * Mean-maximal power for each duration that fits in the riding.
+ * Input is 1 Hz power (missing samples as 0). `t` (s) says when each second was ridden:
+ * a rest counts as no power, so efforts either side of one don't join up.
  */
-export function powerCurve(powers: number[], durations = CURVE_DURATIONS): Record<number, number> {
-  const n = powers.length;
-  const prefix = new Float64Array(n + 1);
-  for (let i = 0; i < n; i++) prefix[i + 1] = prefix[i]! + (powers[i] ?? 0);
+export function powerCurve(powers: readonly number[], durations = CURVE_DURATIONS, t?: readonly number[]): Record<number, number> {
+  // A rest as long as the longest effort already keeps its two sides apart.
+  const longest = Math.max(0, ...durations);
+  const prefix = [0];
+  for (let i = 0; i < powers.length; i++) {
+    const before = prefix.at(-1)!;
+    for (let r = Math.min(longest, restBefore(t, i)); r > 0; r--) prefix.push(before);
+    prefix.push(before + (powers[i] ?? 0));
+  }
+  const n = prefix.length - 1;
   const out: Record<number, number> = {};
   for (const d of durations) {
-    if (d > n) break;
+    if (d > powers.length) break;
     let best = 0;
     for (let i = d; i <= n; i++) {
       const s = prefix[i]! - prefix[i - d]!;
@@ -93,20 +123,20 @@ export function powerCurve(powers: number[], durations = CURVE_DURATIONS): Recor
 }
 
 /** Ramp-test FTP estimate: 75 % of best 1-minute power. */
-export function rampTestFtp(powers: number[]): number | null {
-  const c = powerCurve(powers, [60]);
+export function rampTestFtp(powers: readonly number[], t?: readonly number[]): number | null {
+  const c = powerCurve(powers, [60], t);
   return c[60] ? Math.round(c[60] * 0.75) : null;
 }
 
 /** 20-minute test FTP estimate: 95 % of best 20-minute power. */
-export function ftp20Estimate(powers: number[]): number | null {
-  const c = powerCurve(powers, [1200]);
+export function ftp20Estimate(powers: readonly number[], t?: readonly number[]): number | null {
+  const c = powerCurve(powers, [1200], t);
   return c[1200] ? Math.round(c[1200] * 0.95) : null;
 }
 
 /** FTP estimate for a finished FTP-test workout, or undefined for any other ride. */
-export function ftpTestEstimate(workoutId: string | undefined, powers: number[]): number | null | undefined {
-  if (workoutId === 'ramp-test') return rampTestFtp(powers);
-  if (workoutId === 'ftp-20') return ftp20Estimate(powers);
+export function ftpTestEstimate(workoutId: string | undefined, powers: readonly number[], t?: readonly number[]): number | null | undefined {
+  if (workoutId === 'ramp-test') return rampTestFtp(powers, t);
+  if (workoutId === 'ftp-20') return ftp20Estimate(powers, t);
   return undefined;
 }

@@ -6,7 +6,7 @@
 import type { CareerRide } from './career.ts';
 import { peakHr } from './hr.ts';
 import type { Sample } from './ride.ts';
-import { powerCurve } from './stats.ts';
+import { clockS, powerCurve } from './stats.ts';
 
 export type BestId = 'power-5' | 'power-60' | 'power-300' | 'power-1200' | 'max-hr';
 
@@ -27,7 +27,7 @@ const power = (seconds: number, name: string, settleS: number): BestKind => ({
   unit: 'W',
   pays: 10,
   settleS,
-  of: (s) => powerCurve(s.map((x) => x.powerW ?? 0), [seconds])[seconds] ?? null,
+  of: (s) => powerCurve(s.map((x) => x.powerW ?? 0), [seconds], clockS(s))[seconds] ?? null,
 });
 
 export const BEST_KINDS: readonly BestKind[] = [

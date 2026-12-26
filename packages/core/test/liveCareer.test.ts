@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { careerDelta, type CareerRide, careerRideOf, computeCareer, LiveCareer, type RideNote, type Sample } from '../src/index.ts';
+import { careerDelta, type CareerRide, careerRideOf, computeCareer, decodeFitDetail, DEFAULT_PROFILE, encodeFit, LiveCareer, powerCurve, RideEngine, type RideNote, type Sample } from '../src/index.ts';
+import { allRoutes } from './fixtures.ts';
 
 const START = Date.UTC(2026, 11, 20, 9);
 /** Steady samples, one a second. */
@@ -17,6 +18,24 @@ function rideAlong(rides: CareerRide[], all: Sample[], ftpW: number | null = 250
 }
 
 describe('achievements during the ride', () => {
+  it('go by the same power bests as the saved ride, pauses and all', () => {
+    const eng = new RideEngine({ route: allRoutes()[0]!, profile: DEFAULT_PROFILE });
+    let now = START + 730; // rides don't start on a whole second
+    eng.start(now);
+    for (let i = 0; i < 9000; i++) {
+      now += 100;
+      if (i === 2003) eng.pause(now);
+      if (i === 4518) eng.resume(now);
+      eng.pushTelemetry({ powerW: i < 4000 ? 300 : 220, cadenceRpm: 90, heartRateBpm: 140 }, now);
+      eng.tick(now);
+    }
+    const ride = eng.finish(now);
+    const saved = decodeFitDetail(encodeFit(ride));
+    const live = careerRideOf('now', ride.startedAt, ride.samples, null).curve!;
+    expect(live).toEqual(powerCurve(saved.power.map((w) => w ?? 0), [5, 60, 300, 1200], saved.t));
+    expect(live['300']).toBeLessThan(230); // 200 s at 300 W, then a rest
+  });
+
   it('come as they are earned, once each, and not before the ride counts', () => {
     const got = rideAlong([past('a', 95)], samples(1200, 10, 900));
     const keys = got.map((g) => key(g.note));

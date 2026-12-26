@@ -70,10 +70,10 @@ export function bestCurve(rides: RideIndexEntry[]): Record<string, { watts: numb
 /**
  * Curves stored with an older version are worked out again. Version 2 left out
  * short high-cadence bursts between coasting, which threw away real sprints;
- * version 3 counts all the power in the file.
+ * version 3 counts all the power in the file;
+ * version 4 counts a rest as no power, instead of joining up the riding either side.
  */
-const CURVE_VERSION = 3;
-
+const CURVE_VERSION = 4;
 
 export const totals = (r: RideIndexEntry) => ({
   distance: r.summary.totalDistanceM ?? 0,
@@ -101,7 +101,7 @@ export function newBests(prev: RideIndexEntry[], ride: RideIndexEntry): Personal
 /** Power curve and career facts from a ride's samples (one decode). */
 export function analyse(bytes: Uint8Array, ftpW: number | null, difficulty?: DifficultyStep[]): { curve: Record<string, number>; curveV: number; facts: RideFacts } {
   const d = decodeFitDetail(bytes);
-  return { curve: powerCurve(d.power.map((w) => w ?? 0), CURVE_DURATIONS), curveV: CURVE_VERSION, facts: rideFacts(d, ftpW, difficulty) };
+  return { curve: powerCurve(d.power.map((w) => w ?? 0), CURVE_DURATIONS, d.t), curveV: CURVE_VERSION, facts: rideFacts(d, ftpW, difficulty) };
 }
 
 /**
@@ -154,7 +154,8 @@ export function openRideIndex(store: Store, minCountedS: number, log: FastifyBas
       if (factsOk && curveOk) continue;
       try {
         const a = analyse(new Uint8Array(await store.read(r.file)), ftp, r.difficulty);
-        r.facts = a.facts;
+        // Facts that are fine stay: worked out again, their hard minutes would go by today's FTP.
+        if (!factsOk) r.facts = a.facts;
         r.curve = a.curve;
         r.curveV = a.curveV;
         changed = true;

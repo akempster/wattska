@@ -9,7 +9,7 @@ import type { DifficultyStep } from './difficulty.ts';
 import { fullRiding } from './fullDifficulty.ts';
 import type { CourseSection } from './nav.ts';
 import type { Sample } from './ride.ts';
-import { powerCurve } from './stats.ts';
+import { clockS, powerCurve } from './stats.ts';
 
 /** What the rider has done before this ride, from the server. */
 export interface CareerSoFar {
@@ -60,7 +60,7 @@ export function careerRideOf(id: string, startedAt: number, samples: readonly Sa
     movingS: samples.length,
     ascentM,
     workKj: Math.floor(work / 1000),
-    curve: powerCurve(power.map((w) => w ?? 0), [5, 60, 300, 1200]),
+    curve: powerCurve(power.map((w) => w ?? 0), [5, 60, 300, 1200], clockS(samples)),
     facts,
     ...(full ? { full } : {}),
   };

@@ -6,6 +6,8 @@ import {
   decodeFit,
   encodeFit,
   parseZwo,
+  ftpTestEstimate,
+  normalizedPower,
   powerCurve,
   rampTestFtp,
   RideEngine,
@@ -126,6 +128,49 @@ describe('power curve', () => {
     expect(c[300]).toBeUndefined();
     expect(rampTestFtp(p)).toBe(300);
   });
+
+  /** Seconds at a power, each block starting `rest` s after the last ended. */
+  const blocks = (n: number, seconds: number, watts: number, rest: number) => {
+    const p: number[] = [];
+    const t: number[] = [];
+    for (let b = 0; b < n; b++) for (let i = 0; i < seconds; i++) (p.push(watts), t.push(b * (seconds + rest) + i));
+    return { p, t };
+  };
+
+  it("doesn't join efforts up across a rest", () => {
+    const { p, t } = blocks(4, 300, 250, 600);
+    expect(powerCurve(p)[1200]).toBe(250); // no times: taken as ridden in one go
+    const c = powerCurve(p, undefined, t);
+    expect(c[300]).toBe(250);
+    expect(c[600]).toBe(125);
+    // The best 20 minutes by the clock hold two of the four efforts.
+    expect(c[1200]).toBe(125);
+    expect(c[1800]).toBeUndefined(); // only 20 minutes were ridden
+    expect(ftpTestEstimate('ftp-20', p, t)).toBe(119);
+  });
+
+  it('counts a short stop as the few seconds it was', () => {
+    const { p, t } = blocks(2, 600, 200, 20);
+    expect(powerCurve(p, [1200], t)[1200]).toBe(Math.round((200 * 1180) / 1200));
+    // A clock that skips a second or two hasn't stopped.
+    const late = blocks(2, 600, 200, 2);
+    expect(powerCurve(late.p, [1200], late.t)[1200]).toBe(200);
+  });
+
+  it('copes with a rest far longer than any effort', () => {
+    const { p, t } = blocks(2, 3600, 200, 86_400);
+    expect(powerCurve(p, undefined, t)).toMatchObject({ 3600: 200, 7200: 100 });
+  });
+
+  it('lets normalised power fall away over a rest, without averaging the rest in', () => {
+    const { p, t } = blocks(4, 300, 250, 600);
+    const np = normalizedPower(p, t)!;
+    expect(normalizedPower(p)).toBeCloseTo(250);
+    expect(np).toBeLessThan(250);
+    expect(np).toBeGreaterThan(240);
+    const one = blocks(1, 1200, 250, 0);
+    expect(normalizedPower(one.p, one.t)).toBeCloseTo(250);
+  });
 });
 
 describe('stand-up coach', () => {
@@ -152,7 +197,7 @@ describe('stand-up coach', () => {
 
 describe('20-minute FTP test', () => {
   it('estimates FTP as 95 % of the best 20 minutes', async () => {
-    const { ftp20Estimate, ftpTestEstimate, BUILTIN_WORKOUTS, workoutDuration } = await import('../src/index.ts');
+    const { ftp20Estimate, BUILTIN_WORKOUTS, workoutDuration } = await import('../src/index.ts');
     const p = [...Array(600).fill(150), ...Array(1200).fill(260), ...Array(600).fill(120)];
     expect(ftp20Estimate(p)).toBe(247);
     expect(ftpTestEstimate('ftp-20', p)).toBe(247);

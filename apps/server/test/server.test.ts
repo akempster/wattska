@@ -515,6 +515,43 @@ describe('records you can trust', () => {
     }
   });
 
+  it('works out stored curves again so a rest counts, and leaves the career facts alone', async () => {
+    const d = await mkdtemp(join(tmpdir(), 'neutron-records-'));
+    let a = await buildApp({ dataDir: d });
+    try {
+      // Two 5-minute efforts with a 10-minute pause between.
+      const eng = new RideEngine({ route: allRoutes()[0]!, profile: DEFAULT_PROFILE });
+      let now = Date.UTC(2026, 11, 6, 9);
+      eng.start(now);
+      for (let s = 0; s < 1200; s++) {
+        if (s === 300) eng.pause(now);
+        if (s === 900) eng.resume(now);
+        for (let i = 0; i < 10; i++) {
+          now += 100;
+          eng.pushTelemetry({ powerW: s < 300 || s >= 900 ? 250 : 0, cadenceRpm: 90, heartRateBpm: 120 }, now);
+          eng.tick(now);
+        }
+      }
+      const r = await a.inject({ method: 'POST', url: '/api/rides', headers, payload: Buffer.from(encodeFit(eng.finish(now))) });
+      expect(r.json().ride.curve).toMatchObject({ '300': 250, '600': 125 });
+      await a.close();
+
+      // As stored by version 3, with facts from a time when the FTP was 200 W.
+      const index = join(d, 'rides.json');
+      const rides = JSON.parse(await readFile(index, 'utf8'));
+      const facts = { ...rides[0].facts, ftpW: 200, hard: { tempo: 1, threshold: 2, vo2: 3 } };
+      Object.assign(rides[0], { curveV: 3, facts });
+      rides[0].curve['600'] = 250;
+      await writeFile(index, JSON.stringify(rides));
+      a = await buildApp({ dataDir: d });
+      expect((await a.inject({ method: 'GET', url: '/api/stats/bests' })).json().curve['600'].watts).toBe(125);
+      expect(JSON.parse(await readFile(index, 'utf8'))[0]).toMatchObject({ curveV: 4, facts });
+    } finally {
+      await a.close();
+      await rm(d, { recursive: true, force: true });
+    }
+  });
+
   it("doesn't count a false start", async () => {
     const d = await mkdtemp(join(tmpdir(), 'neutron-records-'));
     const a = await buildApp({ dataDir: d });

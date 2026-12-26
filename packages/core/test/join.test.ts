@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeFit, decodeFitDetail, DEFAULT_PROFILE, encodeFit, joinAlong, joinFits, joinGapMs, RideEngine } from '../src/index.ts';
+import { decodeFit, decodeFitDetail, DEFAULT_PROFILE, encodeFit, joinAlong, joinFits, joinGapMs, powerCurve, RideEngine } from '../src/index.ts';
 import { allRoutes } from './fixtures.ts';
 
 const START = Date.UTC(2026, 11, 20, 9);
@@ -45,6 +45,14 @@ describe('joining two rides', () => {
 
   it("doesn't count the step in height between them as climbing", () => {
     expect(s.totalAscentM).toBe(sa.totalAscentM! + sb.totalAscentM!);
+  });
+
+  it("doesn't join up the power either side of the gap", () => {
+    const [d, db] = [decodeFitDetail(joined), decodeFitDetail(b.fit)];
+    const best = (x: typeof d) => powerCurve(x.power.map((w) => w ?? 0), [300], x.t)[300];
+    expect(best(d)).toBe(best(db));
+    // Straight through, the 30 s between them would vanish.
+    expect(powerCurve(d.power.map((w) => w ?? 0), [450])[450]).toBeGreaterThan(powerCurve(d.power.map((w) => w ?? 0), [450], d.t)[450]! + 10);
   });
 
   it('can be joined to a third', () => {

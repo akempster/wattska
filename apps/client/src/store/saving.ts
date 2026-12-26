@@ -1,5 +1,5 @@
 /** Saving finished rides: to this device first, then the server, retried until it takes. */
-import { decodeFit, encodeDifficulty, encodeFit, encodeSections, ftpTestEstimate, peakHr, type RideRecord, tzMinAt } from '@neutron/core';
+import { clockS, decodeFit, encodeDifficulty, encodeFit, encodeSections, ftpTestEstimate, peakHr, type RideRecord, tzMinAt } from '@neutron/core';
 import { api } from '../api.ts';
 import { BUILD } from '../build.ts';
 import { kv } from '../idb.ts';
@@ -15,7 +15,7 @@ export async function saveRecord(record: RideRecord): Promise<void> {
   const fit = encodeFit(record, { software: BUILD.version });
   const check = decodeFit(fit);
   if (!check.ok) log(`warning: FIT self-check failed: ${check.errors.join('; ')}`);
-  const ftpEstimate = ftpTestEstimate(record.workout?.id, record.samples.map((s) => s.powerW ?? 0));
+  const ftpEstimate = ftpTestEstimate(record.workout?.id, record.samples.map((s) => s.powerW ?? 0), clockS(record.samples));
   const hrPeak = peakHr(record.samples.map((s) => s.heartRateBpm));
   const fin: FinishedRide = { record, fit, upload: 'pending', ftpEstimate, hrPeak };
   await kv.set(`pending-name:${record.id}`, rideName(record));

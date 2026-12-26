@@ -67,8 +67,8 @@ export function RideDetailPage({ id }: { id: string }) {
   const s = ride.summary;
   const ftp = profile.value.ftpW ?? guessFtp(profile.value.riderMassKg);
   const powers = detail.power.map((p) => p ?? 0);
-  const curve = ride.curve ?? powerCurve(powers);
-  const np = s.normalizedPowerW ?? normalizedPower(powers);
+  const curve = ride.curve ?? powerCurve(powers, undefined, detail.t);
+  const np = s.normalizedPowerW ?? normalizedPower(powers, detail.t);
   const intensity = np ? np / ftp : null;
   const tss = np && s.totalTimerS ? Math.round(((s.totalTimerS * np * (np / ftp)) / (ftp * 3600)) * 100) : null;
   const hasPower = detail.power.some((p) => p != null);
