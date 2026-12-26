@@ -8,6 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 
 export class Store {
   readonly root: string;
+  private turn: Promise<unknown> = Promise.resolve();
   constructor(root: string) {
     this.root = resolve(root);
   }
@@ -20,6 +21,16 @@ export class Store {
 
   async init(): Promise<void> {
     for (const d of ['fit', 'traces', 'routes', 'workouts', 'test-rides', 'trash']) await mkdir(this.path(d), { recursive: true });
+  }
+
+  /**
+   * Changes that read a file and write it back, one at a time, so two at once can't lose one.
+   * Not to be called from inside itself: it would wait for ever.
+   */
+  inTurn<T>(f: () => Promise<T>): Promise<T> {
+    const p = this.turn.then(f, f);
+    this.turn = p.catch(() => {});
+    return p;
   }
 
   /** `mode`: file permissions, for files with secrets in them. */

@@ -50,12 +50,12 @@ export function explorationRoutes(app: FastifyInstance): void {
     const { openAll } = (req.body ?? {}) as { openAll?: unknown };
     if (typeof openAll !== 'boolean') return reply.code(400).send({ error: 'openAll must be true or false' });
     const { store, ex: { EXPLORATION, readExploration, exploring } } = req.rider;
-    const next = { ...(await readExploration()), openAll };
-    await store.writeJson(EXPLORATION, next);
-    return exploring(next);
+    return store.inTurn(async () => {
+      const next = { ...(await readExploration()), openAll };
+      await store.writeJson(EXPLORATION, next);
+      return exploring(next);
+    });
   });
-  // One at a time: two devices can't spend the same currency.
-  let unlocking: Promise<unknown> = Promise.resolve();
   app.post('/api/exploration/unlock', async (req, reply) => {
     const { store, ex: { worlds, EXPLORATION, readExploration, exploring } } = req.rider;
     const { road } = (req.body ?? {}) as { road?: unknown };
@@ -71,8 +71,7 @@ export function explorationRoutes(app: FastifyInstance): void {
       await store.writeJson(EXPLORATION, next);
       return exploring(next);
     };
-    const bought = unlocking.then(buy, buy);
-    unlocking = bought.catch(() => {});
-    return (await bought) ?? reply.code(409).send({ error: 'not enough to unlock this road' });
+    // In turn: two devices can't spend the same currency.
+    return (await store.inTurn(buy)) ?? reply.code(409).send({ error: 'not enough to unlock this road' });
   });
 }

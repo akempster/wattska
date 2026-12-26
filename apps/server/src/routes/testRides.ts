@@ -2,7 +2,7 @@
 import type { FastifyInstance } from 'fastify';
 import { type RideRecord, summariseTestRide, type TestRideSummary } from '@neutron/core';
 import type { Store } from '../store.ts';
-import { ID_RE } from './context.ts';
+import { answer, ID_RE } from './context.ts';
 
 export function testRideRoutes(app: FastifyInstance): void {
   // -------------------------------------------------------- test rides
@@ -18,13 +18,15 @@ export function testRideRoutes(app: FastifyInstance): void {
     if (!Array.isArray(body.samples) || !body.stats) return reply.code(400).send({ error: 'bad ride' });
     const { app: appVersion, ...record } = body;
     // Saving the same ride again (notes edited) replaces it.
-    await store.writeJson(`test-rides/${record.id}.json`, record);
-    const summary = summariseTestRide(record, typeof appVersion === 'string' ? appVersion.slice(0, 80) : undefined);
-    const index = (await loadTestIndex(store)).filter((r) => r.id !== record.id);
-    index.unshift(summary);
-    index.sort((a, b) => b.startedAt - a.startedAt);
-    await store.writeJson('test-rides.json', index);
-    return reply.code(201).send({ ride: summary });
+    return store.inTurn(async () => {
+      await store.writeJson(`test-rides/${record.id}.json`, record);
+      const summary = summariseTestRide(record, typeof appVersion === 'string' ? appVersion.slice(0, 80) : undefined);
+      const index = (await loadTestIndex(store)).filter((r) => r.id !== record.id);
+      index.unshift(summary);
+      index.sort((a, b) => b.startedAt - a.startedAt);
+      await store.writeJson('test-rides.json', index);
+      return answer(reply, 201, { ride: summary });
+    });
   });
 
   app.get('/api/test-rides', async (req) => ({ rides: await loadTestIndex(req.rider.store) }));
@@ -40,11 +42,13 @@ export function testRideRoutes(app: FastifyInstance): void {
     const { id } = req.params as { id: string };
     if (!ID_RE.test(id)) return reply.code(400).send({ error: 'bad id' });
     const { store } = req.rider;
-    const index = await loadTestIndex(store);
-    if (!index.some((r) => r.id === id)) return reply.code(404).send({ error: 'not found' });
-    await store.moveToTrash(`test-rides/${id}.json`);
-    await store.writeJson('test-rides.json', index.filter((r) => r.id !== id));
-    return { ok: true };
+    return store.inTurn(async () => {
+      const index = await loadTestIndex(store);
+      if (!index.some((r) => r.id === id)) return answer(reply, 404, { error: 'not found' });
+      await store.moveToTrash(`test-rides/${id}.json`);
+      await store.writeJson('test-rides.json', index.filter((r) => r.id !== id));
+      return { ok: true };
+    });
   });
 
   // ------------------------------------------------------------ traces

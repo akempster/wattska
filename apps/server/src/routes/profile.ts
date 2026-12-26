@@ -43,9 +43,11 @@ export function profileRoutes(app: FastifyInstance): void {
     // A device whose clock runs ahead mustn't block later rides.
     place.at = Math.min(place.at, Date.now());
     const { store } = req.rider;
-    const stored = await readPlace(store);
-    if (stored && stored.at > place.at) return { place: stored };
-    await store.writeJson('world-state.json', place);
-    return { place };
+    return store.inTurn(async () => {
+      const stored = await readPlace(store);
+      if (stored && stored.at > place.at) return { place: stored };
+      await store.writeJson('world-state.json', place);
+      return { place };
+    });
   });
 }

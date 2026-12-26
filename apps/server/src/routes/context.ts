@@ -1,4 +1,5 @@
 /** Shared by the route files. */
+import type { FastifyReply } from 'fastify';
 import { type BuildInfo, parseSemver } from '@neutron/core';
 import type { Rider } from '../riders.ts';
 
@@ -11,6 +12,15 @@ export function clientVersionOf(headers: Record<string, unknown>): string | unde
 }
 
 export const ID_RE = /^[a-zA-Z0-9_-]{1,80}$/;
+
+/**
+ * An answer from inside `store.inTurn`. Returning `reply` there would keep the next change waiting
+ * until this one's answer has been sent, and a phone that has gone might never take it.
+ */
+export function answer<T>(reply: FastifyReply, status: number, body: T): T {
+  void reply.code(status);
+  return body;
+}
 
 /** What the route files share. Whose data a request is about is `req.rider`, never anything held here. */
 export interface Ctx {

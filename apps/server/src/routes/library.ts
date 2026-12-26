@@ -13,7 +13,7 @@ import {
 } from '@neutron/core';
 import { sha256 } from '../store.ts';
 import type { Store } from '../store.ts';
-import { ID_RE } from './context.ts';
+import { answer, ID_RE } from './context.ts';
 
 export function libraryRoutes(app: FastifyInstance): void {
   // ------------------------------------------------------------ routes
@@ -46,23 +46,27 @@ export function libraryRoutes(app: FastifyInstance): void {
       return reply.code(422).send({ error: (e as Error).message });
     }
     const { store, ix } = req.rider;
-    await store.writeJson(`routes/${id}.json`, route);
-    const index = (await ix.loadRouteIndex()).filter((r) => r.id !== id);
-    const summary = summarise(route);
-    index.unshift(summary);
-    await store.writeJson('routes.json', index);
-    return reply.code(201).send({ route: summary });
+    return store.inTurn(async () => {
+      await store.writeJson(`routes/${id}.json`, route);
+      const index = (await ix.loadRouteIndex()).filter((r) => r.id !== id);
+      const summary = summarise(route);
+      index.unshift(summary);
+      await store.writeJson('routes.json', index);
+      return answer(reply, 201, { route: summary });
+    });
   });
 
   app.delete('/api/routes/:id', async (req, reply) => {
     const { id } = req.params as { id: string };
     const { store, ix } = req.rider;
     if (!ID_RE.test(id) || ix.synthetic.some((r) => r.id === id)) return reply.code(400).send({ error: 'bad id' });
-    const index = await ix.loadRouteIndex();
-    if (!index.some((r) => r.id === id)) return reply.code(404).send({ error: 'not found' });
-    await store.moveToTrash(`routes/${id}.json`);
-    await store.writeJson('routes.json', index.filter((r) => r.id !== id));
-    return { ok: true };
+    return store.inTurn(async () => {
+      const index = await ix.loadRouteIndex();
+      if (!index.some((r) => r.id === id)) return answer(reply, 404, { error: 'not found' });
+      await store.moveToTrash(`routes/${id}.json`);
+      await store.writeJson('routes.json', index.filter((r) => r.id !== id));
+      return { ok: true };
+    });
   });
 
   // ---------------------------------------------------------- workouts
@@ -92,21 +96,25 @@ export function libraryRoutes(app: FastifyInstance): void {
       return reply.code(422).send({ error: (e as Error).message });
     }
     const { store } = req.rider;
-    await store.writeJson(`workouts/${id}.json`, w);
-    const index = (await loadWorkoutIndex(store)).filter((x) => x.id !== id);
-    index.unshift(summariseWorkout(w));
-    await store.writeJson('workouts.json', index);
-    return reply.code(201).send({ workout: summariseWorkout(w) });
+    return store.inTurn(async () => {
+      await store.writeJson(`workouts/${id}.json`, w);
+      const index = (await loadWorkoutIndex(store)).filter((x) => x.id !== id);
+      index.unshift(summariseWorkout(w));
+      await store.writeJson('workouts.json', index);
+      return answer(reply, 201, { workout: summariseWorkout(w) });
+    });
   });
 
   app.delete('/api/workouts/:id', async (req, reply) => {
     const { id } = req.params as { id: string };
     if (!ID_RE.test(id) || BUILTIN_WORKOUTS.some((w) => w.id === id)) return reply.code(400).send({ error: 'bad id' });
     const { store } = req.rider;
-    const index = await loadWorkoutIndex(store);
-    if (!index.some((w) => w.id === id)) return reply.code(404).send({ error: 'not found' });
-    await store.moveToTrash(`workouts/${id}.json`);
-    await store.writeJson('workouts.json', index.filter((w) => w.id !== id));
-    return { ok: true };
+    return store.inTurn(async () => {
+      const index = await loadWorkoutIndex(store);
+      if (!index.some((w) => w.id === id)) return answer(reply, 404, { error: 'not found' });
+      await store.moveToTrash(`workouts/${id}.json`);
+      await store.writeJson('workouts.json', index.filter((w) => w.id !== id));
+      return { ok: true };
+    });
   });
 }
