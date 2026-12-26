@@ -87,3 +87,19 @@ test('a heart-rate cap on a ramp test: warned first, off for one test if you say
   await expect(page.getByText('No FTP from this test')).toHaveCount(0);
   await request.put('/api/setups', { data: { setups } }); // no cap for the tests after this one
 });
+
+test('after a workout the hills are back, and its buttons are gone', async ({ page }) => {
+  await page.goto('/#ride');
+  await page.getByRole('button', { name: 'Use simulator' }).click();
+  await page.getByRole('button', { name: 'Workout' }).click();
+  await page.getByRole('combobox', { name: 'Workout' }).selectOption('endurance-45');
+  await page.getByRole('button', { name: 'Go to start line' }).click();
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  const panel = page.locator('.workout-panel');
+  await expect(panel.getByRole('button', { name: '+5%' })).toBeVisible();
+  for (let i = 0; i < 3; i++) await page.keyboard.press('s');
+  await expect(panel).toContainText('Workout complete');
+  await expect(panel).toContainText('The hills are back');
+  await expect(panel.getByRole('button')).toHaveCount(0);
+  await expect(page.locator('.tile.big .tile-label')).toHaveText('Power 3s');
+});

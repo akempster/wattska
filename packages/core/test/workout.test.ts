@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BUILTIN_WORKOUTS,
+  DEFAULT_FEEL,
   DEFAULT_PROFILE,
   DEFAULT_STANDUP,
   decodeFit,
@@ -138,6 +139,39 @@ describe('workouts', () => {
     const c = eng.command();
     expect(c.kind).toBe('sim');
     if (c.kind === 'sim') expect(Math.abs(c.params.grade)).toBeLessThan(0.02);
+  });
+
+  it('brings the hills back over half a minute once the workout is over', () => {
+    const climb = allRoutes().find((r) => r.id === 'climb')!;
+    const profile = { ...DEFAULT_PROFILE, shifting: 'real' as const };
+    const eng = new RideEngine({ route: climb, profile, workout: parseZwo(ZWO, 'z') });
+    const road = new RideEngine({ route: climb, profile });
+    let now = 0;
+    eng.start(now);
+    road.start(now);
+    eng.hillsReach = true;
+    const grade = (e: RideEngine) => {
+      e.distanceM = 3000; // held here, on the climb
+      const c = e.command();
+      return c.kind === 'sim' ? c.params.grade : null;
+    };
+    const ride = (seconds: number) => {
+      for (let i = 0; i < seconds * 10; i++) {
+        now += 100;
+        eng.pushTelemetry({ powerW: 200 }, now);
+        eng.tick(now);
+      }
+    };
+    while (!eng.snapshot(now).workout!.done) eng.skipStep();
+    const full = grade(road)!;
+    expect(full).toBeGreaterThan(0.015);
+    expect(grade(eng)).toBeCloseTo(0, 3);
+    ride(15);
+    expect(grade(eng)! / full).toBeCloseTo(0.5, 1);
+    ride(20);
+    expect(grade(eng)).toBeCloseTo(full, 6);
+    // From here it's ridden at the rider's difficulty; before, at none.
+    expect(eng.difficultySoFar.map((d) => d.pct)).toEqual([null, DEFAULT_FEEL.difficultyPct]);
   });
 });
 

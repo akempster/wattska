@@ -75,7 +75,7 @@ function WorkoutPanel({ s, workout, controls, chart }: { s: RideSnapshot | null;
         <div class="wp-row">
           <div class="wp-target">
             {w.done ? (
-              <span>Workout complete 🎉</span>
+              <span>Workout complete 🎉 <span class="hint">The hills are back</span></span>
             ) : w.targetW != null ? (
               <>
                 <b>{w.targetW}</b> W{w.label && <span class="hint"> · {w.label}</span>}
@@ -92,18 +92,18 @@ function WorkoutPanel({ s, workout, controls, chart }: { s: RideSnapshot | null;
               {w.cadenceRpm && <span class="hint"> · {w.cadenceRpm} rpm</span>}
             </div>
           )}
-          <div class="wp-ctl">
+          {!w.done && <div class="wp-ctl">
             {controls ? (
               <>
                 <button onClick={() => controlAction('down')}>−5%</button>
                 <span>{w.intensityPct}%</span>
                 <button onClick={() => controlAction('up')}>+5%</button>
-                {!w.done && <button onClick={() => controlAction('skip')}>Skip ▸</button>}
+                <button onClick={() => controlAction('skip')}>Skip ▸</button>
               </>
             ) : (
               <span>{w.intensityPct}%</span>
             )}
-          </div>
+          </div>}
         </div>
         {passed != null && (
           <div class="wp-mark-call" role="status">

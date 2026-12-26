@@ -140,6 +140,8 @@ export interface RideOptions {
 }
 
 const STALE_MS = 3000;
+/** After a workout the hills come back over this long (s), rather than all at once under tired legs. */
+const HILLS_BACK_S = 30;
 const AUTOPAUSE_MS = 3000;
 /** Not ticked for longer than this (ms), the app was asleep: what the rider did meanwhile isn't known, so nothing is recorded for it. */
 export const ASLEEP_MS = 3000;
@@ -688,7 +690,7 @@ export class RideEngine {
   }
 
   private record(t: number, now: number): void {
-    addDifficulty(this.difficulty, this.distanceM, this.mode === 'sim' && this.hillsReach ? this.feel.difficultyPct : null);
+    addDifficulty(this.difficulty, this.distanceM, this.hillShare() === 1 && this.hillsReach ? this.feel.difficultyPct : null);
     const c = this.current(now);
     const pos = positionAt(this.route, this.distanceM);
     const alt = elevationAt(this.route, this.distanceM);
@@ -755,17 +757,24 @@ export class RideEngine {
       case 'workout': {
         const w = this.workoutTarget();
         if (w != null) return { kind: 'erg', watts: w };
-        // Free-ride step (an FTP test) or finished workout: a flat road, so descents on the
-        // route behind it never take the resistance away mid-effort. Gears still work.
-        return this.simCommand(true);
+        // Free-ride step (an FTP test): a flat road, so descents on the route behind it never
+        // take the resistance away mid-effort. Gears still work. After the workout, the road itself.
+        return this.simCommand(this.hillShare());
       }
       case 'sim':
         return this.simCommand();
     }
   }
 
-  private simCommand(flat = false): TrainerCommand {
-    const road = flat ? 0 : this.state === 'ready' ? gradeAt(this.route, 0) : gradeAt(this.route, this.distanceM);
+  /** How much of the road's slope the trainer simulates: 0 during a workout, back to 1 once it's over. */
+  private hillShare(): number {
+    if (this.mode === 'sim') return 1;
+    if (this.mode !== 'workout' || !this.workout) return 0;
+    return Math.min(1, Math.max(0, (this.workoutTimeS - workoutDuration(this.workout)) / HILLS_BACK_S));
+  }
+
+  private simCommand(share = 1): TrainerCommand {
+    const road = share * (this.state === 'ready' ? gradeAt(this.route, 0) : gradeAt(this.route, this.distanceM));
     let grade = trainerGrade(road, this.feel);
     if (this.virtualShifting) {
       grade = shiftedGrade({
