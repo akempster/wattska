@@ -18,7 +18,7 @@ import { rideNow } from './clock.ts';
 import { controlAction, describeAction } from './controls.ts';
 import { forget, remember } from './known.ts';
 import { log } from './log.ts';
-import { throttle } from './rides.ts';
+import { keepUp, throttle } from './rides.ts';
 import { activeSetup } from './setups.ts';
 import { devices, deviceStates, lastCommand, lastInput, live, pressFlash, profile, ride, shiftFlash, trainer } from './state.ts';
 
@@ -38,6 +38,7 @@ function onDeviceData(kind: DeviceKind, data: DeviceData): void {
     { powerW: d.powerW, cadenceRpm: d.cadenceRpm, heartRateBpm: d.heartRateBpm, trainerSpeedKmh: d.speedKmh, trainerWheelM: d.wheelM },
     rideNow(),
   );
+  keepUp();
 }
 
 export function attach(kind: DeviceKind, dev: Device): void {

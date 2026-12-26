@@ -1,5 +1,6 @@
 /** The ride: setting it up, the loop that runs it, and finishing it. */
 import {
+  ASLEEP_MS,
   CommandThrottle,
   fmtCurrency,
   gradeAt,
@@ -150,6 +151,8 @@ export async function prepareRide(setup: RideSetup): Promise<void> {
   void refreshProfile(); // today's weight, if Nucleus or another device has a newer one
 }
 let lastRideTick = 0;
+/** The same by the device's clock, which fast-forwarding doesn't speed up. */
+let lastRealTick = 0;
 
 function startLoop(): void {
   if (loop) clearInterval(loop);
@@ -167,6 +170,14 @@ function testSource(): TestSource | null {
   const tr = trainer.value?.transport;
   if (tr === 'sim') return SIM_AS_REAL ? null : 'sim';
   return tr === 'replay' ? 'replay' : null;
+}
+
+/**
+ * New readings have come. In the background a browser may run the loop once a minute, but
+ * readings still arrive as they're sent, so they keep the ride going.
+ */
+export function keepUp(): void {
+  if (loop && Date.now() - lastRealTick > 500) tickRide();
 }
 
 export function tickRide(): void {
@@ -187,8 +198,11 @@ export function tickRide(): void {
   }
   const tr = trainer.value;
   eng.hillsReach = tr?.state === 'connected' && !tr.stalled;
+  if (warp.value === 1 && eng.state === 'riding' && now - lastRideTick > ASLEEP_MS)
+    log(`ride: the app was asleep for ${Math.round((now - lastRideTick) / 1000)} s, so nothing is recorded for that time`);
   eng.tick(now);
   lastRideTick = now;
+  lastRealTick = real;
   earnOnRide(eng, real);
   while (eng.nav && boughtSoFar < eng.nav.unlocks.length) roadBought(eng.nav.unlocks[boughtSoFar++]!, !!eng.test);
   const sn = eng.snapshot(now);

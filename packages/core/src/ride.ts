@@ -140,6 +140,8 @@ export interface RideOptions {
 
 const STALE_MS = 3000;
 const AUTOPAUSE_MS = 3000;
+/** Not ticked for longer than this (ms), the app was asleep: what the rider did meanwhile isn't known, so nothing is recorded for it. */
+export const ASLEEP_MS = 3000;
 
 /** How hard the bike brakes for a shop's door (m/s²), and the crawl it keeps up for the last metre. */
 const DOOR_BRAKE_MS2 = 1.6;
@@ -587,7 +589,22 @@ export class RideEngine {
       this.lastTick = now;
       return;
     }
-    const dt = Math.min(1, Math.max(0, (now - this.lastTick) / 1000));
+    if (this.state === 'riding') {
+      if (now - this.lastTick > ASLEEP_MS) {
+        // As if paused meanwhile: no distance, no time and no made-up power.
+        this.events.push({ t: this.lastTick, type: 'stop' }, { t: now, type: 'start' });
+        this.lastTick = now;
+        this.nextSampleAt = Math.max(this.nextSampleAt, now);
+        this.lowSince = null;
+      }
+      // A short hiccup is ridden through a second at a time, so distance and time keep up.
+      while (now - this.lastTick > 1000 && this.state === 'riding') this.step(this.lastTick + 1000);
+    }
+    this.step(now);
+  }
+
+  private step(now: number): void {
+    const dt = Math.max(0, (now - this.lastTick) / 1000);
     this.lastTick = now;
     const { powerW } = this.current(now);
     const p = powerW ?? 0;
