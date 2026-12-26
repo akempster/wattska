@@ -94,6 +94,9 @@ async function json<T>(res: Response): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+/** Give up on a ride that isn't getting through, to try again later. */
+const SEND_TIMEOUT_MS = 120_000;
+
 export const api = {
   /** Send the live ride to watch screens. Small and frequent: no response body. */
   postLive: (frame: LiveFrame) =>
@@ -135,6 +138,7 @@ export const api = {
       method: 'POST',
       headers: { 'content-type': 'application/octet-stream' },
       body: fit as Uint8Array<ArrayBuffer>,
+      signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     }).then((r) => json<{ ride: RideIndexEntry; duplicate: boolean; pbs: PersonalBest[]; career?: CareerDelta; earned?: RideEarning; joins?: JoinOffer | null }>(r)),
   exploration: () => call('/api/exploration', { cache: 'no-store' }).then((r) => json<ExplorationView>(r)),
   setOpenAll: (openAll: boolean) =>
@@ -177,6 +181,7 @@ export const api = {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ ...r, app: BUILD.version }),
+      signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     }).then((res) => json<{ ride: TestRideSummary }>(res)),
   listTestRides: () => call('/api/test-rides').then((r) => json<{ rides: TestRideSummary[] }>(r)),
   getTestRide: (id: string) => call(`/api/test-rides/${encodeURIComponent(id)}`).then((r) => json<RideRecord>(r)),

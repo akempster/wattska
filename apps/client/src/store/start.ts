@@ -1,8 +1,7 @@
 /** Starting the app: recover a crashed ride, sync with the server, send what is waiting. */
-import { type RideRecord, SHARED_PROFILE_FIELDS } from '@neutron/core';
+import { SHARED_PROFILE_FIELDS } from '@neutron/core';
 import { api } from '../api.ts';
 import { BUILD } from '../build.ts';
-import { kv } from '../idb.ts';
 import { refreshExploration } from './exploring.ts';
 import { syncPlace } from './freeRide.ts';
 import { connectKnown, KNOWN_TRY_EVERY_MS } from './known.ts';
@@ -11,18 +10,18 @@ import { log } from './log.ts';
 import { saveRiders } from './persist.ts';
 import { refreshProfile } from './profile.ts';
 import { refreshCareer } from './rewards.ts';
-import { uploadPending, uploadTestRide } from './saving.ts';
+import { findUnfinished } from './saving.ts';
+import { keepSending, sendWaiting } from './sending.ts';
 import { checkServer, serverOnline } from './server.ts';
 import { syncSetups } from './setups.ts';
-import { profile, profileIsDefault, recovery, ride } from './state.ts';
+import { profile, profileIsDefault, ride } from './state.ts';
 import { autoTrace, startTrace } from './tracing.ts';
 
 export async function init(): Promise<void> {
   if ('serviceWorker' in navigator && import.meta.env.PROD) {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   }
-  const active = await kv.get<RideRecord>('active-ride');
-  if (active && active.samples.length > 0) recovery.value = active;
+  await findUnfinished();
   console.info(`Neutron app ${BUILD.version}`);
   if (autoTrace.value) startTrace();
   await checkServer();
@@ -49,17 +48,8 @@ export async function init(): Promise<void> {
     await refreshWorkouts();
     await syncPlace();
     await refreshExploration();
-    // Retry any uploads that failed earlier.
-    for (const k of await kv.keys()) {
-      if (!k.startsWith('pending-upload:')) continue;
-      const fit = await kv.get<Uint8Array>(k);
-      if (fit) await uploadPending(k.slice('pending-upload:'.length), fit);
-    }
     await refreshCareer(); // kept for a ride started offline
-    for (const k of await kv.keys()) {
-      if (!k.startsWith('pending-test:')) continue;
-      const r = await kv.get<RideRecord>(k);
-      if (r) await uploadTestRide(r);
-    }
   }
+  keepSending();
+  await sendWaiting();
 }
