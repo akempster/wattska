@@ -42,6 +42,12 @@ describe('physics', () => {
     }
   });
 
+  it("puts all the trainer's power into the road: the chain has had its share already", () => {
+    const v = steadySpeed(250, 0.08, phys);
+    const climbing = 84 * 9.80665 * (Math.sin(Math.atan(0.08)) + 0.004 * Math.cos(Math.atan(0.08))) * v;
+    expect(climbing + 0.5 * 1.225 * 0.32 * v ** 3).toBeCloseTo(250, 3);
+  });
+
   it('powerForSpeed inverts steadySpeed', () => {
     const v = steadySpeed(250, 0.04, phys);
     expect(powerForSpeed(v, 0.04, phys)).toBeCloseTo(250, 0);

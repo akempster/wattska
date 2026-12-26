@@ -3,7 +3,10 @@
  * rider's power, never from the trainer's own speed reading, so routes,
  * ghosts and (later) virtual shifting behave the same on any trainer.
  *
- *   P·η = (m·g·Crr·cosθ + m·g·sinθ + ½·ρ·CdA·(v + w)²)·v + m_eff·a·v
+ *   P = (m·g·Crr·cosθ + m·g·sinθ + ½·ρ·CdA·(v + w)²)·v + m_eff·a·v
+ *
+ * P is the power at the back wheel, which is what a direct-drive trainer measures: the chain has
+ * already taken its share, so none is taken off here.
  */
 
 export const G = 9.80665;
@@ -14,8 +17,6 @@ export interface PhysicsParams {
   crr: number;
   /** Air density kg/m³. */
   rho: number;
-  /** Drivetrain efficiency. */
-  drivetrainEff: number;
   /** Extra effective mass for rotating wheels (kg). */
   rotatingMassKg: number;
   /** Headwind m/s (positive = into the rider). */
@@ -24,7 +25,6 @@ export interface PhysicsParams {
 
 export const DEFAULT_PHYSICS: Omit<PhysicsParams, 'massKg' | 'cdaM2' | 'crr'> = {
   rho: 1.225,
-  drivetrainEff: 0.976,
   rotatingMassKg: 1.2,
   windMs: 0,
 };
@@ -42,9 +42,9 @@ export function resistiveForce(v: number, grade: number, p: PhysicsParams): numb
   return gravity + rolling + aero;
 }
 
-/** Power (W) at the pedals needed to hold speed v on a grade. */
+/** Power (W) at the back wheel needed to hold speed v on a grade. */
 export function powerForSpeed(v: number, grade: number, p: PhysicsParams): number {
-  return Math.max(0, (resistiveForce(v, grade, p) * v) / p.drivetrainEff);
+  return Math.max(0, resistiveForce(v, grade, p) * v);
 }
 
 /** Steady-state speed (m/s) for a given power and grade, found by bisection. */
@@ -54,7 +54,7 @@ export function steadySpeed(powerW: number, grade: number, p: PhysicsParams): nu
   // Coasting downhill: find where gravity balances drag.
   for (let i = 0; i < 60; i++) {
     const mid = (lo + hi) / 2;
-    const net = powerW * p.drivetrainEff - resistiveForce(mid, grade, p) * mid;
+    const net = powerW - resistiveForce(mid, grade, p) * mid;
     if (net > 0) lo = mid;
     else hi = mid;
   }
@@ -67,7 +67,7 @@ export function steadySpeed(powerW: number, grade: number, p: PhysicsParams): nu
  */
 export function stepSpeed(v: number, powerW: number, grade: number, dt: number, p: PhysicsParams): number {
   const vForDrive = Math.max(v, 1.0);
-  const drive = (powerW * p.drivetrainEff) / vForDrive;
+  const drive = powerW / vForDrive;
   const net = drive - resistiveForce(v, grade, p);
   const a = net / (p.massKg + p.rotatingMassKg);
   const next = v + a * dt;

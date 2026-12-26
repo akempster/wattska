@@ -148,7 +148,7 @@ e2e/             Playwright ride tests
 ### Ride engine
 
 - **Speed model.**
-  - Game speed comes from power through a road model: `P·η = (m·g·Crr·cosθ + m·g·sinθ + ½ρ·CdA·v²)·v + m·a·v`, integrated at 10 Hz.
+  - Game speed comes from power through a road model: `P = (m·g·Crr·cosθ + m·g·sinθ + ½ρ·CdA·v²)·v + m·a·v`, integrated at 10 Hz. P is power at the back wheel, as a direct-drive trainer measures it.
   - Mass is rider plus bike from the local rider profile.
   - CdA is estimated from height and weight, overridable.
 - **Trainer control loop.**
