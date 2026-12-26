@@ -7,11 +7,19 @@
  */
 import * as THREE from 'three';
 import { xorshift } from './random.ts';
-import { InstanceBlocks } from './blocks.ts';
+import { InstanceBlocks, type Kind } from './blocks.ts';
 import { rising, shadeByHeight } from './shade.ts';
 import type { RoadLine } from './scene.ts';
 
+/** Finer hedges and walls to use in place of the plain ones. */
+export interface FineBoundaries {
+  /** What a piece of hedge is made of, given the plain one's shape. */
+  hedge(solid: THREE.BufferGeometry): Kind[];
+  wall(): THREE.Material;
+}
+
 export interface BoundaryOptions {
+  fine?: FineBoundaries;
   lines: RoadLine[];
   roadWidth: number;
   seed: number;
@@ -83,12 +91,12 @@ export function fieldBoundaries(o: BoundaryOptions): Boundaries {
   const off = o.roadWidth / 2 + 2.4;
 
   // Double-sided: the pieces are thin shells, and flat shading lights them the same either way.
-  const blocks = new InstanceBlocks([
-    { geo: hedgeGeo, mat: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }) },
-    { geo: wallGeo, mat: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }) },
-  ]);
+  const plain = () => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
+  const hedgeKinds = o.fine?.hedge(hedgeGeo) ?? [{ geo: hedgeGeo, mat: plain() }];
+  const blocks = new InstanceBlocks([{ geo: wallGeo, mat: o.fine?.wall() ?? plain() }, ...hedgeKinds]);
   const place = (p: Piece) => {
-    blocks.add(p.wall ? 1 : 0, p.m, p.c, p.x, p.z);
+    if (p.wall) blocks.add(0, p.m, p.c, p.x, p.z);
+    else hedgeKinds.forEach((_, k) => blocks.add(k + 1, p.m, p.c, p.x, p.z));
     counts[p.wall ? 'wall' : 'hedge']++;
   };
 

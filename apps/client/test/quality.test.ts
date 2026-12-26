@@ -109,3 +109,17 @@ describe('3D quality', () => {
     expect(g.level.tier).toBe('ultra');
   });
 });
+
+describe('Grand Tour', () => {
+  it('is only ever chosen, and stays put however slow the frames', () => {
+    expect(LEVELS.some((l) => l.tier === 'tour')).toBe(false);
+    const g = new QualityGovernor('tour', desktop);
+    expect(g.level.tier).toBe('tour');
+    expect(run(g, 60, 60)).toEqual([]);
+    expect(g.level.tier).toBe('tour');
+    // Auto on a fast computer tops out at Ultra.
+    const auto = new QualityGovernor('auto', desktop);
+    run(auto, 5, 600);
+    expect(auto.level.tier).toBe('ultra');
+  });
+});

@@ -1,13 +1,13 @@
 /**
  * The ride page: the start screen until a ride is set up, then the riding screen. The screens live in
- * `ride/`; RideScene and ViewToggle are re-exported for the Watch page.
+ * `ride/`; what the Watch page shares is re-exported for the Watch page.
  */
 import { useLayoutEffect } from 'preact/hooks';
 import { Riding } from './ride/Riding.tsx';
 import { Setup } from './ride/Start.tsx';
 import { activeSetup, holdRide, ride, rideScreen } from '../store.ts';
 
-export { RideScene, ViewToggle } from './ride/Riding.tsx';
+export { DomestiqueToggle, RideScene, ViewToggle } from './ride/Riding.tsx';
 
 export function RidePage({ go }: { go: (page: string) => void }) {
   useLayoutEffect(() => {

@@ -81,7 +81,7 @@ function QualityChoice() {
           setQualityPref(q.value);
         }}
       >
-        {QUALITY_PREFS.map((o) => (
+        {QUALITY_PREFS.filter((o) => o.id !== 'tour' || !matchMedia('(pointer: coarse)').matches).map((o) => (
           <option key={o.id} value={o.id}>
             {o.label}
           </option>

@@ -496,6 +496,14 @@ export function groundMesh(g: Ground, lines: RoadLine[], mouths: JunctionMouth[]
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.setIndex(idx);
+  if (grain?.smooth) {
+    geo.computeVertexNormals();
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    grain.apply(mat, 'grass');
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.receiveShadow = true;
+    return mesh;
+  }
   // Flat colour per face: a non-indexed copy takes each face's first vertex colour.
   const flat = geo.toNonIndexed();
   const fc = flat.getAttribute('color') as THREE.BufferAttribute;

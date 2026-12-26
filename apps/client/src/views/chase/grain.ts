@@ -48,6 +48,8 @@ export function grainData(seed = 11): Uint8Array {
 }
 
 export class Grain {
+  /** Whether the ground's faces run smoothly into one another, instead of showing. */
+  readonly smooth: boolean = false;
   private readonly on = { value: 0 };
   private readonly map: THREE.DataTexture;
 

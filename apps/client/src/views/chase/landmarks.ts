@@ -115,8 +115,9 @@ function instanced(items: Landmark[], heightAt: HeightAt, detail: THREE.Group[],
       const s = new THREE.Vector3();
       const v = new THREE.Vector3();
       const c = new THREE.Color();
-      for (const part of ps) {
+      for (const [i, part] of ps.entries()) {
         const mesh = new THREE.InstancedMesh(part.geo, part.mat, list.length);
+        mesh.userData.part = `${kind} ${i}`;
         list.forEach((l, i) => {
           // Sunk a little so slopes don't show a gap under the walls.
           const y = heightAt(l.x, l.z) - (kind === 'snow' ? 0.15 : kind === 'house' || kind === 'barn' || kind === 'church' ? 0.6 : 0.1);

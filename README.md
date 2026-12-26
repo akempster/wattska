@@ -38,6 +38,8 @@ More than one rider can have an account, if you switch that on: see [docs/logins
 
 Neutron can share rides, weight and FTP with Nucleus, a separate health and fitness app you host yourself: see [docs/nucleus.md](docs/nucleus.md).
 
+A computer with a big graphics card can draw the 3D view in high quality and send it to the phone, tablet or TV you ride with: see [docs/domestique.md](docs/domestique.md).
+
 The live ride can also appear as Home Assistant sensors over MQTT: see [docs/home-assistant.md](docs/home-assistant.md).
 
 ## Versions

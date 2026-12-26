@@ -1,16 +1,48 @@
 import type { ReadonlySignal } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { DEFAULT_LANE, ExploredGrid, LANES, type RiderLook, type Route, type RideSnapshot, worldById } from '@neutron/core';
+import { DEFAULT_LANE, ExploredGrid, type GhostState, LANES, type RiderLook, type Route, type RideSnapshot, worldById } from '@neutron/core';
 import { exploration, log, rideGels, myLook, reloadApp, ride, setViewDescriber, snap, standUpPrompt } from '../store.ts';
 import { drawStrip, markerDistances, ProfileView } from './ProfileView.tsx';
 import type { ChaseScene } from './chase/scene.ts';
-import { describeLevel } from './chase/quality.ts';
+import { describeLevel, qualityPref, type QualityPref } from './chase/quality.ts';
 import { describePhone, heatName, readPhone } from './chase/phone.ts';
 import { tracer } from '@neutron/devices';
 import { GhostSmoother } from './ghostSmoothing.ts';
 import { DistanceFollower } from './follow.ts';
 
 const BADGE_KEY = 'neutron.quality-badge';
+
+/** The route strip over the view's bottom edge, sharp at the screen's own resolution. */
+export function paintStrip(strip: HTMLCanvasElement, route: Route, d: number, ghosts: GhostState[], source: ReadonlySignal<RideSnapshot | null>, colour?: string): void {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = strip.clientWidth;
+  const h = strip.clientHeight;
+  if (!w || !h) return; // not shown
+  if (strip.width !== Math.round(w * dpr) || strip.height !== Math.round(h * dpr)) {
+    strip.width = Math.round(w * dpr);
+    strip.height = Math.round(h * dpr);
+  }
+  const ctx = strip.getContext('2d')!;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawStrip(ctx, w, 0, h, route, d, ghosts, markerDistances(source), colour);
+}
+
+/** What the 3D view is drawn at, and how fast. Tap to fold it away (remembered). */
+export function QualityBadge({ text }: { text: string }) {
+  const [badge, setBadge] = useState(() => localStorage.getItem(BADGE_KEY) !== 'off');
+  return (
+    <button
+      class={`chase-q${badge ? '' : ' folded'}`}
+      title={badge ? '3D quality and frame rate (tap to hide)' : 'Show 3D quality'}
+      onClick={() => {
+        localStorage.setItem(BADGE_KEY, badge ? 'off' : 'on');
+        setBadge(!badge);
+      }}
+    >
+      {badge ? text : '·'}
+    </button>
+  );
+}
 
 /**
  * View B: low-poly 3D chase cam. Three.js is only downloaded when this view
@@ -21,20 +53,24 @@ export function ChaseView({
   source = snap,
   standing,
   look = myLook.value,
+  quality: fixed,
+  onCanvas,
 }: {
   route: Route;
   source?: ReadonlySignal<RideSnapshot | null>;
   standing?: ReadonlySignal<boolean>;
   look?: RiderLook;
+  /** Draw at this level, whatever this device is set to. */
+  quality?: QualityPref;
+  /** Told the canvas once the view is being drawn on it, and null when it stops. */
+  onCanvas?: (canvas: HTMLCanvasElement | null) => void;
 }) {
   const glRef = useRef<HTMLCanvasElement>(null);
   const stripRef = useRef<HTMLCanvasElement>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   /** Why the 3D view couldn't start, shown over the profile view. */
   const [why, setWhy] = useState<{ msg: string; stale: boolean } | null>(null);
-  /** The quality badge: what the 3D view draws at, and how fast. Tap to fold it away (remembered). */
   const [quality, setQuality] = useState<{ name: string; dpr: number; auto: boolean; fps: number } | null>(null);
-  const [badge, setBadge] = useState(() => localStorage.getItem(BADGE_KEY) !== 'off');
   // In a connected world the ride road changes at junctions; the world itself doesn't, so the scene is kept.
   const routeRef = useRef(route);
   routeRef.current = route;
@@ -51,8 +87,9 @@ export function ChaseView({
     let gone = false;
     setState('loading');
     let loaded = false;
-    import('./chase/scene.ts')
-      .then((m) => {
+    const fine = (fixed ?? qualityPref()) === 'tour' ? import('./chase/fine/index.ts') : null;
+    Promise.all([import('./chase/scene.ts'), fine])
+      .then(([m, fine]) => {
         loaded = true;
         if (gone) return;
         const t0 = performance.now();
@@ -60,7 +97,7 @@ export function ChaseView({
         const seen = exploration.peek();
         const world = worldById(route.world);
         const explored = seen && !seen.openAll && world ? new ExploredGrid(world, seen.ridden, seen.done) : null;
-        scene = new m.ChaseScene(glRef.current!, route, { look: lookRef.current, explored });
+        scene = new m.ChaseScene(glRef.current!, route, { look: lookRef.current, explored, quality: fixed, fine: fine?.Fine });
         let shownLook = lookRef.current;
         // A course done for the first time on this ride clears its mist straight away.
         let shownAward = rideGels.peek().award;
@@ -111,6 +148,7 @@ export function ChaseView({
         if (source === snap)
           setViewDescriber(() => `3D · ${describeLevel(sc.qualityLevel).name} ${sc.qualityLevel.maxDpr}×${sc.qualityAuto ? '' : ' fixed'} · ${sc.fps} fps`);
         setState('ready');
+        onCanvas?.(glRef.current);
         const follow = new DistanceFollower(source.peek()?.distanceM ?? 0);
         let shownRoute = route;
         let last = performance.now();
@@ -145,18 +183,7 @@ export function ChaseView({
             lateralM: s?.lateralM ?? LANES[DEFAULT_LANE]!,
           });
           const strip = stripRef.current;
-          if (strip) {
-            const dpr = Math.min(2, window.devicePixelRatio || 1);
-            const w = strip.clientWidth;
-            const h = strip.clientHeight;
-            if (strip.width !== Math.round(w * dpr) || strip.height !== Math.round(h * dpr)) {
-              strip.width = Math.round(w * dpr);
-              strip.height = Math.round(h * dpr);
-            }
-            const ctx = strip.getContext('2d')!;
-            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            drawStrip(ctx, w, 0, h, route, shownD, ghosts, markerDistances(source), shownLook.jersey);
-          }
+          if (strip) paintStrip(strip, route, shownD, ghosts, source, shownLook.jersey);
         };
         raf = requestAnimationFrame(draw);
       })
@@ -173,6 +200,7 @@ export function ChaseView({
       cancelAnimationFrame(raf);
       clearInterval(stats);
       if (source === snap) setViewDescriber(null);
+      onCanvas?.(null);
       scene?.dispose();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- rebuilt per world, not per ride road
@@ -207,18 +235,7 @@ export function ChaseView({
       <canvas ref={glRef} class="chase-gl" />
       <canvas ref={stripRef} class="chase-strip" />
       {state === 'loading' && <div class="chase-loading">Building the 3D world…</div>}
-      {state === 'ready' && quality && (
-        <button
-          class={`chase-q${badge ? '' : ' folded'}`}
-          title={badge ? '3D quality and frame rate (tap to hide)' : 'Show 3D quality'}
-          onClick={() => {
-            localStorage.setItem(BADGE_KEY, badge ? 'off' : 'on');
-            setBadge(!badge);
-          }}
-        >
-          {badge ? `${quality.name} ${quality.dpr}×${quality.auto ? '' : ' (fixed)'} · ${quality.fps} fps` : '·'}
-        </button>
-      )}
+      {state === 'ready' && quality && <QualityBadge text={`${quality.name} ${quality.dpr}×${quality.auto ? '' : ' (fixed)'} · ${quality.fps} fps`} />}
     </div>
   );
 }

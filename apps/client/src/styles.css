@@ -1565,3 +1565,43 @@ fieldset.ghosts input.watts {
   gap: 8px;
   margin: 8px 0;
 }
+/* The 3D view drawn by another computer: its video under this device's strip (or its own view, while there's no video). */
+.domestique-view > video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.domestique-view > .chase-view,
+.domestique-view > .profile-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.domestique-page {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #0d1117;
+}
+.domestique-page > .draws {
+  transform-origin: 0 0;
+}
+.domestique-page > .draws > .chase-view {
+  width: 100%;
+  height: 100%;
+}
+.domestique-page > .draws .chase-strip,
+.domestique-page > .draws .chase-q {
+  display: none;
+}
+.domestique-page > .says {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: #0d1117cc;
+}

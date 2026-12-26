@@ -79,7 +79,7 @@
      timeouts, stall recovery and traces are shared. Details in [native-android.md](native-android.md).
    - The browser PWA stays for desktops and for when Chromium is fixed.
 
-### Remote rendering (wanted after M0)
+### Remote rendering (built: see [domestique.md](domestique.md))
 
 The aim is to render on the desktop GPU and watch on another screen.
 
@@ -244,8 +244,8 @@ go out as v0.2.0 (not cut yet). ✅ done · ◐ partly done · ☐ not started.
 - ✅ Virtual shifting with the Zwift Cog + Click: 24 gears by grade scaling, top gear 7.5. Cog-native gear tables and
   a cadence-ERG strategy are not done.
 - ◐ Other screens: the **Watch** page follows a live ride through a server relay (HTTP POST in, Server-Sent Events
-  out), in 2D or 3D. The **remote render node** with a WebRTC viewer is not built; it may not be needed now that
-  any browser can render View B itself.
+  out), in 2D or 3D. The **remote render node** is the [domestique](domestique.md): a computer with a big graphics
+  card draws View B at its own top level and sends it to the ride and Watch screens over WebRTC.
 - ☐ Phone as remote.
 - ✅ **Navigation** (NEU-4): lanes and a racing line in the 3D view; Neutron Valley's road network, where Left/Right
   (or a tap) picks the way on at each junction; a village ring road (NEU-15), courses in reverse, turning round

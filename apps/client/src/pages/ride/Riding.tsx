@@ -36,6 +36,8 @@ import {
   updateActiveSetup,
 } from '../../store.ts';
 import { WorkoutChart } from '../../views/Charts.tsx';
+import { domestiqueHere, setWantsDomestique, wantsDomestique } from '../../domestique/follow.ts';
+import { DomestiqueView, useFollow } from '../../domestique/DomestiqueView.tsx';
 import { ChaseView } from '../../views/ChaseView.tsx';
 import { Hud, shifting } from '../../views/Hud.tsx';
 import { ProfileView } from '../../views/ProfileView.tsx';
@@ -223,10 +225,13 @@ export function RideScene({
 }) {
   const g = gels !== undefined ? gels : liveGels.value;
   const n = note !== undefined ? note : rideNote.value;
+  const follow = useFollow();
   return (
     <>
       {route &&
-        (view === 'chase' ? (
+        (view === 'chase' && wantsDomestique.value && follow ? (
+          <DomestiqueView follow={follow} route={route} source={source} standing={standing} look={look} />
+        ) : view === 'chase' ? (
           <ChaseView route={route} source={source} standing={standing} look={look} />
         ) : (
           <ProfileView route={route} source={source} standing={standing} look={look} />
@@ -257,6 +262,22 @@ export function ViewToggle({ view, set }: { view: ViewId; set: (v: ViewId) => vo
   return (
     <button class="small" onClick={() => set(three ? 'profile' : 'chase')} title={three ? 'Switch to the 2D profile view' : 'Switch to the 3D chase view'}>
       {three ? '2D' : '3D'}
+    </button>
+  );
+}
+
+/** Have the 3D view drawn by the domestique (a computer with a big graphics card), when there is one. */
+export function DomestiqueToggle({ view }: { view: ViewId }) {
+  const on = wantsDomestique.value;
+  if (view !== 'chase' || !domestiqueHere.value) return null;
+  return (
+    <button
+      class={`small${on ? ' on' : ''}`}
+      onClick={() => setWantsDomestique(!on)}
+      title={on ? 'Drawn by another computer. Tap to draw it on this device' : 'Have another computer draw it, in more detail'}
+      aria-pressed={on}
+    >
+      HD
     </button>
   );
 }
@@ -293,6 +314,7 @@ export function Riding({ go }: { go: (page: string) => void }) {
       <PressFlash />
       <div class="ride-controls">
         <ViewToggle view={activeSetup.value.view} set={(view) => updateActiveSetup({ view })} />
+        <DomestiqueToggle view={activeSetup.value.view} />
         {activeSetup.value.view === 'chase' && eng.mode === 'sim' && (
           <button
             class={`small${eng.racingLine ? ' on' : ''}`}

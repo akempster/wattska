@@ -227,9 +227,9 @@ export class FarShadow {
   private readonly at = new THREE.Vector3(Infinity, 0, 0);
   private readonly want = new THREE.Vector3();
   private readonly dir = new THREE.Vector3();
-  private readonly trees: TreeShadows;
+  private readonly trees: Pick<TreeShadows, 'update'>;
 
-  constructor(trees: TreeShadows) {
+  constructor(trees: Pick<TreeShadows, 'update'>) {
     this.trees = trees;
     this.cam.layers.set(FAR_LAYER);
   }

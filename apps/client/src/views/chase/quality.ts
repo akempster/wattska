@@ -8,17 +8,18 @@
  */
 
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
-export type QualityPref = 'auto' | Quality;
+export type QualityPref = 'auto' | Quality | 'tour';
 export const QUALITY_PREFS: { id: QualityPref; label: string }[] = [
   { id: 'auto', label: 'Auto (adjusts to this device)' },
   { id: 'low', label: 'Low' },
   { id: 'medium', label: 'Medium' },
   { id: 'high', label: 'High' },
   { id: 'ultra', label: 'Ultra (more trees and scenery, further view, full resolution)' },
+  { id: 'tour', label: 'Grand Tour (real foliage, clouds and light; needs a big graphics card)' },
 ];
 
 export interface QualityLevel {
-  tier: Quality;
+  tier: Quality | 'tour';
   /** Largest device-pixel ratio to render at. */
   maxDpr: number;
   /** Shadow map size round the rider, or 0 for no shadows. */
@@ -49,6 +50,13 @@ export const LEVELS: QualityLevel[] = [
   { tier: 'low', maxDpr: 1, shadowMap: 0, farShadow: 0, detail: 0, fogFar: 1700 },
   { tier: 'low', maxDpr: 0.75, shadowMap: 0, farShadow: 0, detail: 0, fogFar: 1400 },
 ];
+
+/**
+ * Above them all, for a computer with a big graphics card: the same world built from finer things
+ * (`fine/`, only downloaded for this). Never chosen by Auto, nor stepped down from, as the world
+ * has to be built for it.
+ */
+export const GRAND_TOUR: QualityLevel = { tier: 'tour', maxDpr: 2, shadowMap: 4096, farShadow: 4096, detail: 3, fogFar: 3800 };
 
 /** The best level of a tier. */
 export const firstOf = (t: Quality) => LEVELS.findIndex((l) => l.tier === t);
@@ -97,6 +105,7 @@ export const HOT_HEADROOM = 0.9;
 export class QualityGovernor {
   index: number;
   readonly auto: boolean;
+  private readonly tour: boolean;
   private windowMs = 0;
   private frames = 0;
   private settleMs = SETTLE_MS;
@@ -115,11 +124,12 @@ export class QualityGovernor {
 
   constructor(pref: QualityPref, hints: DeviceHints) {
     this.auto = pref === 'auto';
-    this.index = firstOf(pref === 'auto' ? startTier(hints) : pref);
+    this.tour = pref === 'tour';
+    this.index = pref === 'tour' ? 0 : firstOf(pref === 'auto' ? startTier(hints) : pref);
   }
 
   get level(): QualityLevel {
-    return LEVELS[this.index]!;
+    return this.tour ? GRAND_TOUR : LEVELS[this.index]!;
   }
 
   /**
@@ -197,7 +207,7 @@ const KEY = 'neutron.quality3d';
 export function qualityPref(): QualityPref {
   try {
     const v = localStorage.getItem(KEY);
-    return v === 'low' || v === 'medium' || v === 'high' || v === 'ultra' ? v : 'auto';
+    return v === 'low' || v === 'medium' || v === 'high' || v === 'ultra' || v === 'tour' ? v : 'auto';
   } catch {
     return 'auto';
   }
@@ -214,7 +224,7 @@ export function setQualityPref(p: QualityPref): void {
 
 /** A level in words: "Medium", with the details for a log line. */
 export function describeLevel(l: QualityLevel): { name: string; detail: string } {
-  const name = l.tier[0]!.toUpperCase() + l.tier.slice(1);
+  const name = l.tier === 'tour' ? 'Grand Tour' : l.tier[0]!.toUpperCase() + l.tier.slice(1);
   const detail = `${l.maxDpr}× resolution, ${l.shadowMap ? `${l.shadowMap}${l.farShadow ? `+${l.farShadow}` : ''} shadows` : 'no shadows'}, detail ${l.detail}, ${l.fogFar} m view`;
   return { name, detail };
 }

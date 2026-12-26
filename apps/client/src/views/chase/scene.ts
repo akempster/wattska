@@ -35,11 +35,12 @@ import { fieldLife, type Fields } from './fields.ts';
 import { GroundShade } from './shade.ts';
 import { Lean } from './lean.ts';
 import { Grain } from './grain.ts';
+import type { Fine } from './fine/index.ts';
 import { WaterLook } from './water.ts';
 import { FAR_LAYER, FarShadow, nearMap, TreeShadows } from './shadows.ts';
 import { Verge, vergeLevel } from './verge.ts';
 import { makeCyclist, type Cyclist } from './rider.ts';
-import { QualityGovernor, qualityPref, type DeviceHints, type QualityLevel } from './quality.ts';
+import { QualityGovernor, qualityPref, type DeviceHints, type QualityLevel, type QualityPref } from './quality.ts';
 import { type DetailPatch, Ground, groundMesh, MOOR_FROM } from './ground.ts';
 import { type BridgeSpan, LIFT, ROAD_W, roadMeshes, routeLine, worldRoads } from './roads.ts';
 import {
@@ -162,7 +163,9 @@ export class ChaseScene {
   private finerShade: GroundShade[] = [];
   /** Grass, flowers and grit by the road's edge, and the fine grain of the ground, near the camera. */
   private verge!: Verge;
-  private readonly grain = new Grain();
+  private readonly grain: Grain;
+  /** The finer world of the Grand Tour level, or null. */
+  private readonly fine: Fine | null;
   /** The sea, the river and the tarns. */
   private readonly water = new WaterLook();
   /** Sheep, cows and hay bales. */
@@ -195,8 +198,8 @@ export class ChaseScene {
   private ghosts = new Map<string, { c: Cyclist; label: THREE.Sprite; crank: number; lastD: number; movedAt: number; lean: Lean }>();
   private crank = 0;
   private shadowAt = new THREE.Vector3();
-  private readonly treeShadows: TreeShadows;
-  private readonly farTrees: TreeShadows;
+  private readonly treeShadows: TreeShadows | null = null;
+  private readonly farTrees: TreeShadows | null = null;
   private readonly farShadow: FarShadow;
   private treesShown = 0;
   /** The way the view looks, along the ground. */
@@ -243,7 +246,7 @@ export class ChaseScene {
   /** Called when the quality governor picks another level, with the frame rate that made it. */
   onQuality?: (level: QualityLevel, fps: number) => void;
 
-  constructor(canvas: HTMLCanvasElement, route: Route, opts: { look?: RiderLook; explored?: ExploredGrid | null } = {}) {
+  constructor(canvas: HTMLCanvasElement, route: Route, opts: { look?: RiderLook; explored?: ExploredGrid | null; quality?: QualityPref; fine?: new () => Fine } = {}) {
     this.canvas = canvas;
     this.route = route;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -254,7 +257,9 @@ export class ChaseScene {
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.hints = deviceHints(this.renderer);
-    this.quality = new QualityGovernor(qualityPref(), this.hints);
+    this.quality = new QualityGovernor(opts.quality ?? qualityPref(), this.hints);
+    this.fine = opts.fine ? new opts.fine() : null;
+    this.grain = this.fine?.grain ?? new Grain();
     this.path = routePath(route);
     // A course in a connected world shows the whole world; any other route is a world of its own.
     const world = (this.world = worldById(route.world));
@@ -323,11 +328,13 @@ export class ChaseScene {
       ...(scenery ? { seaward: (dx: number, dz: number) => seaDepth(scenery.water, cx + dx * reach, cz + dz * reach) > 0 } : {}),
     };
     this.hills = new THREE.Mesh(); // built by applySky
+    if (this.fine) this.backdrop.add(this.fine.clouds.dome);
     this.applySky(skyLook(this.skyChoice));
     this.skyCheckedAt = performance.now();
 
     const roadLen = lines.reduce((a, l) => a + l.x.length * 10, 0);
     this.furniture = furniture(route, this.path);
+    this.fine?.labels(this.furniture);
     // Wild trees keep out of the orchards' rows (fruit trees, a 25 m grid of where they stand).
     const fruit = new Set<string>();
     for (const l of scenery?.landmarks ?? []) if (l.kind === 'fruit-tree') fruit.add(`${Math.floor(l.x / 25)},${Math.floor(l.z / 25)}`);
@@ -363,23 +370,31 @@ export class ChaseScene {
     for (const t of scenery?.water.tarns ?? []) patches.push({ cell: 12, x0: t.x - t.r - 90, x1: t.x + t.r + 90, z0: t.z - t.r - 90, z1: t.z + t.r + 90 });
     const land = groundMesh(this.ground, lines, roads.mouths, patches, this.grain);
     // Planted once the ground is there to stand on.
-    this.trees = trees(spots, this.ground);
-    this.treesHigh = Math.min(this.trees.userData.total as number, treeTarget(roadLen));
-    this.treeShadows = new TreeShadows(this.trees, spots, false);
-    const farTrees = (this.farTrees = new TreeShadows(this.trees, spots, true));
-    this.farShadow = new FarShadow(farTrees);
+    this.treesHigh = Math.min(spots.length, treeTarget(roadLen));
+    if (this.fine) {
+      const woods = this.fine.plant(spots, scenery?.landmarks ?? [], this.ground);
+      this.trees = woods.group;
+      this.trees.userData.total = spots.length;
+      this.farShadow = new FarShadow(woods);
+    } else {
+      this.trees = trees(spots, this.ground);
+      this.treeShadows = new TreeShadows(this.trees, spots, false);
+      this.farTrees = new TreeShadows(this.trees, spots, true);
+      this.farShadow = new FarShadow(this.farTrees);
+      this.scene.add(this.treeShadows.group, this.farTrees.group);
+    }
     this.scene.add(
       land,
       roadMeshes(lines, roads.mouths, roads.giveWays, roads.kerbArcs, bridges, this.grain),
       this.trees,
-      this.treeShadows.group,
-      farTrees.group,
       this.furniture,
     );
     if (world) {
       const g = this.ground;
       this.barriers = new Barriers(world, ROAD_W, (x, z) => g.surfaceAt(x, z));
-      this.scene.add(junctions(world, g), this.barriers.group);
+      const signs = junctions(world, g);
+      this.fine?.labels(signs);
+      this.scene.add(signs, this.barriers.group);
       if (opts.explored) {
         this.mist = new Mist(opts.explored);
         this.backdrop.add(this.mist.bank);
@@ -404,6 +419,7 @@ export class ChaseScene {
         seed,
         height,
         roadDist,
+        fine: this.fine?.boundaries,
         skip: (x, z) => keepClear(x, z, 16),
         onRun: (pts, wall) => this.shade.strip(pts, wall ? 0.6 : 1, 1.3, wall ? 0.45 : 0.55),
       });
@@ -418,6 +434,20 @@ export class ChaseScene {
         moorFrom: MOOR_FROM,
       });
       this.scene.add(this.verge.group);
+      if (this.fine)
+        this.scene.add(
+          this.fine.grass({
+            // The bank beside a road falls away at 45° from its edge until it meets the ground.
+            height: (x, z) => {
+              const y = g.surfaceAt(x, z);
+              const r = g.nearest(x, z, 12);
+              return r ? Math.max(y, r.ele + LIFT - Math.max(0, r.dist - ROAD_W / 2)) : y;
+            },
+            roadDist: (x, z, r) => g.roadDistance(x, z, r),
+            skip: (x, z) => keepClear(x, z, 9) || g.paved(x, z),
+            moorFrom: MOOR_FROM,
+          }),
+        );
       // Sheep, cows and hay bales in the open fields beyond.
       this.fields = fieldLife({
         seed,
@@ -457,18 +487,21 @@ export class ChaseScene {
     }
     if (scenery) {
       const g = this.ground;
-      this.scenery = sceneryMeshes(scenery, (x, z) => g.surfaceAt(x, z), { minX: g.minX, maxX: g.maxX }, ROAD_W, worldShops(world!), this.water);
+      // The fine level has planted its own trees.
+      const stands = this.fine ? { ...scenery, landmarks: scenery.landmarks.filter((l) => l.kind !== 'fruit-tree' && l.kind !== 'willow') } : scenery;
+      this.scenery = sceneryMeshes(stands, (x, z) => g.surfaceAt(x, z), { minX: g.minX, maxX: g.maxX }, ROAD_W, worldShops(world!), this.water);
       for (const lv of [1, 2]) {
         const shade = new GroundShade((x, z) => g.surfaceAt(x, z));
         shadeLandmarks(scenery.landmarks, lv, shade);
         this.scenery.detail[lv]!.add(shade.build().group);
         this.finerShade.push(shade);
       }
+      this.fine?.buildings(this.scenery.group);
       this.scene.add(this.scenery.group);
     }
     // Everything that casts a shadow and stays put goes in the wide map too (the rider and ghosts are added after).
     this.scene.traverse((o) => {
-      if (o.castShadow && !this.treeShadows.group.children.includes(o)) o.layers.enable(FAR_LAYER);
+      if (o.castShadow && o.parent !== this.treeShadows?.group && o.parent !== this.fine?.woods?.group) o.layers.enable(FAR_LAYER);
     });
     this.rider = makeCyclist(opts.look ?? { jersey: DEFAULT_JERSEY_COLOUR });
     this.scene.add(this.rider.group);
@@ -505,7 +538,7 @@ export class ChaseScene {
     if (this.scenery) this.scenery.detail.forEach((g, i) => (g.visible = i <= q.detail));
     const total = (this.trees.userData.total as number) ?? 0;
     const count = q.detail === 3 ? total : Math.round(this.treesHigh * (q.detail === 2 ? 1 : q.detail === 1 ? 0.7 : 0.45));
-    for (const c of this.trees.children) if (c instanceof THREE.InstancedMesh) c.count = count;
+    if (!this.fine) for (const c of this.trees.children) if (c instanceof THREE.InstancedMesh) c.count = count;
     this.treesShown = count;
     this.shade.setTrees(count);
     this.verge.setLevel(vergeLevel(q.detail));
@@ -541,6 +574,7 @@ export class ChaseScene {
     this.scene.remove(this.furniture);
     disposeTree(this.furniture);
     this.furniture = furniture(route, this.path);
+    this.fine?.labels(this.furniture);
     this.scene.add(this.furniture);
   }
 
@@ -598,6 +632,7 @@ export class ChaseScene {
     this.sun.intensity = l.sunIntensity;
     this.sun.shadow.intensity = l.shadow;
     this.water.sky(l, this.sunDir);
+    this.fine?.sky(l, this.sunDir);
     this.hemi.color.set(l.hemiSky);
     this.hemi.groundColor.set(l.hemiGround);
     this.hemi.intensity = l.hemiIntensity;
@@ -630,6 +665,7 @@ export class ChaseScene {
     this.hills.geometry.dispose();
     (this.hills.material as THREE.Material | undefined)?.dispose?.();
     this.hills = distantHills({ ...this.hillOpts, horizon: l.horizon, sun: { x: this.sunDir.x, z: this.sunDir.z } });
+    this.fine?.hills(this.hills);
     this.backdrop.add(this.hills);
   }
 
@@ -718,7 +754,9 @@ export class ChaseScene {
       let e = this.ghosts.get(g.id);
       if (!e) {
         const c = makeCyclist({ jersey: GHOST_COLOURS[g.kind], ghost: true });
+        this.fine?.shine(c.group, GHOST_COLOURS[g.kind]);
         const label = textSprite(g.label, GHOST_COLOURS[g.kind]);
+        this.fine?.labels(label);
         this.scene.add(c.group, label);
         e = { c, label, crank: 0, lastD: g.distanceM, movedAt: performance.now(), lean: new Lean() };
         this.ghosts.set(g.id, e);
@@ -770,6 +808,7 @@ export class ChaseScene {
     this.fields.update(this.camPos.x, this.camPos.z, this.detailView);
     this.fields.animate(f.dt);
     this.verge.update(this.camPos.x, this.camPos.z, this.clock, wind);
+    this.fine?.update(this.camPos, this.clock, wind);
     this.birds.update(f.dt, this.camPos, this.ahead.subVectors(this.camLook, this.camPos), (x, z) => this.ground.surfaceAt(x, z), this.look.rain);
 
     // The sun's shadow box follows the rider, centred a little ahead (where the view is), moved in
@@ -793,7 +832,7 @@ export class ChaseScene {
       if (this.sun.castShadow) {
         // The lower the sun, the further off a tree can be and still throw its shadow in here.
         const reach = Math.round((SHADOW_HALF * 1.5) / Math.max(0.35, this.sunDir.y));
-        this.treeShadows.update(c.x, c.z, reach, this.treesShown, SHADOW_TREES_SLACK);
+        this.treeShadows?.update(c.x, c.z, reach, this.treesShown, SHADOW_TREES_SLACK);
         this.facing.set(fx / fl, fz / fl);
       }
     }
@@ -816,6 +855,7 @@ export class ChaseScene {
     if (this.timing) this.renderer.getContext().finish();
     const t0 = performance.now();
     if (this.sun.castShadow) this.farShadow.update(this.renderer, this.scene, pos, this.facing.x, this.facing.y, this.sunDir, this.treesShown);
+    this.fine?.begin(this.renderer);
     const cam = this.camera;
     cam.near = 10;
     cam.far = 9000;
@@ -827,6 +867,7 @@ export class ChaseScene {
     cam.updateProjectionMatrix();
     this.renderer.clearDepth();
     this.renderer.render(this.scene, cam);
+    this.fine?.end(this.renderer, cam);
     if (this.timing) this.timeDraw(t0);
   }
 
@@ -864,8 +905,9 @@ export class ChaseScene {
     this.grain.dispose();
     this.water.dispose();
     this.farShadow.dispose();
-    this.farTrees.dispose();
-    this.treeShadows.dispose();
+    this.farTrees?.dispose();
+    this.treeShadows?.dispose();
+    this.fine?.dispose();
     nearMap(this.sun, 0, SHADOW_HALF);
     this.flag?.dispose();
     this.birds.dispose();

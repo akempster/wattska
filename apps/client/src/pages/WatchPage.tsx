@@ -1,9 +1,9 @@
-import { riderUrl } from '../api.ts';
-import { signal, useSignal } from '@preact/signals';
-import { useEffect, useMemo } from 'preact/hooks';
-import { extrapolateSnapshot, navRoute, type LiveFrame, type ViewId, type RideSnapshot, type Route, type Workout } from '@neutron/core';
-import { loadRoute, loadWorkout, ride } from '../store.ts';
-import { RideScene, ViewToggle } from './RidePage.tsx';
+import { signal } from '@preact/signals';
+import { useEffect } from 'preact/hooks';
+import type { ViewId } from '@neutron/core';
+import { ride } from '../store.ts';
+import { STALE_MS, useLiveRide } from './liveRide.ts';
+import { DomestiqueToggle, RideScene, ViewToggle } from './RidePage.tsx';
 
 /** True while a watched ride fills the screen, so the app hides its nav bar. */
 export const watchingLive = signal(false);
@@ -11,81 +11,13 @@ export const watchingLive = signal(false);
 /** Each watch screen picks its own view (a desktop can show 3D while the phone shows 2D). */
 const watchView = signal<ViewId>(localStorage.getItem('neutron.watchView') === 'chase' ? 'chase' : 'profile');
 
-/** After this long without a frame the screen says the bike has gone quiet. */
-const STALE_MS = 5000;
-
 /**
  * Watch a ride happening on another device (usually the phone on the bike).
  * It follows the server's live relay, needs no Bluetooth, and has no ride
  * controls. Open #watch on a laptop, desktop or TV browser.
  */
 export function WatchPage() {
-  const frame = useSignal<{ f: LiveFrame; at: number } | null>(null);
-  const view = useSignal<RideSnapshot | null>(null);
-  const standing = useSignal(false);
-  const route = useSignal<Route | null>(null);
-  const workout = useSignal<Workout | null>(null);
-  const link = useSignal<'connecting' | 'open' | 'error'>('connecting');
-  const ended = useSignal(false);
-  const now = useSignal(Date.now());
-
-  // Follow the relay. EventSource reconnects by itself after a drop.
-  useEffect(() => {
-    const es = new EventSource(riderUrl('/api/live/stream'));
-    es.onopen = () => (link.value = 'open');
-    es.onerror = () => (link.value = 'error');
-    es.addEventListener('frame', (e) => {
-      try {
-        frame.value = { f: JSON.parse((e as MessageEvent<string>).data) as LiveFrame, at: Date.now() };
-        ended.value = false;
-      } catch {
-        /* ignore a bad frame */
-      }
-    });
-    es.addEventListener('end', () => {
-      frame.value = null;
-      ended.value = true;
-    });
-    return () => es.close();
-  }, []);
-
-  // Between frames, move the rider on at their last speed. The snapshot's own
-  // clock is the sender's, so time is re-based on when the frame arrived here.
-  useEffect(() => {
-    const id = setInterval(() => {
-      const t = Date.now();
-      now.value = t;
-      const fr = frame.value;
-      if (!fr) {
-        view.value = null;
-        return;
-      }
-      const dt = t - fr.at;
-      const s = dt < STALE_MS ? extrapolateSnapshot(fr.f.snap, dt, route.value?.loop ?? true) : fr.f.snap;
-      view.value = { ...s, t };
-      standing.value = !!fr.f.standUp;
-    }, 100);
-    return () => clearInterval(id);
-  }, []);
-
-  const f = frame.value?.f ?? null;
-  // In a connected world the ride road is rebuilt from the legs the rider has taken.
-  const nav = f?.snap.nav ?? null;
-  const navKey = nav ? `${nav.courseId}|${nav.legs.map((l) => `${l.reverse ? '-' : '+'}${l.road}:${l.fromM ?? ''}:${l.toM ?? ''}`).join(',')}` : '';
-  const navRoad = useMemo(() => (nav ? navRoute(nav) : null), [navKey]);
-  // A new object comes with every frame: keep the same one while nothing about it changes.
-  const lookKey = JSON.stringify(f?.look ?? null);
-  const look = useMemo(() => f?.look, [lookKey]);
-  const routeId = nav ? undefined : f?.snap.routeId;
-  const workoutId = f?.snap.workout?.id;
-  useEffect(() => {
-    route.value = null;
-    if (routeId) void loadRoute(routeId).then((r) => (route.value = r)).catch(() => {});
-  }, [routeId]);
-  useEffect(() => {
-    workout.value = null;
-    if (workoutId) void loadWorkout(workoutId).then((w) => (workout.value = w)).catch(() => {});
-  }, [workoutId]);
+  const { f, frame, view, standing, route, look, workout, link, ended, now } = useLiveRide();
 
   // Keep this screen awake while a ride is on it.
   const live = !!f && !ride.value;
@@ -137,13 +69,13 @@ export function WatchPage() {
       <RideScene
         view={watchView.value}
         s={view.value}
-        route={navRoad ?? route.value}
+        route={route}
         ftpW={f.ftpW}
         hud={f.hud}
         look={look}
         gels={f.gels ?? null}
         note={f.note ?? null}
-        workout={workout.value}
+        workout={workout}
         standUp={f.standUp}
         standUpScore={f.standUpScore}
         controls={false}
@@ -159,6 +91,7 @@ export function WatchPage() {
             localStorage.setItem('neutron.watchView', v);
           }}
         />
+        <DomestiqueToggle view={watchView.value} />
         {f.snap.state === 'ready' && <span class="pill">On the start line</span>}
         {f.snap.state === 'paused' && <span class="pill">Paused</span>}
         <button

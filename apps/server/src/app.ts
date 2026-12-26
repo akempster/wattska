@@ -5,6 +5,7 @@ import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { existsSync } from 'node:fs';
 import { type BuildInfo, checkCompatibility, MIN_COUNTED_S } from '@neutron/core';
+import { registerDomestique } from './domestique.ts';
 import { registerLive } from './live.ts';
 import type { NucleusOptions } from './nucleus.ts';
 import { RidePublisher, type MqttOptions } from './mqtt.ts';
@@ -113,6 +114,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
 
   // ------------------------------------------------------------ live ride relay
   registerLive(app, publisher ?? undefined);
+  registerDomestique(app);
 
   const ctx: Ctx = { build };
   profileRoutes(app);
