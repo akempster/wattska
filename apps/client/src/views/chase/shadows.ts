@@ -8,6 +8,7 @@
  * material that takes shadows gets it (their uniforms come with the mist's: see addMist).
  */
 import * as THREE from 'three';
+import { among, fill, type Stand, type Trees, within } from './furniture.ts';
 
 /** Things on this layer are drawn into the wide map (they're still seen as normal). */
 export const FAR_LAYER = 1;
@@ -157,16 +158,6 @@ export function nearMap(sun: THREE.DirectionalLight, size: number, halfM: number
   shadowUniforms.uNearScale.value.set(1 / (2 * halfM), 1 / (s.camera.far - s.camera.near));
 }
 
-/** The indexes of the points within `r` of (x, z), of the first `count`. */
-export function within(spots: readonly { x: number; z: number }[], count: number, x: number, z: number, r: number): number[] {
-  const out: number[] = [];
-  for (let i = 0; i < Math.min(count, spots.length); i++) {
-    const s = spots[i]!;
-    if ((s.x - x) ** 2 + (s.z - z) ** 2 < r * r) out.push(i);
-  }
-  return out;
-}
-
 /**
  * Stand-ins for the trees that cast their shadows: only those near enough to matter. Drawing
  * every tree in the world into the shadow map each frame cost more than all the rest of it.
@@ -174,47 +165,43 @@ export function within(spots: readonly { x: number; z: number }[], count: number
 export class TreeShadows {
   readonly group = new THREE.Group();
   private readonly at = { x: Infinity, z: Infinity, r: 0, count: -1 };
-  private readonly spots: readonly { x: number; z: number }[];
-  private readonly from: Float32Array;
-  private readonly meshes: THREE.InstancedMesh[];
+  private readonly stands: { stand: Stand; meshes: THREE.InstancedMesh[] }[];
   private readonly mat: THREE.MeshBasicMaterial;
 
-  /** `trees`: the instanced meshes of `spots`, one instance each in the same places. `far`: for the wide map only. */
-  constructor(trees: THREE.Object3D, spots: readonly { x: number; z: number }[], far: boolean) {
-    this.spots = spots;
-    const parts = trees.children.filter((c): c is THREE.InstancedMesh => c instanceof THREE.InstancedMesh);
-    this.from = parts[0]!.instanceMatrix.array as Float32Array;
+  /** `far`: for the wide map only. */
+  constructor(trees: Trees, far: boolean) {
     // The near ones have to be "seen" for three.js to draw their shadows, so they're drawn as nothing.
     this.mat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, fog: false });
-    this.meshes = parts.map((p) => {
-      const m = new THREE.InstancedMesh(p.geometry, this.mat, spots.length);
-      m.castShadow = !far;
-      m.frustumCulled = false;
-      m.count = 0;
-      if (far) m.layers.set(FAR_LAYER);
-      this.group.add(m);
-      return m;
-    });
+    this.stands = trees.stands.map((stand) => ({
+      stand,
+      meshes: stand.meshes.map((p) => {
+        const m = new THREE.InstancedMesh(p.geometry, this.mat, stand.spots.length);
+        m.castShadow = !far;
+        m.frustumCulled = false;
+        m.count = 0;
+        if (far) m.layers.set(FAR_LAYER);
+        this.group.add(m);
+        return m;
+      }),
+    }));
   }
 
-  /** Cast from the trees within `r` metres of (x, z), of the first `count` (those drawn). Picks again after `slack` metres. */
+  /** Cast from the trees within `r` metres of (x, z), of the world's first `count` (those drawn). Picks again after `slack` metres. */
   update(x: number, z: number, r: number, count: number, slack = 0): void {
     const a = this.at;
     if (a.count === count && a.r === r && (x - a.x) ** 2 + (z - a.z) ** 2 <= slack * slack) return;
     Object.assign(a, { x, z, r, count });
-    const pick = within(this.spots, count, x, z, r + slack);
-    for (const m of this.meshes) {
-      const to = m.instanceMatrix;
-      pick.forEach((i, k) => (to.array as Float32Array).set(this.from.subarray(i * 16, i * 16 + 16), k * 16));
-      m.count = pick.length;
-      to.clearUpdateRanges();
-      to.addUpdateRange(0, pick.length * 16);
-      to.needsUpdate = true;
+    for (const { stand, meshes } of this.stands) {
+      const pick = within(stand.spots, among(stand.from, count), x, z, r + slack);
+      for (const m of meshes) {
+        fill(m.instanceMatrix, stand.place, pick);
+        m.count = pick.length;
+      }
     }
   }
 
   dispose(): void {
-    for (const m of this.meshes) m.dispose();
+    for (const s of this.stands) for (const m of s.meshes) m.dispose();
     this.mat.dispose();
   }
 }

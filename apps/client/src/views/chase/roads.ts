@@ -3,6 +3,7 @@
  * give-way lines and kerbs, and the meshes drawn from them.
  */
 import * as THREE from 'three';
+import { Country } from './country.ts';
 import { exits, junctionCurves, type Leg, type Route, type RoutePath, type World } from '@neutron/core';
 import type { Grain } from './grain.ts';
 
@@ -349,21 +350,34 @@ function subLine(l: RoadLine, from: number, to: number): RoadLine | null {
   return { x, z, ele: e, loop: false };
 }
 
-export function roadMeshes(lines: RoadLine[], mouths: JunctionMouth[] = [], giveWays: GiveWay[] = [], kerbArcs: RoadLine[] = [], bridges: BridgeSpan[] = [], grain?: Grain): THREE.Object3D {
+export function roadMeshes(lines: RoadLine[], mouths: JunctionMouth[] = [], giveWays: GiveWay[] = [], kerbArcs: RoadLine[] = [], bridges: BridgeSpan[] = [], grain?: Grain, country = new Country()): THREE.Object3D {
   const group = new THREE.Group();
-  const bankM = new THREE.MeshLambertMaterial({ color: '#8fb862', side: THREE.DoubleSide });
+  const bankM = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const grassy = (g: THREE.BufferGeometry) => {
+    const pos = g.getAttribute('position');
+    const col = new Float32Array(pos.count * 3);
+    const c = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) country.grass(c.set('#8fb862'), pos.getX(i), pos.getZ(i), pos.getY(i)).toArray(col, i * 3);
+    return g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  };
   const asphaltM = new THREE.MeshLambertMaterial({ color: '#4a4f57', polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   grain?.apply(asphaltM, 'tarmac');
   grain?.apply(bankM, 'grass');
-  const white = new THREE.MeshBasicMaterial({ color: '#e8e8e8', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  const dashes = new THREE.MeshBasicMaterial({ color: '#f0f0f0', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  // Paint takes the light like the road it's on: bright at noon, dim at dusk, shaded under trees.
+  const white = new THREE.MeshLambertMaterial({ color: '#dcdcd8', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const dashes = new THREE.MeshLambertMaterial({ color: '#e4e4e0', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const paint = (g: THREE.BufferGeometry, m: THREE.Material) => {
+    const mesh = new THREE.Mesh(g, m);
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  };
   for (const l of lines) {
     const body = l.trimRoad ? subLine(l, l.trimRoad[0], l.trimRoad[1]) : l;
     if (!body) continue;
     const banked = l.trimBanks ? subLine(body, l.trimBanks[0], l.trimBanks[1]) : body;
     if (l.banks !== false && banked) {
       for (const part of besideBridges(banked, bridges)) {
-        const bank = new THREE.Mesh(verges(part, bridges), bankM);
+        const bank = new THREE.Mesh(grassy(verges(part, bridges)), bankM);
         bank.receiveShadow = true;
         group.add(bank);
       }
@@ -376,17 +390,17 @@ export function roadMeshes(lines: RoadLine[], mouths: JunctionMouth[] = [], give
     for (const side of [0, 1] as const) {
       if (!m.edges[side]) continue;
       const part = subLine(l, m.trimStart[side], m.trimEnd[side]);
-      if (part) group.add(new THREE.Mesh(roadStrip(part, 0.15, (side ? 1 : -1) * (ROAD_W / 2 - 0.3), LIFT + 0.01), white));
+      if (part) paint(roadStrip(part, 0.15, (side ? 1 : -1) * (ROAD_W / 2 - 0.3), LIFT + 0.01), white);
     }
     const mid = m.dashes ? subLine(l, m.trimStart[2], m.trimEnd[2]) : null;
-    if (mid) group.add(new THREE.Mesh(roadStrip(mid, 0.14, 0, LIFT + 0.01, 2), dashes));
+    if (mid) paint(roadStrip(mid, 0.14, 0, LIFT + 0.01, 2), dashes);
   }
   if (mouths.length) {
-    group.add(new THREE.Mesh(mouthGeometry(mouths), asphaltM), new THREE.Mesh(mouthBanks(mouths), bankM));
+    group.add(new THREE.Mesh(mouthGeometry(mouths), asphaltM), new THREE.Mesh(grassy(mouthBanks(mouths)), bankM));
     group.children.at(-2)!.receiveShadow = true;
   }
-  if (giveWays.length) group.add(new THREE.Mesh(giveWayGeometry(giveWays), white));
-  for (const k of kerbArcs) group.add(new THREE.Mesh(roadStrip(k, 0.15, 0, LIFT + 0.01), white));
+  if (giveWays.length) paint(giveWayGeometry(giveWays), white);
+  for (const k of kerbArcs) paint(roadStrip(k, 0.15, 0, LIFT + 0.01), white);
   return group;
 }
 

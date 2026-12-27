@@ -6,6 +6,7 @@
  * quality level).
  */
 import * as THREE from 'three';
+import type { Country } from './country.ts';
 import { xorshift } from './random.ts';
 import { InstanceBlocks, type Kind } from './blocks.ts';
 import { rising, shadeByHeight } from './shade.ts';
@@ -25,6 +26,8 @@ export interface BoundaryOptions {
   seed: number;
   /** Ground height at (x, z). */
   height(x: number, z: number): number;
+  /** What the country is like from place to place. */
+  country?: Country;
   /** Distance to the nearest road centre line. */
   roadDist(x: number, z: number): number;
   /** Ground to keep clear: water, bridges, buildings, beaches. */
@@ -185,7 +188,9 @@ export function fieldBoundaries(o: BoundaryOptions): Boundaries {
         const w = wall ? 0.6 : 0.95 + rand() * 0.3;
         const m = new THREE.Matrix4().compose(new THREE.Vector3(ax, ay - 0.15, az), q, new THREE.Vector3(len + 0.35, h, w));
         const pal = wall ? STONE : HEDGE;
-        const c = pal[Math.floor(rand() * pal.length)]!.clone().multiplyScalar(0.92 + rand() * 0.16);
+        const c = pal[Math.floor(rand() * pal.length)]!.clone();
+        if (!wall && o.country) c.lerp(o.country.grass(c.clone(), mx, mz, ay), 0.5);
+        c.multiplyScalar(0.92 + rand() * 0.16);
         runPieces.push({ m, c, wall, x: mx, z: mz, a: { x: ax, z: az }, b: { x: bx, z: bz } });
       }
       flush();

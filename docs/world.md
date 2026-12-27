@@ -56,6 +56,7 @@ Neutron Valley is the only world so far, but nothing outside `neutronValley()` a
 - The last free ride's place is the newest in any world. A free ride in another world starts at a bike shop.
 - To add one: build a `World` and add it to `allWorlds()`. Scenery is written for the valley's places, so a world
   without a builder in `scenery.ts` gets plain ground, hedges and trees.
+  The builder also says what kind of country each road runs through (`Scenery.areas`: farm, river, coast, beech, orchard, mountain); `chase/country.ts` gives each kind its trees and grass colour. A route without areas goes by height: broad trees low down, firs higher up.
 - `packages/core/test/tinyWorld.ts` is a second world for tests: core, server and browser tests ride in it.
 
 Still to do for regions (NEU-17): a ride that crosses from one world to another, and wording that says "valley".

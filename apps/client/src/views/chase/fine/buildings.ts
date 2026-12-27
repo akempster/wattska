@@ -1,5 +1,6 @@
 /** The fine level's buildings: the same boxes and roofs, with windows, doors, tiles, planks and stone painted on in the shader. */
 import * as THREE from 'three';
+import { OPENINGS } from '../landmarks.ts';
 import { addMist } from '../mist.ts';
 
 /** Shared: how the glass looks. */
@@ -106,6 +107,8 @@ const DRESS: Record<string, string> = {
 export function dress(root: THREE.Object3D, noise: THREE.Texture): void {
   root.traverse((o) => {
     const part = o.userData.part as string | undefined;
+    // Painted on below, where that's done (the mill keeps its plain ones).
+    if (part === OPENINGS && o instanceof THREE.InstancedMesh) o.visible = false;
     const look = part && DRESS[part];
     if (!look) return;
     const m = (o as THREE.Mesh).material as THREE.MeshLambertMaterial;

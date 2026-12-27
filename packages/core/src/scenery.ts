@@ -65,8 +65,19 @@ export interface Landmark {
   variant: number;
 }
 
+/** Kinds of country: what grows there and how it's coloured is up to the 3D view. */
+export type AreaKind = 'farm' | 'river' | 'coast' | 'beech' | 'orchard' | 'mountain';
+
+/** A spot in one kind of country. The land in between blends from one to the next. */
+export interface Area {
+  kind: AreaKind;
+  x: number;
+  z: number;
+}
+
 export interface Scenery {
   water: Water;
+  areas: Area[];
   landmarks: Landmark[];
 }
 
@@ -281,6 +292,41 @@ function valleyWater(world: World): { water: Water; crossAt: number; roadDist: (
   return { water, crossAt, roadDist };
 }
 
+/** The country each road runs through, from its start: a kind, and how far along the road it lasts (0 to 1). */
+const VALLEY_COUNTRY: Record<string, [AreaKind, number][]> = {
+  'mill-lane': [['farm', 0.45], ['river', 1]],
+  'estuary-road': [['river', 0.5], ['coast', 1]],
+  'coast-road': [['coast', 0.85], ['river', 1]],
+  'willow-lane': [['river', 0.5], ['farm', 1]],
+  'old-drove': [['farm', 0.35], ['beech', 1]],
+  'west-ramp': [['beech', 0.4], ['mountain', 1]],
+  'east-ramp': [['mountain', 0.65], ['orchard', 1]],
+  'high-street': [['farm', 0.4], ['orchard', 1]],
+  'orchard-road': [['orchard', 0.65], ['river', 1]],
+  'beech-hill': [['beech', 0.7], ['river', 1]],
+  hairpins: [['orchard', 0.2], ['mountain', 1]],
+  'ridge-road': [['mountain', 1]],
+};
+const AREA_EVERY_M = 200;
+
+function valleyAreas(world: World): Area[] {
+  return world.roads.flatMap((r) => {
+    const country = VALLEY_COUNTRY[r.id];
+    if (!country) return []; // the ring road and the shops' lanes, which are in their neighbours' country
+    const out: Area[] = [];
+    let s = 0;
+    let next = 0;
+    const len = r.pts.reduce((a, p, i) => (i ? a + Math.hypot(p.x - r.pts[i - 1]!.x, p.z - r.pts[i - 1]!.z) : 0), 0);
+    r.pts.forEach((p, i) => {
+      if (i) s += Math.hypot(p.x - r.pts[i - 1]!.x, p.z - r.pts[i - 1]!.z);
+      if (s < next) return;
+      next += AREA_EVERY_M;
+      out.push({ kind: (country.find(([, to]) => s / len <= to) ?? country.at(-1)!)[0], x: p.x, z: p.z });
+    });
+    return out;
+  });
+}
+
 function valleyScenery(world: World): Scenery {
   const { water, crossAt, roadDist } = waterOf(world);
   const { river, bridge } = water;
@@ -478,6 +524,7 @@ function valleyScenery(world: World): Scenery {
   const kept = out.filter((o) => !shops.some((s) => Math.hypot(o.x - s.x, o.z - s.z) < (o.kind === 'house' || o.kind === 'barn' ? 20 : 13)));
   return {
     water,
+    areas: valleyAreas(world),
     landmarks: [...kept, ...shops.map((s, i): Landmark => ({ kind: 'bike-shop', x: s.x, z: s.z, rot: s.rot, scale: 1, detail: 0, variant: i }))],
   };
 }

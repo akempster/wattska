@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import { seededRandom } from '@neutron/core';
+import { Country } from './country.ts';
 import type { Grain } from './grain.ts';
 import { inMouth, type JunctionMouth, ROAD_W, type RoadLine } from './roads.ts';
 
@@ -198,9 +199,12 @@ export class Ground {
     return this.noise(x, z) * 70 + 12;
   }
 
+  /** What the country is like from place to place. */
+  country = new Country();
+
   /** Woods here (trees grow thickly), open fields elsewhere: the same noise as the hills. */
   wooded(x: number, z: number): boolean {
-    return this.hills(x, z) - 12 >= -10;
+    return this.hills(x, z) - 12 >= -10 - this.country.woods(x, z);
   }
 
   /** Height to stand things on: the built mesh where there is one, else the modelled ground. */
@@ -405,6 +409,7 @@ export function groundMesh(g: Ground, lines: RoadLine[], mouths: JunctionMouth[]
     pos[i * 3 + 2] = z;
     c.copy(grass[Math.floor(rnd() * grass.length)]!);
     if (dist < 14) c.lerp(verge, 0.5);
+    g.country.grass(c, x, z, h);
     // Moorland on the high tops: bracken, heather and rough grass instead of meadow.
     if (h > MOOR_FROM) c.lerp(MOOR[Math.floor(rnd() * MOOR.length)]!, Math.min(0.85, (h - MOOR_FROM) / 90));
     const high = g.hills(x, z);

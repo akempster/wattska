@@ -4,6 +4,7 @@
  * the ground it stands in always match.
  */
 import * as THREE from 'three';
+import type { Country } from '../country.ts';
 import { Grain } from '../grain.ts';
 import { addMist } from '../mist.ts';
 import { xorshift } from '../random.ts';
@@ -177,6 +178,7 @@ export interface GrassOptions {
   /** Nothing grows here. */
   skip(x: number, z: number): boolean;
   moorFrom: number;
+  country: Country;
   noise: THREE.Texture;
 }
 
@@ -309,6 +311,7 @@ export class Meadow {
     const m = new Float32Array(TUFTS * 16);
     const c = new Float32Array(TUFTS * 3);
     const tint = new THREE.Color();
+    const green = o.country.grass(GREEN.clone(), mid.x, mid.z, ys[24]);
     let n = 0;
     for (let t = 0; t < TUFTS; t++) {
       const u = rand() * G;
@@ -330,7 +333,7 @@ export class Meadow {
       const sz = ((ys[p]! - ys[p + G + 1]!) * G) / CELL;
       const up = (size * (0.85 + l * 0.2)) / Math.hypot(sx, 1, sz);
       m.set([k, 0, -s, 0, sx * up, up, sz * up, 0, s, 0, k, 0, x0 + (u / G) * CELL, y - 0.03, z0 + (v / G) * CELL, 1], n * 16);
-      tint.copy(GREEN).lerp(MOOR, Math.max(0, Math.min(0.85, (y - o.moorFrom) / 90)));
+      tint.copy(green).lerp(MOOR, Math.max(0, Math.min(0.85, (y - o.moorFrom) / 90)));
       c.set([tint.r * l * 1.06, tint.g * l, tint.b * l], n * 3);
       n++;
     }

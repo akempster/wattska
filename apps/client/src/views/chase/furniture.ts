@@ -13,6 +13,7 @@ import {
   type World,
 } from '@neutron/core';
 import { rising, shadeByHeight } from './shade.ts';
+import { type TreeKind, TREE_KINDS } from './country.ts';
 import { Ground, MOOR_FROM } from './ground.ts';
 import { LIFT, ROAD_W } from './roads.ts';
 
@@ -73,12 +74,14 @@ export function junctions(world: World, g: Ground): THREE.Object3D {
   return group;
 }
 
-/** A tree: where it stands, its size, and a number (0 to 1) its colour and turn come from. */
+/** A tree: where it stands, its size, a number (0 to 1) its colour and turn come from, its kind, and whether its leaves have turned copper. */
 export interface TreeSpot {
   x: number;
   z: number;
   s: number;
   c: number;
+  kind: TreeKind;
+  copper: boolean;
 }
 
 /** How many trees High draws for this much road. */
@@ -113,7 +116,8 @@ export function treeSpots(g: Ground, lengthM: number, seed: number, skip?: (x: n
     if (dist < ROAD_W / 2 + 5 || g.paved(x, z) || g.wet?.(x, z) || skip?.(x, z)) continue;
     // Fewer trees up on the moor, none above the treeline.
     if (h > MOOR_FROM && rnd() < (h - MOOR_FROM) / (TREELINE - MOOR_FROM)) continue;
-    spots.push({ x, z, s: 0.7 + rnd() * 0.9, c: rnd() });
+    const s = 0.7 + rnd() * 0.9;
+    spots.push({ x, z, s, c: rnd(), ...g.country.tree(x, z, h, rnd(), rnd()) });
   }
   return spots;
 }
@@ -122,35 +126,188 @@ export function treeSpots(g: Ground, lengthM: number, seed: number, skip?: (x: n
  * The trees, standing on the ground as it's drawn. Its big flat pieces cut below the modelled
  * crests, by many metres in places, so the ground mesh has to be built first.
  */
-export function trees(spots: TreeSpot[], g: Ground): THREE.Object3D {
+export function trees(spots: TreeSpot[], g: Ground): Trees {
   if (!g.surface) throw new Error('Build the ground mesh before planting trees on it');
-  const crownGeo = new THREE.ConeGeometry(2.2, 6, 6);
-  crownGeo.translate(0, 5.5, 0);
-  const trunkGeo = new THREE.CylinderGeometry(0.25, 0.35, 2.6, 5);
-  trunkGeo.translate(0, 1.3, 0);
-  // Light comes from above: the skirts are darker than the tip, and the trunk stands in their shade.
-  shadeByHeight(crownGeo, (y) => rising(0.6, 1.15, 6)(y - 2.5));
-  shadeByHeight(trunkGeo, () => 0.72);
-  const crowns = new THREE.InstancedMesh(crownGeo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), spots.length);
-  const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: '#6b4a2f', vertexColors: true, flatShading: true }), spots.length);
+  const out = new Trees();
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0);
   const v = new THREE.Vector3();
   const sc = new THREE.Vector3();
-  const palette = ['#2f6b3a', '#3d7d3f', '#2a5e36', '#4a8a45', '#56783a'].map((c) => new THREE.Color(c));
-  spots.forEach((p, i) => {
-    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.c * 6.28);
-    m.compose(v.set(p.x, g.surfaceAt(p.x, p.z) - 0.3, p.z), q, sc.set(p.s, p.s * (0.85 + p.c * 0.4), p.s));
-    crowns.setMatrixAt(i, m);
-    trunks.setMatrixAt(i, m);
-    crowns.setColorAt(i, palette[Math.floor(p.c * palette.length)]!);
-  });
-  // Their shadows come from stand-ins, only for the trees near enough (TreeShadows).
-  const group = new THREE.Group();
-  group.add(crowns, trunks);
-  group.userData.total = spots.length;
-  return group;
+  const c = new THREE.Color();
+  const leaves = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  for (const kind of TREE_KINDS) {
+    const from = spots.flatMap((p, i) => (p.kind === kind ? [i] : []));
+    if (!from.length) continue;
+    const look = TREES[kind];
+    const bark = new THREE.MeshLambertMaterial({ color: look.bark, vertexColors: true, flatShading: true });
+    const crowns = new THREE.InstancedMesh(look.crown(), leaves, from.length);
+    const trunks = new THREE.InstancedMesh(look.trunk(), bark, from.length);
+    const place = new Float32Array(from.length * 16);
+    const tint = new Float32Array(from.length * 3);
+    crowns.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(from.length * 3), 3);
+    from.forEach((n, i) => {
+      const p = spots[n]!;
+      q.setFromAxisAngle(up, p.c * 6.28);
+      m.compose(v.set(p.x, g.surfaceAt(p.x, p.z) - 0.3, p.z), q, sc.set(p.s, p.s * (0.85 + p.c * 0.4), p.s));
+      m.toArray(place, i * 16);
+      const list = p.copper ? COPPER : look.leaves;
+      c.set(list[Math.floor(p.c * list.length)]!).toArray(tint, i * 3);
+    });
+    // Their shadows come from stand-ins, only for the trees near enough (TreeShadows).
+    out.add({ from, spots: from.map((n) => spots[n]!), place, tint, meshes: [crowns, trunks] });
+  }
+  return out;
 }
+
+/** The trees of one kind: which of the world's trees they are (in order), where they stand, and the meshes they're drawn with. */
+export interface Stand {
+  from: number[];
+  spots: TreeSpot[];
+  /** A 4×4 matrix and a leaf colour for each. */
+  place: Float32Array;
+  tint: Float32Array;
+  /** Crowns, then trunks. */
+  meshes: THREE.InstancedMesh[];
+}
+
+/** The trees in sight are picked again after moving this far (m). */
+const SIGHT_SLACK = 120;
+/** … or turning this far (the cosine): the view is at most some 55° wide to each side, so this leaves room. */
+const SIGHT_TURN = Math.cos((25 * Math.PI) / 180);
+/** Trunks are thinner than a pixel past this (m). */
+const TRUNKS_TO = 1300;
+
+/** All the trees, of which only those the haze doesn't hide are drawn. */
+export class Trees {
+  readonly group = new THREE.Group();
+  readonly stands: Stand[] = [];
+  private readonly at = { x: Infinity, z: Infinity, fx: 0, fz: 0, r: 0, count: -1 };
+
+  add(s: Stand): void {
+    this.stands.push(s);
+    for (const m of s.meshes) {
+      // Picked by distance instead.
+      m.frustumCulled = false;
+      m.count = 0;
+    }
+    this.group.add(...s.meshes);
+  }
+
+  /**
+   * Draw those of the world's first `count` trees within `r` metres of (x, z) and not behind the
+   * view, which looks along (fx, fz). Once a frame; it only does anything after moving or turning a way.
+   */
+  see(x: number, z: number, fx: number, fz: number, r: number, count: number): void {
+    const a = this.at;
+    if (a.count === count && a.r === r && fx * a.fx + fz * a.fz > SIGHT_TURN && (x - a.x) ** 2 + (z - a.z) ** 2 <= SIGHT_SLACK ** 2) return;
+    Object.assign(a, { x, z, fx, fz, r, count });
+    for (const s of this.stands) {
+      const ahead = (reach: number) =>
+        within(s.spots, among(s.from, count), x, z, reach + SIGHT_SLACK).filter((i) => (s.spots[i]!.x - x) * fx + (s.spots[i]!.z - z) * fz > -SIGHT_SLACK - 20);
+      const [crowns, trunks] = s.meshes;
+      const pick = ahead(r);
+      fill(crowns!.instanceMatrix, s.place, pick);
+      fill(crowns!.instanceColor!, s.tint, pick);
+      crowns!.count = pick.length;
+      const close = ahead(Math.min(r, TRUNKS_TO));
+      fill(trunks!.instanceMatrix, s.place, close);
+      trunks!.count = close.length;
+    }
+  }
+}
+
+/** Puts the picked instances' values first in an instanced mesh's buffer. */
+export function fill(to: THREE.InstancedBufferAttribute, from: Float32Array, pick: readonly number[]): void {
+  const n = to.itemSize;
+  const a = to.array as Float32Array;
+  for (let k = 0; k < pick.length; k++) {
+    const i = pick[k]! * n;
+    for (let j = 0; j < n; j++) a[k * n + j] = from[i + j]!;
+  }
+  to.clearUpdateRanges();
+  to.addUpdateRange(0, pick.length * n);
+  to.needsUpdate = true;
+}
+
+/** The indexes of the points within `r` of (x, z), of the first `count`. */
+export function within(spots: readonly { x: number; z: number }[], count: number, x: number, z: number, r: number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < Math.min(count, spots.length); i++) {
+    const s = spots[i]!;
+    if ((s.x - x) ** 2 + (s.z - z) ** 2 < r * r) out.push(i);
+  }
+  return out;
+}
+
+/** How many of a stand's trees are among the world's first `count`. */
+export function among(from: readonly number[], count: number): number {
+  let lo = 0;
+  let hi = from.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (from[mid]! < count) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** A crown of rings of corners, [radius, height] from the bottom up, each a little uneven. */
+function crown(rings: [number, number][], sides: number, uneven: number): THREE.BufferGeometry {
+  const g = new THREE.LatheGeometry(rings.map(([r, y]) => new THREE.Vector2(r, y)), sides);
+  const pos = g.getAttribute('position');
+  for (let i = 0; i < pos.count; i++) {
+    // By corner and ring, and the same at the seam, where the first and last corners meet.
+    const k = Math.floor(i / rings.length) % sides;
+    const ring = i % rings.length;
+    const f = 1 + uneven * Math.sin(k * 2.4 + ring * 1.9);
+    pos.setXYZ(i, pos.getX(i) * f, pos.getY(i) + (ring && ring < rings.length - 1 ? uneven * 1.6 * Math.sin(k * 3.1 + ring) : 0), pos.getZ(i) * f);
+  }
+  // Light comes from above: the skirts are darker than the top.
+  const [low, high] = [rings[0]![1], rings.at(-1)![1]];
+  const idx = g.getIndex()!.array;
+  const kept: number[] = [];
+  const same = (a: number, b: number) => Math.abs(pos.getX(a) - pos.getX(b)) + Math.abs(pos.getY(a) - pos.getY(b)) + Math.abs(pos.getZ(a) - pos.getZ(b)) < 1e-4;
+  // At a tip half the triangles have no width.
+  for (let i = 0; i < idx.length; i += 3) {
+    const [a, b, c] = [idx[i]!, idx[i + 1]!, idx[i + 2]!];
+    if (!same(a, b) && !same(b, c) && !same(c, a)) kept.push(a, b, c);
+  }
+  g.setIndex(kept);
+  return shadeByHeight(g, (y) => rising(0.6, 1.15, high - low)(y - low));
+}
+
+/** A trunk, in the shade of its crown. */
+const trunk = (r: number, h: number) => shadeByHeight(new THREE.CylinderGeometry(r * 0.7, r, h, 5).translate(0, h / 2, 0), () => 0.72);
+
+const COPPER = ['#b07c3a', '#bd8f42', '#a4683a', '#c6a44c', '#98803c'];
+const TREES: Record<TreeKind, { crown(): THREE.BufferGeometry; trunk(): THREE.BufferGeometry; leaves: string[]; bark: string }> = {
+  round: {
+    crown: () => crown([[0.9, 1.9], [2.7, 3.5], [2.3, 5.7], [0, 7.2]], 6, 0.12),
+    trunk: () => trunk(0.36, 2.8),
+    leaves: ['#4c8a3a', '#5d9a40', '#3f7a38', '#6f9f45', '#578c4a'],
+    bark: '#6b4f36',
+  },
+  fir: {
+    crown: () => crown([[0, 2.5], [2.2, 2.5], [0, 8.5]], 6, 0),
+    trunk: () => trunk(0.35, 2.6),
+    leaves: ['#2f6b3a', '#356f45', '#2a5e36', '#3d7443', '#27563a'],
+    bark: '#6b4a2f',
+  },
+  poplar: {
+    crown: () => crown([[0.4, 1.3], [1.15, 3.6], [0.95, 8], [0, 11.6]], 6, 0.08),
+    trunk: () => trunk(0.26, 1.8),
+    leaves: ['#6f9a3e', '#7ea648', '#648f3c', '#8aac50'],
+    bark: '#80705a',
+  },
+  pine: {
+    // A bare trunk with a flat head, as wind and salt leave them.
+    crown: () => crown([[0.5, 4.7], [2.8, 5.3], [1.9, 6.8], [0, 7.5]], 6, 0.15),
+    trunk: () => trunk(0.3, 5.4),
+    leaves: ['#3c6b4c', '#476f44', '#335f45', '#557650'],
+    bark: '#8a5a3c',
+  },
+};
 
 export function textSprite(text: string, colour: string, bg = 'rgba(13,17,23,0.75)'): THREE.Sprite {
   const cv = document.createElement('canvas');

@@ -5,6 +5,7 @@
  * the shader, so nothing pops in.
  */
 import * as THREE from 'three';
+import type { Country } from './country.ts';
 import type { QualityLevel } from './quality.ts';
 import { addMist } from './mist.ts';
 import { xorshift } from './random.ts';
@@ -55,6 +56,8 @@ export interface VergeOptions {
   paved(x: number, z: number): boolean;
   /** Nothing grows here: water, beaches, the bridge, buildings. */
   skip(x: number, z: number): boolean;
+  /** What the grass is like from place to place. */
+  country?: Country;
   /** The height the moor starts at (m). */
   moorFrom: number;
 }
@@ -126,7 +129,7 @@ export class VergePlan {
   }
 
   plant(s: Stretch, lv: VergeLevel): Plant[] {
-    const { height, paved, skip, moorFrom } = this.o;
+    const { height, paved, skip, moorFrom, country } = this.o;
     const rand = xorshift(s.seed);
     const near = this.all.filter((p) => Math.abs(p.ax - s.x) < 50 && Math.abs(p.az - s.z) < 50);
     const out: Plant[] = [];
@@ -142,7 +145,8 @@ export class VergePlan {
       const l = Math.hypot(dx, dz) || 1;
       const x = p.ax + dx * f - (dz / l) * off * side;
       const z = p.az + dz * f + (dx / l) * off * side;
-      const colour = pick(p.ay > moorFrom + rand() * 60);
+      let colour = pick(p.ay > moorFrom + rand() * 60);
+      if (kind === 'grass' && country) colour = country.grass(colour.clone(), x, z, p.ay);
       if (skip(x, z) || paved(x, z)) return;
       for (const q of near) if (q !== p && fromPiece(q, x, z) < Math.min(off, GRASS_FROM) - 0.02) return; // another road, or the inside of a bend
       // The bank falls away at 45° from the tarmac's edge until it meets the ground.

@@ -80,6 +80,8 @@ export interface Broadleaf {
   foot: number;
   top: number;
   spread: number;
+  /** A column: its boughs keep close to the trunk. */
+  upright?: boolean;
   /** Trunk's radius at the ground. */
   trunk: number;
   leaf: string;
@@ -101,7 +103,7 @@ export function broadleaf(o: Broadleaf, detail: 0 | 1 | 2): THREE.BufferGeometry
   const boughs = Array.from({ length: 9 }, (_, i) => {
     const a = i * 2.4 + rand() * 0.6;
     const u = i / 8;
-    const out = o.spread * (i === 8 ? 0.05 : 0.62) * Math.sin(Math.PI * (0.22 + u * 0.62)) * (0.85 + rand() * 0.3);
+    const out = o.spread * (i === 8 ? 0.05 : o.upright ? 0.22 : 0.62) * Math.sin(Math.PI * (0.22 + u * 0.62)) * (0.85 + rand() * 0.3);
     const r = o.spread * (0.46 + rand() * 0.16);
     return { c: new THREE.Vector3(Math.cos(a) * out, o.foot + r * 0.7 + (o.top - o.foot - r * 1.55) * u, Math.sin(a) * out), r };
   });

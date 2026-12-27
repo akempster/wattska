@@ -39,7 +39,68 @@ function roofGeo(len: number, w: number, h: number): THREE.BufferGeometry {
   return g;
 }
 
+/** A window or door in a wall: middle and size (m), on the side facing `turn` × 90° from the front, `out` metres from the middle. */
+interface Opening {
+  u: number;
+  y: number;
+  w: number;
+  h: number;
+  turn: 0 | 1 | 2 | 3;
+  out: number;
+  door?: string;
+}
+
+/** Panes and doors in their frames, just proud of the walls, as one geometry. */
+function openings(list: Opening[]): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const col: number[] = [];
+  const c = new THREE.Color();
+  const p = new THREE.Vector3();
+  const up = new THREE.Vector3(0, 1, 0);
+  for (const o of list) {
+    const rect = (w: number, h: number, dy: number, out: number, colour: string) => {
+      c.set(colour);
+      for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]] as const) {
+        p.set(o.u + (a * w) / 2, o.y + dy + (b * h) / 2, out).applyAxisAngle(up, (o.turn * Math.PI) / 2);
+        pos.push(p.x, p.y, p.z);
+        col.push(c.r, c.g, c.b);
+      }
+    };
+    rect(o.w + 0.24, o.h + 0.24, 0, o.out + 0.05, '#e9e4d8');
+    if (o.door) rect(o.w, o.h + 0.12, -0.06, o.out + 0.1, o.door);
+    // Two panes with a bar between.
+    else for (const s of [-1, 1]) {
+      const y = o.y;
+      o.y = y + (s * o.h) / 4;
+      rect(o.w, o.h / 2 - 0.05, 0, o.out + 0.1, s > 0 ? '#5d7688' : '#465c6c');
+      o.y = y;
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Upstairs and downstairs, a door in the middle of the front, and a window or two in each end. */
+function houseOpenings(): Opening[] {
+  const out: Opening[] = [{ u: 0, y: 1.65, w: 1, h: 2.1, turn: 0, out: 3, door: '#3b4a40' }];
+  for (const turn of [0, 2] as const)
+    for (const u of [-2.6, 0, 2.6]) for (const y of [2.05, 3.95]) if (turn || u || y > 3) out.push({ u, y, w: 0.95, h: 1.15, turn, out: 3 });
+  for (const turn of [1, 3] as const) for (const y of [2.05, 3.95]) out.push({ u: 0, y, w: 0.95, h: 1.15, turn, out: 4 });
+  return out;
+}
+
+const churchOpenings = (): Opening[] => ([0, 2] as const).flatMap((turn) => [-5, -1.7, 1.7, 5].map((u): Opening => ({ u, y: 3.7, w: 0.9, h: 3, turn, out: 4 })));
+const barnOpenings = (): Opening[] => ([1, 3] as const).map((turn): Opening => ({ u: 0, y: 2.3, w: 3.4, h: 3.5, turn, out: 7, door: '#6d2c23' }));
+const millOpenings = (): Opening[] => ([0, 2] as const).flatMap((turn) => [-3.4, 0, 3.4].flatMap((u) => [2.4, 5].map((y): Opening => ({ u, y, w: 1, h: 1.2, turn, out: 4 }))));
+
+/** The part of a building's plain windows and doors: the fine level paints its own instead. */
+export const OPENINGS = 'openings';
+
 interface Part {
+  name?: string;
   geo: THREE.BufferGeometry;
   mat: THREE.Material;
   /** Per-variant colours (instance colours), if any. */
@@ -54,20 +115,24 @@ function kindParts(): Record<Exclude<LandmarkKind, 'boat' | 'mill' | 'quay' | 'l
   const wall = mat('#ffffff', shaded);
   const stone = mat('#b5ab97', shaded);
   const foot = rising(0.62, 1, 2.4);
+  const glass = mat('#ffffff', shaded);
   return {
     house: [
       { geo: shadeByHeight(new THREE.BoxGeometry(8, 5, 6, 1, 4, 1).translate(0, 2.5, 0), foot), mat: wall, colours: ['#efe6d2', '#e6d6b0', '#d8c4a4', '#f3f0ea'], shadow: true },
       { geo: roofGeo(8.6, 6.8, 2.8).translate(0, 5, 0), mat: mat('#ffffff'), colours: ['#9b4a3a', '#5b616b', '#8a4434', '#6a5a4c'], shadow: true },
+      { name: OPENINGS, geo: openings(houseOpenings()), mat: glass },
     ],
     church: [
       { geo: shadeByHeight(new THREE.BoxGeometry(16, 7, 8, 1, 5, 1).translate(0, 3.5, 0), foot), mat: stone, shadow: true },
       { geo: roofGeo(16.6, 8.8, 4).translate(0, 7, 0), mat: mat('#5b616b'), shadow: true },
       { geo: shadeByHeight(new THREE.BoxGeometry(4.5, 14, 4.5, 1, 10, 1).translate(9.5, 7, 0), foot), mat: stone, shadow: true },
       { geo: new THREE.ConeGeometry(3.4, 10, 4).rotateY(Math.PI / 4).translate(9.5, 19, 0), mat: mat('#4d535c'), shadow: true },
+      { name: OPENINGS, geo: openings(churchOpenings()), mat: glass },
     ],
     barn: [
       { geo: shadeByHeight(new THREE.BoxGeometry(14, 6, 9, 1, 4, 1).translate(0, 3, 0), foot), mat: mat('#8e3b2f', shaded), shadow: true },
       { geo: roofGeo(14.6, 9.8, 3.6).translate(0, 6, 0), mat: mat('#4a4d52'), shadow: true },
+      { name: OPENINGS, geo: openings(barnOpenings()), mat: glass },
     ],
     'fruit-tree': [
       { geo: new THREE.CylinderGeometry(0.14, 0.2, 1.6, 5).translate(0, 0.8, 0), mat: mat('#6b4a2f') },
@@ -82,7 +147,7 @@ function kindParts(): Record<Exclude<LandmarkKind, 'boat' | 'mill' | 'quay' | 'l
     ],
     willow: [
       { geo: new THREE.CylinderGeometry(0.3, 0.45, 3.2, 5).translate(0, 1.6, 0), mat: mat('#6e5a3c') },
-      { geo: shadeByHeight(new THREE.ConeGeometry(3.6, 6.5, 7).translate(0, 4.6, 0), (y) => rising(0.6, 1.12, 6.5)(y - 1.35)), mat: mat('#8fae5a', shaded), shadow: true },
+      { geo: shadeByHeight(new THREE.LatheGeometry([[3.1, 1], [3.7, 3.2], [2.9, 5.6], [1.4, 7], [0, 7.4]].map(([r, y]) => new THREE.Vector2(r, y)), 9), (y) => rising(0.55, 1.12, 5.5)(y - 1)), mat: mat('#8fae5a', shaded), shadow: true },
     ],
   };
 }
@@ -117,7 +182,7 @@ function instanced(items: Landmark[], heightAt: HeightAt, detail: THREE.Group[],
       const c = new THREE.Color();
       for (const [i, part] of ps.entries()) {
         const mesh = new THREE.InstancedMesh(part.geo, part.mat, list.length);
-        mesh.userData.part = `${kind} ${i}`;
+        mesh.userData.part = part.name ?? `${kind} ${i}`;
         list.forEach((l, i) => {
           // Sunk a little so slopes don't show a gap under the walls.
           const y = heightAt(l.x, l.z) - (kind === 'snow' ? 0.15 : kind === 'house' || kind === 'barn' || kind === 'church' ? 0.6 : 0.1);
@@ -282,7 +347,10 @@ function millMesh(l: Landmark, heightAt: HeightAt, w: Water, disposables: { disp
   const body = new THREE.Mesh(new THREE.BoxGeometry(11, 7, 8).translate(0, 3.5, 0), stone);
   const roof = new THREE.Mesh(roofGeo(11.6, 8.8, 3.4).translate(0, 7, 0), roofM);
   body.castShadow = roof.castShadow = true;
-  group.add(body, roof);
+  const panes = new THREE.Mesh(openings(millOpenings()), mat('#ffffff', { vertexColors: true }));
+  panes.userData.part = OPENINGS;
+  disposables.push(panes.material);
+  group.add(body, roof, panes);
   const y = heightAt(l.x, l.z) - 0.6;
   group.position.set(l.x, y, l.z);
   group.rotation.y = -l.rot;

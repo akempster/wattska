@@ -6,7 +6,6 @@
 import * as THREE from 'three';
 import type { Landmark } from '@neutron/core';
 import type { Ground } from '../ground.ts';
-import { MOOR_FROM } from '../ground.ts';
 import type { TreeSpot } from '../furniture.ts';
 import { addMist } from '../mist.ts';
 import { FAR_LAYER } from '../shadows.ts';
@@ -134,6 +133,9 @@ export class Woods {
       make(needles, (d) => conifer({ seed: 7, height: 12, foot: 1.1, spread: 2.7, trunk: 0.21, leaf: '#6b8a68', bark: '#97897a' }, d)),
       make(needles, (d) => conifer({ seed: 23, height: 10, foot: 1.9, spread: 2.5, trunk: 0.2, leaf: '#829668', bark: '#a58a72' }, d)),
     ];
+    const poplars = [make(oak, (d) => broadleaf({ seed: 37, foot: 0.8, top: 12.5, spread: 2.2, upright: true, trunk: 0.24, leaf: '#8ea55c', bark: '#aaa294' }, d))];
+    const pines = [make(needles, (d) => broadleaf({ seed: 53, foot: 5.6, top: 9.6, spread: 3.5, trunk: 0.25, leaf: '#7c9670', bark: '#b08a6c' }, d))];
+    const wildKinds = { round: broad, fir: firs, poplar: poplars, pine: pines };
     const fruit = make(oak, (d) => broadleaf({ seed: 61, foot: 1, top: 3.9, spread: 1.7, trunk: 0.12, leaf: '#8aa562', bark: '#9a9184' }, d));
     const willow = make(oak, (d) => broadleaf({ seed: 83, foot: 1.1, top: 8.2, spread: 3.9, trunk: 0.38, leaf: '#a9b888', bark: '#958b7c' }, d));
 
@@ -142,23 +144,19 @@ export class Woods {
     const up = new THREE.Vector3(0, 1, 0);
     const v = new THREE.Vector3();
     const s = new THREE.Vector3();
-    const add = (k: Kind, x: number, y: number, z: number, turn: number, size: number, tall: number, c: number) => {
+    const add = (k: Kind, x: number, y: number, z: number, turn: number, size: number, tall: number, c: number, copper = false) => {
       m.compose(v.set(x, y, z), q.setFromAxisAngle(up, turn), s.set(size, size * tall, size));
       k.at.push({ x, z });
       k.place.push(...m.elements);
       // Lighter and darker, yellower and bluer, never two alike.
       const light = 0.82 + ((c * 7.13) % 1) * 0.36;
       const warm = ((c * 13.7) % 1) - 0.5;
-      // One in nine has begun to turn.
-      const autumn = broad.includes(k) && (c * 53.3) % 1 < 0.11 ? 1 : 0;
+      const autumn = copper ? 1 : 0;
       k.tint.push(light * (1 + warm * 0.3 + autumn * (0.75 + warm)), light * (1 - autumn * 0.28), light * (1 - warm * 0.3 - autumn * 0.4));
     };
     for (const t of wild) {
-      const y = g.surfaceAt(t.x, t.z);
-      // Broad trees in the valley, firs on the hills, and some of each in between; firs stand in groups.
-      const high = y / MOOR_FROM + g.hills(t.x * 1.7, t.z * 1.7) / 130;
-      const list = high + (t.c - 0.5) * 0.5 > 0.62 ? firs : broad;
-      add(list[Math.floor(t.c * 97) % list.length]!, t.x, y - 0.1, t.z, t.c * 6.28, 0.62 + t.s * 0.38, 0.88 + ((t.c * 31) % 1) * 0.28, t.c);
+      const list = wildKinds[t.kind];
+      add(list[Math.floor(t.c * 97) % list.length]!, t.x, g.surfaceAt(t.x, t.z) - 0.1, t.z, t.c * 6.28, 0.62 + t.s * 0.38, 0.88 + ((t.c * 31) % 1) * 0.28, t.c, t.copper);
     }
     planted.forEach((l, i) => {
       if (l.kind === 'fruit-tree') add(fruit, l.x, g.surfaceAt(l.x, l.z) - 0.05, l.z, i * 1.7, l.scale, 0.94 + ((i * 0.37) % 1) * 0.16, (i * 0.618) % 1);

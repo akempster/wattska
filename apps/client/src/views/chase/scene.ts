@@ -37,6 +37,7 @@ import { Lean } from './lean.ts';
 import { Grain } from './grain.ts';
 import type { Fine } from './fine/index.ts';
 import { WaterLook } from './water.ts';
+import { Country } from './country.ts';
 import { FAR_LAYER, FarShadow, nearMap, TreeShadows } from './shadows.ts';
 import { Verge, vergeLevel } from './verge.ts';
 import { makeCyclist, type Cyclist } from './rider.ts';
@@ -50,6 +51,7 @@ import {
   POST_AHEAD_M,
   POST_BEHIND_M,
   textSprite,
+  type Trees,
   trees,
   treeSpots,
   treeTarget,
@@ -222,6 +224,7 @@ export class ChaseScene {
   private disposables: { dispose(): void }[] = [];
   /** How many trees High draws (Ultra draws them all). */
   private treesHigh = 0;
+  private treesAll = 0;
   /** Frames still to time for `drawTime`, the times so far, and who's waiting for the answer. */
   private timing: { left: number; ms: number[]; done: (ms: number | null) => void } | null = null;
 
@@ -231,6 +234,8 @@ export class ChaseScene {
   private readonly world: World | null;
   private furniture: THREE.Object3D;
   private trees: THREE.Object3D;
+  /** The same by kind (null at the fine level, which has its own). */
+  private stands: Trees | null = null;
   private scenery: SceneryMeshes | null = null;
   private barriers: Barriers | null = null;
   private mist: Mist | null = null;
@@ -282,6 +287,7 @@ export class ChaseScene {
     const scenery = given ? { ...given, water: { ...given.water, tarns: given.water.tarns.map((t) => ({ ...t, level: shoreLow(t) - 1.5 })) } } : null;
     if (scenery) {
       const w = scenery.water;
+      this.ground.country = new Country(scenery.areas);
       this.ground.shape = (x, z, h, roadDist) => carveForWater(w, x, z, h, roadDist);
       this.ground.wet = (x, z) => wet(w, x, z);
       this.ground.mud = (x, z) => bank(w, x, z);
@@ -344,9 +350,14 @@ export class ChaseScene {
       for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (fruit.has(`${cx + dx},${cz + dz}`)) return true;
       return false;
     };
-    // Nor do they hide the bike shops.
+    // Nor do they hide the bike shops, or stand against buildings or between houses and the road.
     const shops = (scenery?.landmarks ?? []).filter((l) => l.kind === 'bike-shop');
-    const noTrees = (x: number, z: number) => shops.some((l) => Math.hypot(l.x - x, l.z - z) < 32) || inOrchard(x, z);
+    const built = (scenery?.landmarks ?? []).filter((l) => ['house', 'church', 'mill', 'barn'].includes(l.kind));
+    const byBuilding = (x: number, z: number) => {
+      const within = (r: number) => built.some((l) => (l.x - x) ** 2 + (l.z - z) ** 2 < r * r);
+      return within(45) && (within(14) || this.ground.roadDistance(x, z) < 26);
+    };
+    const noTrees = (x: number, z: number) => shops.some((l) => Math.hypot(l.x - x, l.z - z) < 32) || inOrchard(x, z) || byBuilding(x, z);
     // Half as many trees again for Ultra; the levels below draw the first of them, as they always did.
     const spots = treeSpots(this.ground, roadLen, seed, scenery ? noTrees : undefined, ULTRA_TREES);
     // Finer ground round the bridge and the mill, so the river shows under the road.
@@ -370,22 +381,23 @@ export class ChaseScene {
     for (const t of scenery?.water.tarns ?? []) patches.push({ cell: 12, x0: t.x - t.r - 90, x1: t.x + t.r + 90, z0: t.z - t.r - 90, z1: t.z + t.r + 90 });
     const land = groundMesh(this.ground, lines, roads.mouths, patches, this.grain);
     // Planted once the ground is there to stand on.
+    this.treesAll = spots.length;
     this.treesHigh = Math.min(spots.length, treeTarget(roadLen));
     if (this.fine) {
       const woods = this.fine.plant(spots, scenery?.landmarks ?? [], this.ground);
       this.trees = woods.group;
-      this.trees.userData.total = spots.length;
       this.farShadow = new FarShadow(woods);
     } else {
-      this.trees = trees(spots, this.ground);
-      this.treeShadows = new TreeShadows(this.trees, spots, false);
-      this.farTrees = new TreeShadows(this.trees, spots, true);
+      this.stands = trees(spots, this.ground);
+      this.trees = this.stands.group;
+      this.treeShadows = new TreeShadows(this.stands, false);
+      this.farTrees = new TreeShadows(this.stands, true);
       this.farShadow = new FarShadow(this.farTrees);
       this.scene.add(this.treeShadows.group, this.farTrees.group);
     }
     this.scene.add(
       land,
-      roadMeshes(lines, roads.mouths, roads.giveWays, roads.kerbArcs, bridges, this.grain),
+      roadMeshes(lines, roads.mouths, roads.giveWays, roads.kerbArcs, bridges, this.grain, this.ground.country),
       this.trees,
       this.furniture,
     );
@@ -419,6 +431,7 @@ export class ChaseScene {
         seed,
         height,
         roadDist,
+        country: g.country,
         fine: this.fine?.boundaries,
         skip: (x, z) => keepClear(x, z, 16),
         onRun: (pts, wall) => this.shade.strip(pts, wall ? 0.6 : 1, 1.3, wall ? 0.45 : 0.55),
@@ -428,6 +441,7 @@ export class ChaseScene {
         lines,
         seed,
         height,
+        country: g.country,
         paved: (x, z) => g.paved(x, z),
         // The bridge has walls in place of verges.
         skip: (x, z) => !!g.wet?.(x, z) || (g.sand?.(x, z) ?? 0) > 0 || bridges.some((b) => (x - b.x) ** 2 + (z - b.z) ** 2 < (b.r + 1) ** 2) || built.some((l) => (x - l.x) ** 2 + (z - l.z) ** 2 < 100),
@@ -444,6 +458,7 @@ export class ChaseScene {
               return r ? Math.max(y, r.ele + LIFT - Math.max(0, r.dist - ROAD_W / 2)) : y;
             },
             roadDist: (x, z, r) => g.roadDistance(x, z, r),
+            country: g.country,
             skip: (x, z) => keepClear(x, z, 9) || g.paved(x, z),
             moorFrom: MOOR_FROM,
           }),
@@ -536,9 +551,7 @@ export class ChaseScene {
     }
     this.farShadow.setSize(q.farShadow);
     if (this.scenery) this.scenery.detail.forEach((g, i) => (g.visible = i <= q.detail));
-    const total = (this.trees.userData.total as number) ?? 0;
-    const count = q.detail === 3 ? total : Math.round(this.treesHigh * (q.detail === 2 ? 1 : q.detail === 1 ? 0.7 : 0.45));
-    if (!this.fine) for (const c of this.trees.children) if (c instanceof THREE.InstancedMesh) c.count = count;
+    const count = q.detail === 3 ? this.treesAll : Math.round(this.treesHigh * (q.detail === 2 ? 1 : q.detail === 1 ? 0.7 : 0.45));
     this.treesShown = count;
     this.shade.setTrees(count);
     this.verge.setLevel(vergeLevel(q.detail));
@@ -836,6 +849,8 @@ export class ChaseScene {
         this.treeShadows?.update(c.x, c.z, reach, this.treesShown, SHADOW_TREES_SLACK);
         this.facing.set(fx / fl, fz / fl);
       }
+      // Halfway from where the haze is thick to where it closes, a tree is a pixel or two, all but gone.
+      this.stands?.see(this.camPos.x, this.camPos.z, fx / fl, fz / fl, (this.fogFar + FOG_END) / 2, this.treesShown);
     }
     this.sunSprite.position.copy(this.camPos).addScaledVector(this.sunDir, 8500);
     this.rain?.update(f.dt, this.camPos.x, this.camPos.y, this.camPos.z);

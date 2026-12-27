@@ -39,8 +39,8 @@ const RIDGES: Ridge[] = [
 ];
 
 const SEGMENTS = 384;
-/** Vertices up each column: foot, shoulder, snow line, top. */
-const ROWS = 4;
+/** Vertices up each column: foot, three up the slope, snow line, top. */
+const ROWS = 6;
 const SNOW = new THREE.Color('#f1f5f8');
 
 /** A periodic skyline round the circle: big shapes, then ridges, then crags. */
@@ -58,6 +58,13 @@ function skyline(rand: () => number): (a: number) => number {
       0.025 * Math.sin(47 * a + p[5]!)
     );
   };
+}
+
+/** Light and shade over the slopes, about −1 to 1: spurs and hollows leaning across the face, as far apart up it as along it. `a` is the way round (radians), `up` metres. */
+function relief(p: number[], a: number, up: number, radius: number): number {
+  const u = Math.round(radius / 420); // whole waves, so the ring joins up
+  const v = up / 230;
+  return 0.5 * Math.sin(u * a + 1.3 * v + p[0]! + 1.2 * Math.sin(5 * a + p[1]!)) + 0.32 * Math.sin(2 * u * a - 1.9 * v + p[2]!) + 0.18 * Math.sin(3 * u * a + 3.1 * v + p[3]!);
 }
 
 /** The ring, centred on the origin: move it to the camera's x and z every frame. */
@@ -86,6 +93,7 @@ export function distantHills(o: HillsOptions): THREE.Mesh {
   const c = new THREE.Color();
   for (const r of RIDGES) {
     const shape = skyline(rand);
+    const phases = Array.from({ length: 4 }, () => rand() * Math.PI * 2);
     const base = new THREE.Color(r.colour).lerp(horizon, r.haze);
     const first = pos.length / 3;
     for (let i = 0; i <= SEGMENTS; i++) {
@@ -94,20 +102,25 @@ export function distantHills(o: HillsOptions): THREE.Mesh {
       const dz = Math.sin(a);
       const h = Math.max(0, r.height * shape(a) * smooth[i % SEGMENTS]!);
       // Light: the side we see faces back towards the camera; it's lit when the sun is behind us,
-      // and slopes turned towards the sun along the ridge catch a little more.
-      const slope = (r.height * (shape(a + 0.01) - shape(a - 0.01))) / (0.02 * r.radius);
+      // and slopes turned towards the sun along the ridge catch a little more. Only the broad lie of
+      // the land counts: taken crag by crag, each one drew a stripe from the ridge to the foot.
+      const slope = (r.height * (shape(a + 0.09) - shape(a - 0.09))) / (0.18 * r.radius);
       const facing = -(dx * sx + dz * sz);
       const along = -dz * sx + dx * sz;
-      const light = 0.88 + 0.12 * facing + 0.5 * Math.max(-0.3, Math.min(0.3, slope * along));
-      const rock = base.clone().multiplyScalar(light);
-      const top = h > r.snowAbove + 40 ? c.copy(SNOW).lerp(horizon, r.haze * 0.6) : rock;
-      const shoulder = rock.clone().lerp(horizon, 0.25);
+      const light = 0.88 + 0.12 * facing + 0.35 * Math.max(-0.3, Math.min(0.3, slope * along));
       const x = dx * r.radius;
       const z = dz * r.radius;
-      // Foot (in the haze), shoulder, snow line (or the top, on lower hills), top.
-      const line = Math.max(h * 0.55, Math.min(h, r.snowAbove));
-      pos.push(x, o.baseY - 60, z, x, o.baseY + h * 0.55, z, x, o.baseY + line, z, x, o.baseY + h, z);
-      col.push(horizon.r, horizon.g, horizon.b, shoulder.r, shoulder.g, shoulder.b, rock.r, rock.g, rock.b, top.r, top.g, top.b);
+      // Foot (in the haze), up the slope, snow line (or near the top, on lower hills), top.
+      const line = Math.max(h * 0.75, Math.min(h * 0.97, r.snowAbove));
+      pos.push(x, o.baseY - 60, z);
+      col.push(horizon.r, horizon.g, horizon.b);
+      for (const up of [h * 0.25, h * 0.45, h * 0.62, line, h]) {
+        const snow = up === h && h > r.snowAbove + 40;
+        c.copy(snow ? SNOW : base).multiplyScalar(snow ? 1 : light + 0.07 * relief(phases, a, up, r.radius));
+        c.lerp(horizon, snow ? r.haze * 0.6 : 0.6 * Math.max(0, 1 - up / (h * 0.75 || 1)));
+        pos.push(x, o.baseY + up, z);
+        col.push(c.r, c.g, c.b);
+      }
       if (i > 0) {
         const v = first + i * ROWS;
         const u = v - ROWS;
