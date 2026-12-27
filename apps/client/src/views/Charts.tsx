@@ -4,6 +4,7 @@
  */
 import { useEffect, useRef } from 'preact/hooks';
 import { stepTarget, type Workout } from '@neutron/core';
+import { valueScale } from './fit.ts';
 
 function setupCanvas(c: HTMLCanvasElement): { ctx: CanvasRenderingContext2D; w: number; h: number } {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -104,22 +105,7 @@ export function TimeSeries({ t, panels, smooth = 1 }: { t: number[]; panels: Pan
       const vals = smoothed[pi]!;
       const top = pi * PANEL_H + 16;
       const bottom = (pi + 1) * PANEL_H - 6;
-      let lo = Infinity;
-      let hi = -Infinity;
-      for (const v of vals) {
-        if (v == null) continue;
-        lo = Math.min(lo, v);
-        hi = Math.max(hi, v);
-      }
-      if (!Number.isFinite(lo)) {
-        lo = 0;
-        hi = 1;
-      }
-      if (p.zero) lo = Math.min(0, lo);
-      if (hi - lo < 1) hi = lo + 1;
-      const pad = (hi - lo) * 0.08;
-      lo -= p.zero ? 0 : pad;
-      hi += pad;
+      const { lo, hi } = valueScale(vals, p.zero);
       const yOf = (v: number) => bottom - ((v - lo) / (hi - lo)) * (bottom - top);
       ctx.fillStyle = '#8b949e';
       ctx.font = '11px system-ui, sans-serif';
@@ -162,10 +148,12 @@ export function TimeSeries({ t, panels, smooth = 1 }: { t: number[]; panels: Pan
     });
     // Time axis labels.
     ctx.fillStyle = '#8b949e';
-    ctx.textAlign = 'center';
-    const ticks = 6;
+    // As many as fit side by side, the last one kept inside the edge.
+    const widest = ctx.measureText(fmtT(tMax)).width;
+    const ticks = Math.max(1, Math.min(6, Math.floor((w - left - right) / (widest * 1.5 + 10))));
     for (let k = 0; k <= ticks; k++) {
       const s = (tMax * k) / ticks;
+      ctx.textAlign = k === ticks ? 'right' : 'center';
       ctx.fillText(fmtT(s), xOf(s), panels.length * PANEL_H + 12);
     }
     // Crosshair.
@@ -241,7 +229,7 @@ export function PowerCurveChart({ lines, height = 220 }: { lines: CurveLine[]; h
     const { ctx, w, h } = setupCanvas(c);
     const left = 40;
     const bottom = h - 22;
-    const top = 10;
+    const top = 30; // the legend has the row above to itself, clear of the lines
     const all = lines.flatMap((l) => Object.entries(l.points).map(([d, v]) => [Number(d), v] as const));
     if (!all.length) {
       ctx.fillStyle = '#8b949e';
@@ -297,12 +285,14 @@ export function PowerCurveChart({ lines, height = 220 }: { lines: CurveLine[]; h
     }
     // Legend
     ctx.textAlign = 'left';
-    lines.forEach((l, i) => {
+    let x = left;
+    for (const l of lines) {
       ctx.fillStyle = l.color;
-      ctx.fillRect(w - 150, top + i * 16, 10, 10);
+      ctx.fillRect(x, 6, 10, 10);
       ctx.fillStyle = '#e6edf3';
-      ctx.fillText(l.label, w - 135, top + 9 + i * 16);
-    });
+      ctx.fillText(l.label, x + 15, 15);
+      x += 15 + ctx.measureText(l.label).width + 18;
+    }
   };
   useResize(ref, draw, [lines]);
   return <canvas ref={ref} class="chart" style={{ height: `${height}px` }} />;

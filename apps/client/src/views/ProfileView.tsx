@@ -14,6 +14,7 @@ import { climbAhead, DEFAULT_JERSEY_COLOUR, elevationAt, findClimbs, type Climb,
 import { myLook, ride, snap, standUpPrompt } from '../store.ts';
 import { GhostSmoother } from './ghostSmoothing.ts';
 import { DistanceFollower } from './follow.ts';
+import { type Box, liftClear } from './fit.ts';
 
 const BEHIND_M = 250;
 const AHEAD_M = 1750;
@@ -208,7 +209,8 @@ function render(
   }
   drawGroundTexture(ctx, w, mainH, from, to, xOfM, roadY);
 
-  // Climbs: a light band over each climb in view, with a summit flag.
+  // Climbs: a light band over each climb in view. Their summit flags wait until the road's signs are up.
+  const summits: { m: number; label: string }[] = [];
   for (const lap of route.loop ? new Set([Math.floor(from / route.lengthM), Math.floor(to / route.lengthM)]) : [0]) {
     const off = lap * route.lengthM;
     for (const c of climbs) {
@@ -216,7 +218,7 @@ function render(
       const b = c.endM + off;
       if (b < from || a > to) continue;
       drawClimbBand(ctx, a, b, from, to, xOfM, roadY, mainH);
-      if (b >= from && b <= to) drawFlag(ctx, xOfM(b), roadY(b), `${Math.round(c.avgGrade * 1000) / 10} %`, w);
+      if (b >= from && b <= to) summits.push({ m: b, label: `${Math.round(c.avgGrade * 1000) / 10} %` });
     }
   }
 
@@ -227,8 +229,10 @@ function render(
   for (let i = 0; i <= cols; i++) (i ? ctx.lineTo : ctx.moveTo).call(ctx, xOf(i), yOf(eles[i]!));
   ctx.stroke();
   drawRoadMarkings(ctx, from, to, xOfM, roadY);
-  drawDistancePosts(ctx, route, from, to, xOfM, roadY);
-  drawLapAndFinish(ctx, route, from, to, xOfM, roadY, top);
+  const signs: Box[] = [];
+  drawDistancePosts(ctx, route, from, to, xOfM, roadY, signs);
+  drawLapAndFinish(ctx, route, from, to, xOfM, roadY, top, signs);
+  for (const c of summits) drawFlag(ctx, xOfM(c.m), roadY(c.m), c.label, w, signs);
 
   // Ghosts behind the rider in drawing order.
   const rx = xOfM(d);
@@ -360,6 +364,7 @@ function drawDistancePosts(
   to: number,
   xOfM: (m: number) => number,
   roadY: (m: number) => number,
+  signs: Box[],
 ) {
   ctx.font = 'bold 11px system-ui, sans-serif';
   ctx.textAlign = 'center';
@@ -377,6 +382,7 @@ function drawDistancePosts(
     ctx.fillRect(x - tw / 2, y - 46, tw, 16);
     ctx.fillStyle = '#0d1117';
     ctx.fillText(label, x, y - 34);
+    signs.push({ x0: x - tw / 2, y0: y - 46, x1: x + tw / 2, y1: y });
   }
 }
 
@@ -396,29 +402,29 @@ function drawLapAndFinish(
   xOfM: (m: number) => number,
   roadY: (m: number) => number,
   top: number,
+  signs: Box[],
 ) {
   ctx.font = 'bold 12px system-ui, sans-serif';
   ctx.textAlign = 'center';
+  const lapLine = (x: number, y: number, label: string) => {
+    chequer(ctx, x - 4, y - 44, 8, 44, 4);
+    ctx.fillStyle = '#f0f6fc';
+    ctx.fillText(label, x, y - 50);
+    const half = ctx.measureText(label).width / 2;
+    signs.push({ x0: x - half, y0: y - 61, x1: x + half, y1: y });
+  };
   if (route.lapLinesM) {
     // A world course: its start/finish line where the course comes round again (a ride road there has no end).
     route.lapLinesM.forEach((m, i) => {
       if (m <= 0 || m < from || m > to) return;
-      const x = xOfM(m);
-      const y = roadY(m);
-      chequer(ctx, x - 4, y - 44, 8, 44, 4);
-      ctx.fillStyle = '#f0f6fc';
-      ctx.fillText(`Lap ${i + 1}`, x, y - 50);
+      lapLine(xOfM(m), roadY(m), `Lap ${i + 1}`);
     });
   } else if (route.loop) {
     const every = route.turnsBackAtM ?? route.lengthM;
     for (let m = Math.ceil(from / every) * every; m <= to; m += every) {
       if (m <= 0) continue;
-      const x = xOfM(m);
-      const y = roadY(m);
-      chequer(ctx, x - 4, y - 44, 8, 44, 4);
-      ctx.fillStyle = '#f0f6fc';
       const n = Math.round(m / every);
-      ctx.fillText(route.turnsBackAtM == null ? `Lap ${n + 1}` : n % 2 ? 'Finish' : 'Start', x, y - 50);
+      lapLine(xOfM(m), roadY(m), route.turnsBackAtM == null ? `Lap ${n + 1}` : n % 2 ? 'Finish' : 'Start');
     }
   } else if (route.lengthM > from && route.lengthM < to) {
     // Finish banner on two poles.
@@ -466,21 +472,30 @@ function drawClimbBand(
   }
 }
 
-function drawFlag(ctx: CanvasRenderingContext2D, x: number, y: number, label: string, w: number) {
-  ctx.fillStyle = '#e6edf3';
-  ctx.fillRect(x - 1, y - 42, 2, 42);
-  ctx.fillStyle = '#d6336c';
-  ctx.beginPath();
-  ctx.moveTo(x + 1, y - 42);
-  ctx.lineTo(x + 22, y - 36);
-  ctx.lineTo(x + 1, y - 30);
-  ctx.fill();
+/** A flag at a climb's summit, on a pole tall enough to hold its label clear of the signs already up. */
+function drawFlag(ctx: CanvasRenderingContext2D, x: number, y: number, grade: string, w: number, signs: Box[]) {
   ctx.font = '11px system-ui, sans-serif';
+  const label = `Top · ${grade}`;
   // Keep the label on screen near the right edge.
   const right = x > w - 90;
+  const tx = right ? x - 4 : x + 4;
+  const tw = ctx.measureText(label).width;
+  // The label and the flag under it.
+  const box: Box = { x0: right ? tx - tw : x, y0: y - 57, x1: right ? x + 22 : tx + tw, y1: y - 30 };
+  const lift = liftClear(box, signs);
+  signs.push({ ...box, y0: box.y0 - lift, y1: box.y1 - lift });
+  const tip = y - 42 - lift;
+  ctx.fillStyle = '#e6edf3';
+  ctx.fillRect(x - 1, tip, 2, y - tip);
+  ctx.fillStyle = '#d6336c';
+  ctx.beginPath();
+  ctx.moveTo(x + 1, tip);
+  ctx.lineTo(x + 22, tip + 6);
+  ctx.lineTo(x + 1, tip + 12);
+  ctx.fill();
   ctx.textAlign = right ? 'right' : 'left';
   ctx.fillStyle = '#e6edf3';
-  ctx.fillText(`Top · ${label}`, right ? x - 4 : x + 4, y - 47);
+  ctx.fillText(label, tx, tip - 5);
 }
 
 // ------------------------------------------------------------- riders
