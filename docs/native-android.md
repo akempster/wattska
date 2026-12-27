@@ -125,7 +125,7 @@ which is an improvement on Web Bluetooth's ids, which change per origin. Saved s
    disconnect and reconnect, coasting, a real ride and the FIT upload.
    Plan: Work through `docs/hardware-checklist.md` in the shell: Neo FE-C, HRM 200, Click
    (including disconnect and reconnect, which also failed in Brave), virtual shifting, coasting and the FIT upload.
-5. **Docs: done.** `docs/deploy.md` (Android app section), `docs/PLAN.md` (architecture note and risks), `CHANGELOG`.
+5. **Docs: done.** `docs/deploy.md` (Android app section), `docs/architecture.md`, `CHANGELOG`.
 
 About 2.5 to 3 days in all. Step 1 decides whether to carry on.
 

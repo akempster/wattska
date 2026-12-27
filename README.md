@@ -1,61 +1,151 @@
 # Neutron
 
-A self-hosted indoor-cycling trainer game: no accounts, no cloud, no subscriptions. *Neutron* is a working name.
+A self-hosted indoor-cycling game. Put your bike on a smart trainer, open Neutron in a browser, and ride a 3D valley where the trainer gets harder on the climbs. It runs on your own computer or home server, with no subscription and no cloud, and your rides stay with you.
 
-- **Server:** a Docker container (Node + Fastify) that serves the web app and stores rides, routes and traces.
-- **Client:** a PWA in Chrome on whatever device is next to the bike. It talks to the smart trainer and sensors over Web Bluetooth (FTMS, heart rate, cadence).
-- Rides are saved as FIT files (`cycling / virtual_activity`) that Strava and Garmin Connect accept.
+![Coming up to a junction in the beech woods, with a choice of roads](docs/images/ride.jpg)
 
-Status: **M0 in progress.** Working so far:
-- Trainers: Bluetooth FTMS, plus a Tacx FE-C-over-BLE fallback for the Neo range; HR and cadence sensors; simulator, trace recorder and replay.
-- Ride modes: route (gradient sim), fixed-watt ERG, and structured ERG workouts (built-ins, ramp test with FTP estimate, Zwift `.zwo` import, intensity ±, optional heart-rate cap).
-- Optional stand-up prompts, scored per ride.
-- Remote controls: keyboard-style Bluetooth remotes and gamepads.
-- FIT recording with laps, crash recovery, ride list, ride detail charts (power, HR, cadence, speed, elevation, power curve, zones, laps), power curve and personal bests, GPX route import.
+- **Rides:** a connected world to explore, with courses, junctions, climbs, bike shops and roads to unlock. Or import your own GPX routes.
+- **Workouts:** fixed power (ERG), built-in and imported Zwift `.zwo` workouts, a ramp test and a 20-minute FTP test, with an optional heart-rate cap.
+- **Racing yourself:** ghosts of your best and last rides, personal bests, a power curve, levels and achievements.
+- **Your data:** every ride is a standard FIT file that you can upload to Strava or Garmin Connect.
 
-See [docs/PLAN.md](docs/PLAN.md).
+Neutron is young and has mostly been ridden by one person, on one trainer. See [ROADMAP.md](ROADMAP.md) for where it's going.
 
-## Quick start (development)
+**Contents:** [Three ways to see the ride](#three-ways-to-see-the-ride) · [What you need](#what-you-need) · [Try it](#try-it-without-a-trainer) · [Set it up](#set-it-up) · [Your first ride](#your-first-ride) · [Common settings](#common-settings) · [Optional extras](#optional-extras) · [Problems](#if-something-doesnt-work) · [Development](#development)
 
-Requires Node 24+.
+## Three ways to see the ride
+
+The same stretch of road in each. You can switch during a ride.
+
+**2D:** the road from the side, coloured by how steep it is, with the climb ahead in view. The lightest to run, so it suits an older phone.
+
+![The 2D view: the road ahead in profile, with a climb coming up](docs/images/view-2d.jpg)
+
+**3D:** drawn by the device you ride with. There are four levels, Low to Ultra, and it picks one to suit the device. This is High.
+
+![The 3D view: the road between hedges, with hills beyond](docs/images/view-3d.jpg)
+
+**HD, from a domestique:** another computer with a good graphics card draws the ride with leafy trees, grass and clouds, and sends the picture to your phone, tablet or TV. See [docs/domestique.md](docs/domestique.md).
+
+![The same view drawn by the domestique, with leafy hedges, grass and clouds](docs/images/view-domestique.jpg)
+
+## What you need
+
+| | |
+|---|---|
+| **Trainer** | A Bluetooth smart trainer that supports FTMS, as most recent ones do. The Tacx Neo range can also use Tacx's own FE-C protocol. **Tested on:** Tacx Neo 2T. Others should work, but nobody has tried them yet |
+| **Something to ride with** | A phone, tablet or laptop with Bluetooth and Chrome or Edge. Safari and Firefox can't use Bluetooth devices, so iPhones and iPads can only [watch](#optional-extras) |
+| **Somewhere to run it** | A computer or home server with Docker |
+| **Sensors, if you like** | A Bluetooth heart-rate strap and a cadence sensor |
+
+## Try it without a trainer
+
+You need [Node](https://nodejs.org) 24 or later, git, and a copy of this repository.
 
 ```bash
 npm install
-npm run dev     # API on :8787, app on :5173 (LAN-visible)
-npm test        # unit tests (Vitest)
-npm run typecheck
-npm run e2e      # browser tests (Playwright, uses the installed Chrome)
-                 # in parts, side by side: E2E_SLOT=1 npm run e2e -- --shard=1/3, and so on
+npm run dev
 ```
 
-Open http://localhost:5173. On the **Devices** tab, choose **Simulator** to ride without hardware. To use a phone with real hardware, see [docs/hardware-checklist.md](docs/hardware-checklist.md).
+Open http://localhost:5173, choose **Use simulator** on the **Ride** page, then **Go to start line** and **Start**. The simulator pedals for you.
 
-## Deploy
+## Set it up
 
-See [docs/deploy.md](docs/deploy.md). The short version: `npm run docker:build && docker compose up -d`, with an optional Caddy HTTPS profile.
+Browsers only allow Bluetooth on a secure page, so the ride device needs an `https://` address. The setup includes a web server (Caddy) that takes care of it.
 
-More than one rider can have an account, if you switch that on: see [docs/logins.md](docs/logins.md).
+1. **Pick a name** for the server, such as `neutron.home.example.org`, and point it at the server in your router's DNS.
+2. **Make your settings file and a data folder:**
+   ```bash
+   cp .env.example .env
+   chmod 600 .env
+   mkdir -p data
+   ```
+   In `.env`, set `NEUTRON_HOST` to the name you picked.
+3. **Build and start it:**
+   ```bash
+   npm ci
+   npm run docker:build
+   docker compose --profile tls up -d --build
+   ```
+4. **Trust the certificate.** By default the server makes its own, which you install once on each phone or laptop. If you own a domain, it can get a normal one instead, with nothing to install. [docs/deploy.md](docs/deploy.md#https) covers both.
+5. **Open** `https://<your name>` on the device you ride with. In Chrome, use ⋮ → **Add to home screen** to install it as an app.
 
-Neutron can share rides, weight and FTP with Nucleus, a separate health and fitness app you host yourself: see [docs/nucleus.md](docs/nucleus.md).
+Updates, backups, going back a version and using your own reverse proxy are in [docs/deploy.md](docs/deploy.md).
 
-A computer with a big graphics card can draw the 3D view in high quality and send it to the phone, tablet or TV you ride with: see [docs/domestique.md](docs/domestique.md).
+> **Keep it on your home network.** There is no sign-in by default, so anyone who can reach the server can see and change your rides. Use a VPN to reach it from elsewhere. [Logins](docs/logins.md) keep riders' data apart, but don't yet make it safe to open to the internet.
 
-The live ride can also appear as Home Assistant sensors over MQTT: see [docs/home-assistant.md](docs/home-assistant.md).
+## Your first ride
 
-## Versions
+1. **Free the trainer.** Close other cycling apps, on every device: a trainer takes orders from only one at a time.
+2. **Settings → Rider:** enter your weight, your bike's weight and your height. They set how fast you go. Add your FTP and maximum heart rate if you know them, then **Save rider**.
+3. **Devices:** wake the trainer by pedalling, then pair it. Do the same for your sensors, one at a time.
+4. **Ride:** pick a course, choose **Go to start line**, then **Start**. It pauses when you stop pedalling.
+5. **End** the ride and save it. It appears under **Rides**, where you can download the FIT file.
 
-Releases use [semantic versioning](https://semver.org) and are tagged `vX.Y.Z`; every build carries its version and commit (Settings → *About this version*, the server's `/api/health`, FIT files and traces). The app warns when it and the server are on incompatible versions. See [docs/releasing.md](docs/releasing.md) and [CHANGELOG.md](CHANGELOG.md).
+## Common settings
 
-## Layout
+**In the app**, under **Settings**:
+
+| I want to… | Setting |
+|---|---|
+| Make hills easier or harder | **Trainer feel → Difficulty.** It starts at 50%, so a 10% climb feels like 5%. 100% is the real road. Your speed in the game is the same either way |
+| Stop the trainer pushing me downhill | **Trainer feel → Steepest descent sent to trainer:** 0% |
+| Use my bike's own gears, or a single cog | **Rider → Shifting.** Choose real gears and enter your chainrings and cassette, or virtual gears for a trainer with one fixed cog |
+| Ride everything straight away, or ride my own GPX routes | **Exploring → Unlock everything.** Otherwise you earn Gels by riding and spend them on new roads, and your own routes stay locked |
+| Keep different preferences for different sessions | **Setups.** Each has its own view, devices, tiles, trainer feel and buttons |
+| Use a remote, keyboard, gamepad or Zwift Click | **Controls & remotes.** Press a button there to see it and choose what it does |
+| Make the 3D smoother | **Setups → 3D quality on this device:** a lower level. Or switch to **2D** during the ride |
+
+**On the server**, in `.env`. Run `docker compose up -d` after a change (add `--profile tls` if you use it):
+
+| Setting | What it does |
+|---|---|
+| `NEUTRON_HOST` | The name people use to open it |
+| `NEUTRON_DATA` | Where rides and settings are kept. **Back this folder up** |
+| `NEUTRON_TLS` | `internal` for its own certificate, `dns` for a public one |
+| `NEUTRON_PORT` | The plain HTTP port. `127.0.0.1:8787` keeps it off the network |
+| `NEUTRON_LOGINS` | `1` to let each rider have an account |
+
+Every setting is explained in [`.env.example`](.env.example).
+
+## Optional extras
+
+- **[More than one rider](docs/logins.md):** accounts with their own rides and progress.
+- **Watch:** open the **Watch** page on a TV or tablet to follow the ride being ridden.
+- **[Better graphics from another computer](docs/domestique.md):** a PC with a good graphics card draws the 3D and sends it to your phone or TV.
+- **[Home Assistant](docs/home-assistant.md):** the live ride as sensors, for example to run a fan by heart rate.
+- **[Nucleus](docs/nucleus.md):** share rides, weight and FTP with a separate health app.
+
+## If something doesn't work
+
+| Problem | Try |
+|---|---|
+| Pairing isn't offered | Open the `https://` address, in Chrome or Edge |
+| The trainer isn't listed, or won't connect | Close Zwift, Tacx Training and Garmin Connect on every device, turn Bluetooth off and on, and pedal to wake the trainer |
+| It connects, but hills don't change anything | On a Tacx, **Disconnect** and use **Pair (Tacx FE-C)**. Check that Difficulty isn't 0% |
+| A Tacx Neo connects on Android but sends nothing | A known fault in Chrome on Android 17. See [the Android app](docs/deploy.md#android-app) |
+| Certificate warnings, or the name isn't found | [Troubleshooting](docs/deploy.md#troubleshooting) |
+
+When reporting a problem, include **Settings → About this version → Copy details for a bug report**. A trace recorded on the **Devices** page helps with trainer problems, but it can contain device names, so look through it before posting it in public.
+
+## Development
+
+```bash
+npm run dev         # app on :5173, API on :8787
+npm test            # unit tests
+npm run typecheck
+npm run e2e         # browser tests, using the installed Chrome
+```
 
 | Path | What |
 |---|---|
-| `packages/core` | Pure TS: physics, routes (GPX import), ride engine, trainer control, FIT encode/decode, stats |
-| `packages/devices` | FTMS / HR / CSC protocol codecs, Web Bluetooth devices, simulator, trace recorder, replay |
-| `apps/server` | Fastify API and static hosting; file-backed storage in `$NEUTRON_DATA_DIR` |
-| `apps/client` | Preact PWA: ride, devices, rides, settings |
-| `docs/` | Plan, protocol, hardware checklist, deploy notes |
+| `packages/core` | The ride itself: physics, routes, the world, workouts, FIT files. Plain TypeScript, no browser |
+| `packages/devices` | Trainers, sensors, remotes and the simulator |
+| `apps/server` | The API, and storage as plain files |
+| `apps/client` | The app: Preact, with Three.js for the 3D |
 
-## Privacy
+Start with [docs/architecture.md](docs/architecture.md). Then: [protocol](docs/protocol.md) · [the world](docs/world.md) · [testing on a real trainer](docs/hardware-checklist.md) · [Android app](docs/native-android.md) · [versions and releases](docs/releasing.md) · [changelog](CHANGELOG.md).
 
-Personal data (rider profile, rides, traces, hostnames, tokens) lives only in the data volume and `.env`, both git-ignored. Test fixtures are synthetic.
+**Nothing personal goes in this repository:** no rider data, host names, addresses, tokens, device ids or real ride and trace files. Settings live in `.env` and data in the data folder, both ignored by git. Test data is made up.
+
+Neutron isn't connected with or endorsed by Garmin, Tacx, Zwift or Strava. Their names are used only to say what it works with.
