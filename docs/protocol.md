@@ -80,4 +80,4 @@ A computer that draws the 3D view for other screens ([domestique.md](domestique.
 | `GET /api/domestique/stream?role=domestique` or `role=screen` | Server-Sent Events. `hello {id}` first; `domestique {here}` to screens when one comes or goes; `signal {from, data}`; `gone {from}` to the domestique when a screen leaves; `relieved` when another domestique takes over |
 | `POST /api/domestique/signal` | `{from, to, data}`. A screen's always go to the domestique. `204`, `400` if it isn't a signal, `404` if nobody's there |
 
-The `data` (`Say` in `apps/client/src/domestique/signal.ts`): a screen asks with its size in pixels, the domestique offers, the screen answers. The offer and the answer carry all their addresses, so nothing follows them.
+The `data` (`Say` in `apps/client/src/domestique/signal.ts`): a screen asks with its size in pixels, the domestique offers, the screen answers. When the picture changes size (a phone is turned) it offers again. The offer and the answer carry all their addresses, so nothing follows them.

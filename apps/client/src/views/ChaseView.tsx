@@ -28,7 +28,7 @@ export function paintStrip(strip: HTMLCanvasElement, route: Route, d: number, gh
 }
 
 /** What the 3D view is drawn at, and how fast. Tap to fold it away (remembered). */
-export function QualityBadge({ text }: { text: string }) {
+export function QualityBadge({ text, note }: { text: string; note?: string }) {
   const [badge, setBadge] = useState(() => localStorage.getItem(BADGE_KEY) !== 'off');
   return (
     <button
@@ -39,7 +39,7 @@ export function QualityBadge({ text }: { text: string }) {
         setBadge(!badge);
       }}
     >
-      {badge ? text : '·'}
+      {[note, badge ? text : note ? '' : '·'].filter(Boolean).join(' · ')}
     </button>
   );
 }
@@ -55,6 +55,8 @@ export function ChaseView({
   look = myLook.value,
   quality: fixed,
   onCanvas,
+  onFailed,
+  note,
 }: {
   route: Route;
   source?: ReadonlySignal<RideSnapshot | null>;
@@ -64,6 +66,10 @@ export function ChaseView({
   quality?: QualityPref;
   /** Told the canvas once the view is being drawn on it, and null when it stops. */
   onCanvas?: (canvas: HTMLCanvasElement | null) => void;
+  /** Told if the 3D view can't start. */
+  onFailed?: () => void;
+  /** Shown with the quality, even when that's hidden. */
+  note?: string;
 }) {
   const glRef = useRef<HTMLCanvasElement>(null);
   const stripRef = useRef<HTMLCanvasElement>(null);
@@ -194,6 +200,7 @@ export function ChaseView({
         // Its code didn't load: almost always an app opened before the server was updated.
         setWhy({ msg, stale: !loaded });
         setState('failed');
+        onFailed?.();
       });
     return () => {
       gone = true;
@@ -235,7 +242,7 @@ export function ChaseView({
       <canvas ref={glRef} class="chase-gl" />
       <canvas ref={stripRef} class="chase-strip" />
       {state === 'loading' && <div class="chase-loading">Building the 3D world…</div>}
-      {state === 'ready' && quality && <QualityBadge text={`${quality.name} ${quality.dpr}×${quality.auto ? '' : ' (fixed)'} · ${quality.fps} fps`} />}
+      {state === 'ready' && quality && <QualityBadge note={note} text={`${quality.name} ${quality.dpr}×${quality.auto ? '' : ' (fixed)'} · ${quality.fps} fps`} />}
     </div>
   );
 }

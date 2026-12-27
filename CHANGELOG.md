@@ -40,6 +40,8 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ### Fixed
 - **Roads unlocked on a ride stay unlocked:** a road paid for with Gels from the same ride could be locked again afterwards, with the Gels back. The server turns the road down until it has the ride, and the app gave up on it if it asked just as the ride ended, or after being reopened before the ride was sent. It now keeps the road until the ride is there.
+- **HD after an update:** a computer drawing for others that was running while the server was updated could never start its 3D, and said nothing. It now loads all it needs when it starts, and if it can't draw it gets the new version and tries again. A screen with HD on says so while it's drawing its own 3D.
+- **HD when the phone is turned:** the picture was lost on some phones when they were turned during a ride. The computer now starts the video afresh at the new size.
 - **The way to a bike shop:** the message on the way there said which side of its lane the door is on, before you'd turned into the lane. It now says which way to turn at the junction, then the side once you're in the lane.
 - **Far country no longer looks like snow (NEU-76):** the haze takes the colour of the sky just above the land. It showed most at Low quality, under a blue sky.
 - **Price tags no longer cover place names on the map (NEU-75):** a tag moves along its road to a clear spot, and tapping it there still offers the road. A place with a bike shop shows one name instead of two on top of each other.

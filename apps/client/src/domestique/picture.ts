@@ -20,6 +20,9 @@ export function drawSize(s: Size): Size {
   return { w: even(Math.sqrt(px * shape)), h: even(Math.sqrt(px / shape)) };
 }
 
+/** Whether these are the same shape, give or take a rounded pixel: the canvas may have more or fewer pixels than asked for. */
+export const sameShape = (a: Size, b: Size): boolean => Math.abs((a.w / a.h) / (b.w / b.h) - 1) < 0.02;
+
 /** Video starts blurred while the sender feels out the network. A home network is quick, so start (and stay) high. Kbit/s. */
 export function quickStart(sdp: string, startKbps: number, leastKbps: number): string {
   const h264 = new Set([...sdp.matchAll(/^a=rtpmap:(\d+) H264\//gm)].map((m) => m[1]!));

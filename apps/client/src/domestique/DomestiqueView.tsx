@@ -120,7 +120,7 @@ export function DomestiqueView({
     <div ref={box} class="profile-canvas chase-view domestique-view">
       <video ref={video} muted playsInline autoPlay disablePictureInPicture />
       {ours ? (
-        <ChaseView route={route} source={source} standing={standing} look={look} />
+        <ChaseView route={route} source={source} standing={standing} look={look} note={domestiqueHere.value ? 'No HD picture yet' : 'HD computer is away'} />
       ) : (
         <>
           <canvas ref={strip} class="chase-strip" />

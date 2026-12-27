@@ -2,19 +2,24 @@
 import { riderUrl } from '../api.ts';
 import type { Size } from './picture.ts';
 
-/** `n` numbers a screen's requests, so a late answer to an old one is ignored. */
+/**
+ * `n` numbers a screen's requests, so a late answer to an old one is ignored. One request can bring
+ * more than one offer (a new one when the picture changes size): `k` numbers those, and comes back with the answer.
+ */
 export type Say =
   | { ask: Size; n: number }
   | { size: Size }
   | { bye: true }
-  | { offer: string; n: number }
-  | { answer: string; n: number };
+  | { offer: string; n: number; k?: number }
+  | { answer: string; n: number; k?: number };
 
 export interface Handlers {
   hello(): void;
   signal(from: string, say: Say): void;
   /** For a screen: whether there's a domestique to ask. */
   here?(here: boolean): void;
+  /** For the domestique: a screen has left. */
+  gone?(from: string): void;
   /** For the domestique: another has taken over. */
   relieved?(): void;
 }
@@ -33,6 +38,7 @@ export class Wire {
     });
     hear<{ from: string; data: Say }>('signal', (d) => on.signal(d.from, d.data));
     hear<{ here: boolean }>('domestique', (d) => on.here?.(d.here));
+    hear<{ from: string }>('gone', (d) => on.gone?.(d.from));
     hear('relieved', () => on.relieved?.());
   }
 

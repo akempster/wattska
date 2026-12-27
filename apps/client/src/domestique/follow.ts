@@ -85,7 +85,7 @@ export class Follow {
       await pc.setRemoteDescription({ type: 'offer', sdp: say.offer });
       await pc.setLocalDescription();
       const answer = await gathered(pc);
-      if (this.pc === pc) this.wire.say({ answer, n: say.n });
+      if (this.pc === pc) this.wire.say({ answer, n: say.n, k: say.k });
     } catch {
       if (this.pc === pc) this.letGo();
     }

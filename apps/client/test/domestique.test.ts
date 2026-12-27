@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ASK_AGAIN_MS, ASK_AT_MOST_MS, Asking, LOST_MS } from '../src/domestique/asking.ts';
-import { drawSize, quickStart } from '../src/domestique/picture.ts';
+import { drawSize, quickStart, sameShape } from '../src/domestique/picture.ts';
 
 describe('what the domestique draws', () => {
   it("is the screen's shape and size, up to 1080p's worth of pixels", () => {
@@ -20,6 +20,12 @@ describe('what the domestique draws', () => {
       expect(d.w * d.h).toBeGreaterThan(50_000);
       expect(d.w * d.h).toBeLessThan(1920 * 1080 * 1.01);
     }
+  });
+
+  it('knows when the canvas has taken the shape asked for', () => {
+    expect(sameShape({ w: 966, h: 2148 }, { w: 966, h: 2148 })).toBe(true);
+    expect(sameShape({ w: 483, h: 1074 }, { w: 966, h: 2148 })).toBe(true);
+    expect(sameShape({ w: 966, h: 2148 }, { w: 2148, h: 966 })).toBe(false);
   });
 
   it('starts at a high rate for H.264 only', () => {

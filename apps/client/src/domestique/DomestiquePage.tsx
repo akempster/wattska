@@ -14,6 +14,9 @@ import { Pull, type Sending } from './pull.ts';
 
 /** How often to look for a newer app, while nobody is watching (ms). */
 const UPDATE_MS = 60_000;
+/** After failing to draw, how soon to look for a newer app, and to start over whatever the server has (ms). */
+const RETRY_MS = 5000;
+const START_OVER_MS = 60_000;
 
 export function DomestiquePage({ level }: { level: string | null }) {
   /** `#domestique/high` and so on, for a computer that can't manage the best. */
@@ -37,6 +40,22 @@ export function DomestiquePage({ level }: { level: string | null }) {
     addEventListener('resize', onSize);
     return () => removeEventListener('resize', onSize);
   }, []);
+
+  // Load everything it draws with now: once the server is updated, it only has the new version's files.
+  useEffect(() => {
+    if (quality === 'tour') void import('../views/chase/fine/index.ts').catch(() => {});
+  }, []);
+
+  /** It couldn't draw: most likely this app is older than the server's. There's no picture to interrupt, so start over. */
+  const failed = useSignal(false);
+  useEffect(() => {
+    if (!failed.value) return;
+    const since = Date.now();
+    const id = setInterval(async () => {
+      if ((await checkServer()) && (serverBuild.peek()?.version !== BUILD.version || Date.now() - since >= START_OVER_MS)) void reloadApp();
+    }, RETRY_MS);
+    return () => clearInterval(id);
+  }, [failed.value]);
 
   const drawing = wanted && !!f && !!route && mapped.value === rideId;
   useEffect(() => {
@@ -62,9 +81,11 @@ export function DomestiquePage({ level }: { level: string | null }) {
       ? 'Ready. Waiting for a ride.'
       : !wanted
         ? 'Ready. Waiting for a screen to choose HD.'
-        : s
-          ? `Sending ${s.w}×${s.h} at ${Math.round(s.fps)} fps, ${s.mbps.toFixed(1)} Mbit/s, to ${pull.screens.value} screen${pull.screens.value === 1 ? '' : 's'}${s.hardware === false ? ' (without the graphics card’s encoder)' : ''}`
-          : 'Getting the picture ready…';
+        : failed.value
+          ? "The 3D view couldn't start. Trying again shortly."
+          : s
+            ? `Sending ${s.w}×${s.h} at ${Math.round(s.fps)} fps, ${s.mbps.toFixed(1)} Mbit/s, to ${pull.screens.value} screen${pull.screens.value === 1 ? '' : 's'}${s.hardware === false ? ' (without the graphics card’s encoder)' : ''}`
+            : 'Getting the picture ready…';
   // For the script that runs this page, which has no window to show it in.
   useEffect(() => {
     console.info('domestique:', says);
@@ -74,7 +95,7 @@ export function DomestiquePage({ level }: { level: string | null }) {
     <div class="domestique-page">
       {drawing && (
         <div class="draws" style={{ width: `${w / devicePixelRatio}px`, height: `${h / devicePixelRatio}px`, transform: `scale(${(wide.value * devicePixelRatio) / w})` }}>
-          <ChaseView key={rideId} route={route!} source={view} standing={standing} look={look} quality={quality} onCanvas={(c) => pull.picture(c)} />
+          <ChaseView key={rideId} route={route!} source={view} standing={standing} look={look} quality={quality} onCanvas={(c) => pull.picture(c)} onFailed={() => (failed.value = true)} />
         </div>
       )}
       <p class="says" role="status">
