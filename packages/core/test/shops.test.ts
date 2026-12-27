@@ -82,6 +82,12 @@ describe('bike shops', () => {
     const door = nav.doorAhead(atD - 100)!;
     expect(door).toBeCloseTo(atD + s.atM, 0);
     expect(nav.shop(door - 50)).toMatchObject({ id: s.id });
+    // Coming from Mill bridge the lane is off to the left, though the door in it is on the right.
+    const before = nav.shop(atD - 100)!;
+    expect(before).toMatchObject({ side: 1 });
+    expect(before.turn).toBeCloseTo(j.options.find((o) => o.shop)!.turn, 5);
+    expect(before.turn).toBeLessThan(-0.5);
+    expect(nav.shop(atD + 5)!.turn).toBeUndefined();
     expect(atShop(nav.shop(door))).toBe(true);
     // Round the end of the lane and back out: at the harbour again, the course carries on.
     const legs = nav.legList.map((l) => l.road);

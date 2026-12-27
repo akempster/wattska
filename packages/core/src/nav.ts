@@ -490,7 +490,7 @@ export class WorldNav {
   /** The next shop along the ride road, from SHOP_NOTICE_M before its door until a little past it. */
   shop(d: number): ShopAhead | null {
     const shops = worldShops(this.world);
-    for (const l of this.legs) {
+    for (const [i, l] of this.legs.entries()) {
       if (l.startD + l.lengthM < d - SHOP_STOP_M) continue;
       if (l.startD > d + SHOP_NOTICE_M) break;
       for (const s of shops) {
@@ -499,7 +499,9 @@ export class WorldNav {
         const inM = l.startD + along - d;
         // A little before this leg began still counts: set off from its door, or turned round there.
         if (along < -SHOP_STOP_M || along > l.lengthM + SHOP_STOP_M || inM < -SHOP_STOP_M || inM > SHOP_NOTICE_M) continue;
-        return { id: s.id, name: s.name, inM, side: (l.reverse ? -s.side : s.side) as -1 | 1 };
+        const before = this.legs[i - 1];
+        const turn = !l.reverse && l.startD > d && before ? { turn: this.turnOnto(before, l) } : {};
+        return { id: s.id, name: s.name, inM, side: (l.reverse ? -s.side : s.side) as -1 | 1, ...turn };
       }
     }
     return null;

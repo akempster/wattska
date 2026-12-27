@@ -61,8 +61,10 @@ export interface ShopAhead {
   name: string;
   /** Metres to its door; a little below 0 just past it. */
   inM: number;
-  /** On your left (-1) or right (1). */
+  /** On your left (-1) or right (1), once you're in its lane. */
   side: -1 | 1;
+  /** Which way its lane goes at the junction (radians, right positive): only until you're in it (added in 0.2; optional). */
+  turn?: number;
 }
 
 /** A shop shows from this far before its door. */

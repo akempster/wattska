@@ -91,7 +91,7 @@ export function FinishCallout({ f }: { f: NonNullable<RideSnapshot['finish']> })
 
 /** The coming junction: the ways on, left to right, with your choice lit up. */
 export function JunctionCallout({ j, d, controls }: { j: Junction; d: number; controls: boolean }) {
-  const arrow = (turn: number) => (turn < -2.2 ? '↰' : turn < -0.35 ? '←' : turn > 2.2 ? '↱' : turn > 0.35 ? '→' : '↑');
+  const arrow = (turn: number) => (turn < -2.2 ? '↰' : turn < -AHEAD ? '←' : turn > 2.2 ? '↱' : turn > AHEAD ? '→' : '↑');
   const toGo = Math.max(0, j.atD - d);
   // The courses each way leads to: only while you're picking one, not while you're following one.
   const onCourse = j.options.some((o) => o.course);
@@ -127,13 +127,20 @@ export function JunctionCallout({ j, d, controls }: { j: Junction; d: number; co
   );
 }
 
-/** A bike shop's door coming up at the end of its lane, on your left or right. */
+/** A turn of less than this (radians) either way is straight on. */
+const AHEAD = 0.35;
+
+/** Which way to a shop: the turn into its lane, then, once you're in it, the side its door is on. */
+const wayToShop = ({ turn, side }: ShopAhead): string =>
+  turn == null ? `on your ${side < 0 ? 'left' : 'right'}` : `${Math.abs(turn) < AHEAD ? 'straight on' : turn < 0 ? 'turn left' : 'turn right'} at the junction`;
+
+/** A bike shop's door coming up at the end of its lane. */
 export function ShopCallout({ shop, controls }: { shop: ShopAhead; controls: boolean }) {
   return (
     <div class="climb-callout shop-callout">
       <span aria-hidden="true">🚲</span>
       <span>
-        <b>{shop.name}</b> {atShop(shop) ? 'here' : `in ${Math.max(10, Math.round(shop.inM / 10) * 10)} m`}, on your {shop.side < 0 ? 'left' : 'right'}
+        <b>{shop.name}</b> {atShop(shop) ? 'here' : `in ${Math.max(10, Math.round(shop.inM / 10) * 10)} m`}, {wayToShop(shop)}
         {controls && shop.inM > 1 && <span class="hint"> · the bike stops at the door</span>}
       </span>
     </div>
