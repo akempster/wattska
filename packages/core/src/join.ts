@@ -3,9 +3,9 @@
  * activity. The FIT file is rebuilt from both rides' samples: one timer stopped for the gap between,
  * the distance carrying on from the first. Both original files are kept, so it can be undone.
  */
-import { Decoder, Stream } from '@garmin/fitsdk';
 import { addDifficulty, type DifficultyStep } from './difficulty.ts';
-import { encodeFit } from './fit.ts';
+import { encodeFit, fitSoftware } from './fit.ts';
+import { readFit } from './fitFile.ts';
 import type { CourseSection } from './nav.ts';
 import type { Lap, RideRecord, Sample, TimerEvent } from './ride.ts';
 import { computeStats } from './stats.ts';
@@ -37,17 +37,14 @@ const DEG = 180 / 2 ** 31;
 
 /** One of our own FIT files back as the samples, laps and timer events it was made from. */
 function readPart(bytes: Uint8Array): Part {
-  const { messages, errors } = new Decoder(Stream.fromByteArray(Array.from(bytes))).read({ convertTypesToStrings: true });
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const m = messages as any;
-  const session = m.sessionMesgs?.[0];
-  if (errors.length || !session || !m.recordMesgs?.length) throw new Error('could not read the ride file');
-  const ms = (v: unknown) => new Date(v as Date).getTime();
+  const m = readFit(bytes);
+  const session = m.session[0];
+  if (m.errors.length || !session || !m.record.length) throw new Error('could not read the ride file');
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const ms = (v: unknown) => num(v) ?? NaN;
   let d = 0;
   let alt = 0;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const samples: Sample[] = m.recordMesgs.map((r: any) => ({
+  const samples: Sample[] = m.record.map((r) => ({
     t: ms(r.timestamp),
     powerW: num(r.power),
     cadenceRpm: num(r.cadence),
@@ -56,21 +53,18 @@ function readPart(bytes: Uint8Array): Part {
     distanceM: (d = num(r.distance) ?? d),
     altitudeM: (alt = num(r.enhancedAltitude) ?? num(r.altitude) ?? alt),
     grade: (num(r.grade) ?? 0) / 100,
-    ...(num(r.positionLat) != null && num(r.positionLong) != null ? { lat: r.positionLat * DEG, lon: r.positionLong * DEG } : {}),
+    ...(num(r.positionLat) != null && num(r.positionLong) != null ? { lat: num(r.positionLat)! * DEG, lon: num(r.positionLong)! * DEG } : {}),
   }));
   // A lap's timer counts its samples, one a second.
   let idx = 0;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const laps: Lap[] = (m.lapMesgs ?? []).map((l: any, i: number, all: unknown[]) => {
+  const laps: Lap[] = m.lap.map((l, i, all) => {
     const startIdx = idx;
     idx = i === all.length - 1 ? samples.length : Math.min(samples.length, idx + Math.round(num(l.totalTimerTime) ?? 0));
-    return { startT: ms(l.startTime), endT: ms(l.timestamp), startIdx, endIdx: idx, trigger: TRIGGERS[l.lapTrigger] ?? 'manual' };
+    return { startT: ms(l.startTime), endT: ms(l.timestamp), startIdx, endIdx: idx, trigger: TRIGGERS[String(l.lapTrigger)] ?? 'manual' };
   });
-  const events: TimerEvent[] = (m.eventMesgs ?? [])
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    .filter((e: any) => e.event === 'timer')
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    .map((e: any) => ({ t: ms(e.timestamp), type: e.eventType === 'start' ? 'start' : 'stop' }));
+  const events: TimerEvent[] = m.event
+    .filter((e) => e.event === 'timer')
+    .map((e) => ({ t: ms(e.timestamp), type: e.eventType === 'start' ? 'start' : 'stop' }));
   const startedAt = ms(session.startTime);
   return {
     startedAt,
@@ -80,8 +74,7 @@ function readPart(bytes: Uint8Array): Part {
     laps,
     events,
     ascentM: num(session.totalAscent) ?? 0,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    software: (m.deviceInfoMesgs ?? []).find((x: any) => x.deviceIndex === 'creator' || x.deviceIndex === 0)?.productName?.replace(/^Neutron ?/, ''),
+    software: fitSoftware(m)?.replace(/^Neutron ?/, ''),
   };
 }
 

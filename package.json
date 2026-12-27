@@ -24,6 +24,7 @@
     "release": "node scripts/release.ts"
   },
   "devDependencies": {
+    "@garmin/fitsdk": "^21.223.0",
     "@playwright/test": "^1.65.2",
     "@types/node": "^24.0.0",
     "typescript": "~5.9.3",

@@ -1,16 +1,17 @@
 /**
- * FIT activity encoding/decoding using Garmin's official JS SDK.
+ * Rides to FIT activities and back.
  * Rides are written as cycling / virtual_activity so Strava and Garmin
  * Connect classify them as indoor virtual rides.
  */
-import { Decoder, Encoder, Profile, Stream } from '@garmin/fitsdk';
+import { FIT_EPOCH_S, type FitFile, type FitKind, type FitMessage, type FitValues, isFit, readFit, writeFit } from './fitFile.ts';
 import type { Lap, RideRecord, Sample } from './ride.ts';
 import { computeStats } from './stats.ts';
 
 const SEMICIRCLES = 2 ** 31 / 180;
 const toSemi = (deg: number) => Math.round(deg * SEMICIRCLES);
 
-/** FIT product id under manufacturer "development" (255). */
+/** FIT's maker number for software without one of its own, and our product number under it. */
+const DEVELOPMENT = 255;
 const PRODUCT_ID = 1;
 
 export interface FitEncodeOptions {
@@ -26,19 +27,21 @@ function fitSoftwareVersion(v?: string): number {
   return m ? Number(m[1]) + Math.min(99, Number(m[2])) / 100 : 0;
 }
 
-function lapFields(samples: Sample[], startT: number, endT: number) {
+/** The totals of a lap, or of the ride when it starts from 0 m. */
+function lapFields(samples: Sample[], startT: number, endT: number, fromM = samples[0]?.distanceM ?? 0) {
   const st = computeStats(samples, startT, endT);
-  const first = samples[0];
-  const last = samples[samples.length - 1];
+  const distanceM = (samples.at(-1)?.distanceM ?? fromM) - fromM;
+  // Over the lap's own distance: the samples count from the start of the ride.
+  const avgSpeed = samples.length ? distanceM / samples.length : 0;
   return {
-    startTime: new Date(startT),
+    startTime: startT,
     totalElapsedTime: (endT - startT) / 1000,
     totalTimerTime: samples.length,
-    totalDistance: first && last ? last.distanceM - first.distanceM : 0,
+    totalDistance: distanceM,
     totalAscent: st.ascentM,
-    avgSpeed: st.avgSpeedMs,
+    avgSpeed,
     maxSpeed: st.maxSpeedMs,
-    enhancedAvgSpeed: st.avgSpeedMs,
+    enhancedAvgSpeed: avgSpeed,
     enhancedMaxSpeed: st.maxSpeedMs,
     avgPower: st.avgPowerW ?? undefined,
     maxPower: st.maxPowerW ?? undefined,
@@ -53,24 +56,26 @@ function lapFields(samples: Sample[], startT: number, endT: number) {
   };
 }
 
-export function encodeFit(ride: RideRecord, opts: FitEncodeOptions = {}): Uint8Array {
-  const encoder = new Encoder();
-  // The SDK's Mesg typing is too loose for literal checks; field names follow its Profile.
-  const enc = { onMesg: (num: number, m: Record<string, unknown>) => encoder.onMesg(num, m as never) };
-  const start = new Date(ride.startedAt);
-  const end = new Date(ride.endedAt);
+export const encodeFit = (ride: RideRecord, opts: FitEncodeOptions = {}) => writeFit(rideMessages(ride, opts));
 
-  enc.onMesg(Profile.MesgNum.FILE_ID, {
+/** A ride as the messages of its FIT file, in order. */
+export function rideMessages(ride: RideRecord, opts: FitEncodeOptions = {}): FitMessage[] {
+  const out: FitMessage[] = [];
+  const add = <K extends FitKind>(kind: K, values: FitValues<K>) => out.push({ kind, values } as FitMessage);
+  const start = ride.startedAt;
+  const end = ride.endedAt;
+
+  add('fileId', {
     type: 'activity',
-    manufacturer: 'development',
+    manufacturer: DEVELOPMENT,
     product: PRODUCT_ID,
     timeCreated: start,
     serialNumber: 1,
   });
-  enc.onMesg(Profile.MesgNum.DEVICE_INFO, {
+  add('deviceInfo', {
     timestamp: start,
-    deviceIndex: 'creator',
-    manufacturer: 'development',
+    deviceIndex: 0,
+    manufacturer: DEVELOPMENT,
     product: PRODUCT_ID,
     softwareVersion: fitSoftwareVersion(opts.software),
     productName: opts.software ? `Neutron ${opts.software}`.slice(0, 60) : 'Neutron',
@@ -82,8 +87,8 @@ export function encodeFit(ride: RideRecord, opts: FitEncodeOptions = {}): Uint8A
   const flushEvents = (upTo: number) => {
     while (ei < events.length && events[ei]!.t <= upTo) {
       const e = events[ei++]!;
-      enc.onMesg(Profile.MesgNum.EVENT, {
-        timestamp: new Date(e.t),
+      add('event', {
+        timestamp: e.t,
         event: 'timer',
         eventType: e.type === 'start' ? 'start' : 'stopAll',
         eventGroup: 0,
@@ -93,8 +98,8 @@ export function encodeFit(ride: RideRecord, opts: FitEncodeOptions = {}): Uint8A
 
   for (const s of ride.samples) {
     flushEvents(s.t);
-    const rec: Record<string, unknown> = {
-      timestamp: new Date(s.t),
+    const rec: FitValues<'record'> = {
+      timestamp: s.t,
       distance: s.distanceM,
       speed: s.speedMs,
       enhancedSpeed: s.speedMs,
@@ -109,7 +114,7 @@ export function encodeFit(ride: RideRecord, opts: FitEncodeOptions = {}): Uint8A
       rec.positionLat = toSemi(s.lat);
       rec.positionLong = toSemi(s.lon);
     }
-    enc.onMesg(Profile.MesgNum.RECORD, rec);
+    add('record', rec);
   }
   flushEvents(Infinity);
 
@@ -118,9 +123,9 @@ export function encodeFit(ride: RideRecord, opts: FitEncodeOptions = {}): Uint8A
     : [{ startT: ride.startedAt, endT: ride.endedAt, startIdx: 0, endIdx: ride.samples.length, trigger: 'session_end' }];
   laps.forEach((lap, i) => {
     const triggers = { manual: 'manual', distance: 'distance', step: 'time', session_end: 'sessionEnd', position: 'positionLap' } as const;
-    enc.onMesg(Profile.MesgNum.LAP, {
+    add('lap', {
       messageIndex: i,
-      timestamp: new Date(lap.endT),
+      timestamp: lap.endT,
       event: 'lap',
       eventType: 'stop',
       lapTrigger: triggers[lap.trigger],
@@ -130,8 +135,8 @@ export function encodeFit(ride: RideRecord, opts: FitEncodeOptions = {}): Uint8A
     });
   });
 
-  const session = lapFields(ride.samples, ride.startedAt, ride.endedAt);
-  enc.onMesg(Profile.MesgNum.SESSION, {
+  const session = lapFields(ride.samples, ride.startedAt, ride.endedAt, 0);
+  add('session', {
     messageIndex: 0,
     timestamp: end,
     event: 'session',
@@ -143,18 +148,17 @@ export function encodeFit(ride: RideRecord, opts: FitEncodeOptions = {}): Uint8A
     numLaps: laps.length,
     ...session,
     ...(opts.ascentM != null ? { totalAscent: opts.ascentM } : {}),
-    totalDistance: ride.samples.length ? ride.samples[ride.samples.length - 1]!.distanceM : 0,
   });
-  enc.onMesg(Profile.MesgNum.ACTIVITY, {
+  add('activity', {
     timestamp: end,
     numSessions: 1,
     type: 'manual',
     event: 'activity',
     eventType: 'stop',
     totalTimerTime: session.totalTimerTime,
-    localTimestamp: Math.round((end.getTime() - end.getTimezoneOffset() * 60000) / 1000) - 631065600,
+    localTimestamp: Math.round((end - new Date(end).getTimezoneOffset() * 60000) / 1000) - FIT_EPOCH_S,
   });
-  return encoder.close();
+  return out;
 }
 
 export interface FitSummary {
@@ -180,40 +184,41 @@ export interface FitSummary {
   software?: string;
 }
 
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+const orNull = (v: unknown) => num(v) ?? null;
+const text = (v: unknown) => (v == null ? undefined : String(v));
+
+/** The recording software, from the device that made the file. */
+export const fitSoftware = (m: FitFile) => text(m.deviceInfo.find((d) => d.deviceIndex === 0)?.productName);
+
 /** Decode a FIT file and summarise it. Used to validate output and index uploads. */
 export function decodeFit(bytes: Uint8Array): FitSummary {
-  const stream = Stream.fromByteArray(Array.from(bytes));
-  const errors: string[] = [];
-  if (!Decoder.isFIT(stream)) return { ok: false, errors: ['not a FIT file'], records: 0, laps: 0, hasGps: false };
-  const decoder = new Decoder(stream);
-  if (!decoder.checkIntegrity()) errors.push('CRC/integrity check failed');
-  const { messages, errors: decErrors } = decoder.read({ convertTypesToStrings: true });
-  for (const e of decErrors) errors.push(String((e as Error).message ?? e));
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const m = messages as any;
-  const s = m.sessionMesgs?.[0];
-  const records = m.recordMesgs ?? [];
+  if (!isFit(bytes)) return { ok: false, errors: ['not a FIT file'], records: 0, laps: 0, hasGps: false };
+  return summarise(readFit(bytes));
+}
+
+function summarise(m: FitFile): FitSummary {
+  const s = m.session[0];
   return {
-    ok: errors.length === 0 && !!s,
-    errors: s ? errors : [...errors, 'no session message'],
-    startTime: s?.startTime ? new Date(s.startTime).toISOString() : undefined,
-    sport: s?.sport,
-    subSport: s?.subSport,
-    records: records.length,
-    laps: (m.lapMesgs ?? []).length,
-    totalDistanceM: s?.totalDistance,
-    totalTimerS: s?.totalTimerTime,
-    totalElapsedS: s?.totalElapsedTime,
-    avgPowerW: s?.avgPower,
-    normalizedPowerW: s?.normalizedPower,
-    maxPowerW: s?.maxPower,
-    avgHeartRate: s?.avgHeartRate,
-    maxHeartRate: s?.maxHeartRate,
-    avgCadence: s?.avgCadence,
-    totalAscentM: s?.totalAscent,
-    hasGps: records.some((r: { positionLat?: number }) => r.positionLat != null),
-    software: (m.deviceInfoMesgs ?? []).find((d: { deviceIndex?: unknown }) => d.deviceIndex === 'creator' || d.deviceIndex === 0)
-      ?.productName,
+    ok: m.errors.length === 0 && !!s,
+    errors: s ? m.errors : [...m.errors, 'no session message'],
+    startTime: num(s?.startTime) != null ? new Date(num(s!.startTime)!).toISOString() : undefined,
+    sport: text(s?.sport),
+    subSport: text(s?.subSport),
+    records: m.record.length,
+    laps: m.lap.length,
+    totalDistanceM: num(s?.totalDistance),
+    totalTimerS: num(s?.totalTimerTime),
+    totalElapsedS: num(s?.totalElapsedTime),
+    avgPowerW: num(s?.avgPower),
+    normalizedPowerW: num(s?.normalizedPower),
+    maxPowerW: num(s?.maxPower),
+    avgHeartRate: num(s?.avgHeartRate),
+    maxHeartRate: num(s?.maxHeartRate),
+    avgCadence: num(s?.avgCadence),
+    totalAscentM: num(s?.totalAscent),
+    hasGps: m.record.some((r) => r.positionLat != null),
+    software: fitSoftware(m),
   };
 }
 
@@ -244,16 +249,10 @@ export interface FitDetail {
 }
 
 export function decodeFitDetail(bytes: Uint8Array): FitDetail {
-  const summary = decodeFit(bytes);
-  const stream = Stream.fromByteArray(Array.from(bytes));
-  const { messages } = new Decoder(stream).read({ convertTypesToStrings: true });
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const m = messages as any;
-  const recs: Record<string, unknown>[] = m.recordMesgs ?? [];
-  const startMs = recs[0]?.timestamp ? new Date(recs[0].timestamp as Date).getTime() : null;
-  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const m = readFit(bytes);
+  const startMs = orNull(m.record[0]?.timestamp);
   const out: FitDetail = {
-    summary,
+    summary: summarise(m),
     startMs,
     t: [],
     power: [],
@@ -264,27 +263,27 @@ export function decodeFitDetail(bytes: Uint8Array): FitDetail {
     altitudeM: [],
     laps: [],
   };
-  for (const r of recs) {
-    const ts = r.timestamp ? new Date(r.timestamp as Date).getTime() : null;
+  for (const r of m.record) {
+    const ts = orNull(r.timestamp);
     out.t.push(ts != null && startMs != null ? (ts - startMs) / 1000 : out.t.length);
-    out.power.push(n(r.power));
-    out.heartRate.push(n(r.heartRate));
-    out.cadence.push(n(r.cadence));
-    out.speedMs.push(n(r.enhancedSpeed) ?? n(r.speed));
-    out.distanceM.push(n(r.distance));
-    out.altitudeM.push(n(r.enhancedAltitude) ?? n(r.altitude));
+    out.power.push(orNull(r.power));
+    out.heartRate.push(orNull(r.heartRate));
+    out.cadence.push(orNull(r.cadence));
+    out.speedMs.push(orNull(r.enhancedSpeed) ?? orNull(r.speed));
+    out.distanceM.push(orNull(r.distance));
+    out.altitudeM.push(orNull(r.enhancedAltitude) ?? orNull(r.altitude));
   }
-  for (const l of m.lapMesgs ?? []) {
-    const st = l.startTime ? new Date(l.startTime).getTime() : null;
+  for (const l of m.lap) {
+    const st = orNull(l.startTime);
     out.laps.push({
       startS: st != null && startMs != null ? (st - startMs) / 1000 : 0,
-      durationS: n(l.totalTimerTime) ?? 0,
-      distanceM: n(l.totalDistance),
-      avgPowerW: n(l.avgPower),
-      maxPowerW: n(l.maxPower),
-      normalizedPowerW: n(l.normalizedPower),
-      avgHeartRate: n(l.avgHeartRate),
-      avgCadence: n(l.avgCadence),
+      durationS: orNull(l.totalTimerTime) ?? 0,
+      distanceM: orNull(l.totalDistance),
+      avgPowerW: orNull(l.avgPower),
+      maxPowerW: orNull(l.maxPower),
+      normalizedPowerW: orNull(l.normalizedPower),
+      avgHeartRate: orNull(l.avgHeartRate),
+      avgCadence: orNull(l.avgCadence),
     });
   }
   return out;
