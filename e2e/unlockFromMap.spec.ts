@@ -15,16 +15,18 @@ test('a locked road can be bought from the start screen: a course note button an
   await expect(note).toContainText('Still needs Mill lane');
   await expect(note.getByRole('button', { name: 'Not enough Gels' })).toBeDisabled();
 
-  // Tap Mill lane's price tag, worked out the way the map draws it.
+  // Tap Mill lane's price tag, where the map puts it.
   const canvas = page.locator('.course-map canvas');
   const at = await canvas.evaluate(async (cv: HTMLCanvasElement, corePath: string) => {
     const draw = await import('/src/views/map/draw.ts');
     const core = await import(corePath);
     const w = core.homeWorld();
-    const m = draw.mapWorld(w);
-    const v = draw.fitWorld(m.bounds, cv.clientWidth, cv.clientHeight, 26);
-    const road = w.roads.find((r: { name: string }) => r.name === 'Mill lane')!;
-    return draw.toScreen(v, road.pts[Math.floor(road.pts.length / 2)]!);
+    const view = await (await fetch('/api/exploration')).json();
+    const prices = new Map<string, string>();
+    for (const r of w.roads) if (!core.isRoadOpen(w, view, r.id)) prices.set(r.id, `🔒 ${core.roadPrice(w, r.id, view.unlocked.length)}`);
+    const v = draw.fitWorld(draw.mapWorld(w).bounds, cv.clientWidth, cv.clientHeight, 26);
+    const { tags } = draw.placeLabels(document.createElement('canvas').getContext('2d')!, cv.clientWidth, cv.clientHeight, w, v, { names: true, prices });
+    return tags.find((t: { road: string }) => t.road === 'mill-lane')!;
   }, CORE);
   await canvas.click({ position: { x: at.x + 3, y: at.y + 2 } });
   const buy = page.locator('.course-map .lock-note');

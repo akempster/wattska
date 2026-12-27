@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { homeWorld, CURRENCY, ExploredGrid, fmtCurrency, isFreeRide, isRoadOpen, lockableRoads, roadById, roadPrice, pathPose, riddenIn, routePath, worldById, WorldNav, worldOfRoad, worldOfRoute, type RideSnapshot, type Route, type World, type WorldPlace } from '@neutron/core';
 import { buyRoads, exploration, gelBalance, mapOpen, refreshExploration, snap } from '../../store.ts';
 import { DistanceFollower } from '../follow.ts';
-import { aheadLine, drawMap, fitWorld, followRider, legsLine, mapWorld, MistLayer, riddenPath, toScreen, type MapLayers, type MapView } from './draw.ts';
+import { aheadLine, drawMap, fitWorld, followRider, legsLine, mapWorld, MistLayer, riddenPath, type MapLayers, type MapView, type Tag } from './draw.ts';
 
 /** Mist over what saved rides haven't reached. None with everything unlocked. */
 function savedMist(world: World): MistLayer | null {
@@ -179,7 +179,7 @@ function OpenMap({ world, route, source }: { world: World; route: Route; source:
 /** On the start screen: the chosen course, or where a free ride will start from. */
 export function CourseMap({ routeId, place }: { routeId: string; place: WorldPlace }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const shownView = useRef<MapView | null>(null);
+  const tags = useRef<Tag[]>([]);
   const [picked, setPicked] = useState<string | null>(null);
   const world = worldOfRoute(routeId) ?? homeWorld();
   const done = useRidden(world);
@@ -203,8 +203,7 @@ export function CourseMap({ routeId, place }: { routeId: string; place: WorldPla
     const draw = () => {
       const c = sized(cv);
       if (!c) return;
-      shownView.current = fitWorld(m.bounds, c.w, c.h, 26);
-      drawMap(c.ctx, c.w, c.h, c.dpr, m, shownView.current, { ridden: done, course, start, mist, locked, prices, names: true });
+      tags.current = drawMap(c.ctx, c.w, c.h, c.dpr, m, fitWorld(m.bounds, c.w, c.h, 26), { ridden: done, course, start, mist, locked, prices, names: true });
     };
     draw();
     const watch = new ResizeObserver(draw);
@@ -213,18 +212,14 @@ export function CourseMap({ routeId, place }: { routeId: string; place: WorldPla
   }, [routeId, done, prices, free ? `${place.leg.road}${place.leg.reverse}${place.alongM}` : '']);
   // Tapping a price tag offers to buy that road.
   const tap = (e: MouseEvent) => {
-    const v = shownView.current;
-    if (!v || !prices) return;
     const box = (e.currentTarget as HTMLCanvasElement).getBoundingClientRect();
     const x = e.clientX - box.left;
     const y = e.clientY - box.top;
     let best: string | null = null;
     let bestD = 28; // px: a fingertip round the tag
-    for (const id of prices.keys()) {
-      const pts = roadById(world, id).pts;
-      const p = toScreen(v, pts[Math.floor(pts.length / 2)]!);
-      const d = Math.hypot(p.x - x, p.y - y);
-      if (d < bestD) [best, bestD] = [id, d];
+    for (const t of tags.current) {
+      const d = Math.hypot(t.x - x, t.y - y);
+      if (d < bestD) [best, bestD] = [t.road, d];
     }
     setPicked(best);
   };

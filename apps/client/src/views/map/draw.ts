@@ -223,6 +223,137 @@ export interface MapLayers {
   names?: boolean;
 }
 
+/** Something written on the map: its middle and size, in pixels. */
+export interface Label {
+  text: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+export interface Tag extends Label {
+  road: string;
+}
+
+const NAME_FONT = '600 13px system-ui, sans-serif';
+const TAG_FONT = '600 12px system-ui, sans-serif';
+/** Below this many pixels a metre, the village's gates and the shops sit on top of the place they belong to. */
+const CLOSE_UP = 0.15;
+
+type Box = Omit<Label, 'text'>;
+
+/** How much of `a` is hidden by `b`, with a little air between them (px²). */
+function overlap(a: Box, b: Box): number {
+  const x = (a.w + b.w) / 2 + 3 - Math.abs(a.x - b.x);
+  const y = (a.h + b.h) / 2 + 2 - Math.abs(a.y - b.y);
+  return x > 0 && y > 0 ? x * y : 0;
+}
+
+/** The best place for something, keeping clear of what's there and on the screen. `tries` go from the cheapest up; `extra` adds to a place's cost. */
+function bestPlace<T extends Box>(tries: (T & { cost: number })[], taken: readonly Box[], w: number, h: number, extra: (t: T) => number = () => 0): T {
+  let best = tries[0]!;
+  let least = Infinity;
+  for (const t of tries) {
+    if (t.cost >= least) break;
+    const off = Math.max(0, t.w / 2 - t.x, t.x + t.w / 2 - w) * t.h + Math.max(0, t.h / 2 - t.y, t.y + t.h / 2 - h) * t.w;
+    let cost = t.cost + 10 * (off + taken.reduce((sum, b) => sum + overlap(t, b), 0));
+    if (cost < least) cost += extra(t); // slow to work out, so only when it matters
+    if (cost < least) [best, least] = [t, cost];
+  }
+  return best;
+}
+
+/**
+ * Where the place names and price tags go. Names go beside their place; then
+ * each tag goes on its road, as near the middle as it can without covering a
+ * name, a shop or another tag, or just beside the road where it's too crowded.
+ */
+export function placeLabels(
+  ctx: Pick<CanvasRenderingContext2D, 'font' | 'measureText'>,
+  w: number,
+  h: number,
+  world: World,
+  v: MapView,
+  layers: Pick<MapLayers, 'names' | 'prices'>,
+): { names: (Label & { dot: { x: number; y: number } })[]; tags: Tag[] } {
+  const shops = worldShops(world);
+  const taken: Box[] = shops.map((s) => ({ ...toScreen(v, s), w: 17, h: 17 }));
+  const names: (Label & { dot: { x: number; y: number } })[] = [];
+  if (layers.names) {
+    const shopIds = new Set(shops.map((s) => s.id));
+    const shown = world.nodes.filter((n) => v.scale >= CLOSE_UP || !(n.gateTo || shopIds.has(n.id)));
+    const dots = shown.map((n) => toScreen(v, n));
+    taken.push(...dots.map((p) => ({ ...p, w: 8, h: 8 })));
+    const mid = toScreen(v, world.nodes[0]!);
+    ctx.font = NAME_FONT;
+    shown.forEach((n, i) => {
+      const dot = dots[i]!;
+      const text = n.name ?? n.id;
+      const wide = ctx.measureText(text).width;
+      const size = { text, dot, w: wide, h: 16 };
+      // On the side away from the middle, if there's room.
+      const out = dot.x >= mid.x ? 1 : -1;
+      const beside = (side: number, gap: number, cost: number) => ({ ...size, x: dot.x + side * (gap + wide / 2), y: dot.y, cost });
+      const label = bestPlace(
+        [
+          beside(out, 9, 0),
+          beside(out, 14, 1),
+          beside(-out, 9, 2),
+          beside(-out, 14, 3),
+          { ...size, x: dot.x, y: dot.y + 20, cost: 4 },
+          { ...size, x: dot.x, y: dot.y - 20, cost: 5 },
+        ],
+        taken,
+        w,
+        h,
+      );
+      names.push(label);
+      taken.push(label);
+    });
+  }
+  const tags: Tag[] = [];
+  if (layers.prices) {
+    ctx.font = TAG_FONT;
+    // The roads as a few dozen points each, to tell which one a spot is nearest.
+    const lines = new Map(world.roads.map((r) => [r.id, r.pts.filter((_, i) => i % Math.max(1, Math.floor(r.pts.length / 40)) === 0).map((p) => toScreen(v, p))]));
+    // Beside another road it would look like that road's price.
+    const besideOther = (p: Tag) => {
+      let road = '';
+      let least = Infinity;
+      for (const [id, pts] of lines)
+        for (const q of pts) {
+          const d = (p.x - q.x) ** 2 + (p.y - q.y) ** 2;
+          if (d < least) {
+            least = d;
+            road = id;
+          }
+        }
+      return road === p.road || least < 1 ? 0 : 400;
+    };
+    const tries = [...layers.prices].map(([road, text]) => {
+      const size = { road, text, w: ctx.measureText(text).width + 12, h: 20 };
+      const pts = roadById(world, road).pts.map((p) => toScreen(v, p));
+      const middle = Math.floor(pts.length / 2);
+      const step = Math.max(1, Math.floor(pts.length / 40));
+      const out: (Tag & { cost: number })[] = [];
+      for (let i = middle % step; i < pts.length; i += step) {
+        const p = pts[i]!;
+        const along = Math.hypot(p.x - pts[middle]!.x, p.y - pts[middle]!.y);
+        out.push({ ...size, ...p, cost: along });
+        for (const off of [16, 24, 32, 44])
+          for (const [dx, dy] of [[0, -1], [0, 1], [-1.6, 0], [1.6, 0]] as const) out.push({ ...size, x: p.x + dx * off, y: p.y + dy * off, cost: along + 4 * off });
+      }
+      return out.sort((a, b) => a.cost - b.cost);
+    });
+    // A few times over, so the first ones placed can make room for the later ones.
+    for (let pass = 0; pass < 4; pass++)
+      tries.forEach((t, i) => {
+        tags[i] = bestPlace(t, [...taken, ...tags.filter((_, k) => k !== i)], w, h, besideOther);
+      });
+  }
+  return { names, tags };
+}
+
 /** Arrows along a course this far apart on the screen (px). */
 const ARROW_PX = 90;
 
@@ -235,7 +366,18 @@ function arrow(ctx: CanvasRenderingContext2D, x: number, y: number, dir: number,
   ctx.closePath();
 }
 
-export function drawMap(ctx: CanvasRenderingContext2D, w: number, h: number, dpr: number, m: MapWorld, v: MapView, layers: MapLayers): void {
+let placed: { key: string; prices: MapLayers['prices']; labels: ReturnType<typeof placeLabels> } | null = null;
+
+/** The labels, placed again only when the view or the prices change: the full map redraws many times a second in a ride. */
+function labelsFor(ctx: CanvasRenderingContext2D, w: number, h: number, world: World, v: MapView, layers: MapLayers): ReturnType<typeof placeLabels> {
+  if (!layers.names && !layers.prices) return { names: [], tags: [] };
+  const key = [world.id, w, h, v.x, v.z, v.scale, v.turn, v.at.x, v.at.y, !!layers.names].join();
+  if (placed?.key !== key || placed.prices !== layers.prices) placed = { key, prices: layers.prices, labels: placeLabels(ctx, w, h, world, v, layers) };
+  return placed.labels;
+}
+
+/** Draws the map, and says where the price tags went. */
+export function drawMap(ctx: CanvasRenderingContext2D, w: number, h: number, dpr: number, m: MapWorld, v: MapView, layers: MapLayers): Tag[] {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = COLOURS.land;
   ctx.fillRect(0, 0, w, h);
@@ -308,52 +450,33 @@ export function drawMap(ctx: CanvasRenderingContext2D, w: number, h: number, dpr
       last = p;
     }
   }
-  if (layers.names) {
-    const mid = toScreen(v, m.world.nodes[0]!);
-    ctx.font = '600 13px system-ui, sans-serif';
-    ctx.textBaseline = 'middle';
-    for (const n of m.world.nodes) {
-      const p = toScreen(v, n);
-      // The gates are a few pixels from the village on the whole map: named only when there's room.
-      if (n.gateTo && v.scale < 0.15) continue;
-      ctx.fillStyle = COLOURS.text;
-      ctx.strokeStyle = COLOURS.casing;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      // On the side away from the middle, unless that runs off the edge.
-      const text = n.name ?? n.id;
-      const width = ctx.measureText(text).width + 10;
-      let right = p.x >= mid.x;
-      if (right && p.x + width > w) right = false;
-      if (!right && p.x - width < 0) right = true;
-      ctx.textAlign = right ? 'left' : 'right';
-      const tx = p.x + (right ? 9 : -9);
-      ctx.lineWidth = 3.5;
-      ctx.strokeText(text, tx, p.y);
-      ctx.fillText(text, tx, p.y);
-    }
+  const { names, tags } = labelsFor(ctx, w, h, m.world, v, layers);
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  ctx.font = NAME_FONT;
+  for (const n of names) {
+    ctx.fillStyle = COLOURS.text;
+    ctx.strokeStyle = COLOURS.casing;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(n.dot.x, n.dot.y, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.lineWidth = 3.5;
+    ctx.strokeText(n.text, n.x, n.y);
+    ctx.fillText(n.text, n.x, n.y);
   }
-  if (layers.prices) {
-    ctx.font = '600 12px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    for (const [id, text] of layers.prices) {
-      const pts = roadById(m.world, id).pts;
-      const p = toScreen(v, pts[Math.floor(pts.length / 2)]!);
-      const wide = ctx.measureText(text).width + 12;
-      ctx.fillStyle = COLOURS.casing;
-      ctx.strokeStyle = COLOURS.locked;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.roundRect(p.x - wide / 2, p.y - 10, wide, 20, 10);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = COLOURS.text;
-      ctx.fillText(text, p.x, p.y + 0.5);
-    }
+  ctx.font = TAG_FONT;
+  for (const t of tags) {
+    ctx.fillStyle = COLOURS.casing;
+    ctx.strokeStyle = COLOURS.locked;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(t.x - t.w / 2, t.y - t.h / 2, t.w, t.h, t.h / 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = COLOURS.text;
+    ctx.fillText(t.text, t.x, t.y + 0.5);
   }
   // Bike shops: a white bike on a green tile.
   const tile = layers.names ? 8 : 7;
@@ -395,4 +518,5 @@ export function drawMap(ctx: CanvasRenderingContext2D, w: number, h: number, dpr
     ctx.stroke();
     ctx.fill();
   }
+  return tags;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { homeWorld, pathPose, roadById, routePath, WorldNav } from '@neutron/core';
-import { aheadLine, fitWorld, followRider, roadPart, toScreen } from '../src/views/map/draw.ts';
+import { homeWorld, isRoadOpen, pathPose, roadById, routePath, WorldNav, worldShops } from '@neutron/core';
+import { aheadLine, fitWorld, followRider, placeLabels, roadPart, toScreen } from '../src/views/map/draw.ts';
 
 const world = homeWorld();
 const length = (pts: { x: number; z: number }[]) => pts.slice(1).reduce((a, p, i) => a + Math.hypot(p.x - pts[i]!.x, p.z - pts[i]!.z), 0);
@@ -28,6 +28,30 @@ describe('map of the valley', () => {
       expect(ahead.x).toBeCloseTo(at.x, 6);
       expect(ahead.y).toBeCloseTo(at.y - 20, 6);
       expect(right.x).toBeCloseTo(at.x + 20, 6);
+    }
+  });
+
+  it('keeps price tags, place names and shops off each other', () => {
+    const ctx = { font: '', measureText: (t: string) => ({ width: t.length * 7.5 }) as TextMetrics };
+    // A new rider's map, which has the most tags there can be.
+    const prices = new Map(world.roads.filter((r) => !isRoadOpen(world, { unlocked: [], openAll: false }, r.id)).map((r) => [r.id, '🔒 155']));
+    const xs = world.roads.flatMap((r) => r.pts.map((p) => p.x));
+    const zs = world.roads.flatMap((r) => r.pts.map((p) => p.z));
+    const bounds = { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+    for (const [w, h] of [[346, 420], [834, 247], [834, 420], [915, 412], [412, 915]] as const) {
+      const v = fitWorld(bounds, w, h, 26);
+      const { names, tags } = placeLabels(ctx, w, h, world, v, { names: true, prices });
+      expect(tags.map((t) => t.road)).toEqual([...prices.keys()]);
+      expect(tags.length).toBeGreaterThan(5);
+      const shops = worldShops(world).map((s) => ({ text: s.name, ...toScreen(v, s), w: 16, h: 16 }));
+      const all = [...names, ...tags, ...shops];
+      all.forEach((a, i) => {
+        expect(Math.min(a.x - a.w / 2, a.y - a.h / 2, w - a.x - a.w / 2, h - a.y - a.h / 2), `${a.text} on the ${w}×${h} map`).toBeGreaterThanOrEqual(0);
+        for (const b of all.slice(i + 1)) {
+          const apart = Math.abs(a.x - b.x) >= (a.w + b.w) / 2 || Math.abs(a.y - b.y) >= (a.h + b.h) / 2;
+          expect(apart, `${a.text} and ${b.text} on the ${w}×${h} map`).toBe(true);
+        }
+      });
     }
   });
 
