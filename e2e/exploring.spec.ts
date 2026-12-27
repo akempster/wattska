@@ -42,3 +42,52 @@ test('locked roads: one course to start with, barred ways at junctions, and a se
   await page.goto('/#ride');
   await expect(page.locator('option[value="valley-river-2"]')).not.toContainText('🔒');
 });
+
+test("a road bought with the ride's own Gels waits for the ride, even if the app is reloaded first", async ({ page, request }) => {
+  await request.put('/api/exploration', { data: { openAll: false } });
+  await page.addInitScript(() => localStorage.setItem('neutron.e2e.simAsReal', '1'));
+  // As if this ride had earned enough for the road: the server refuses it until it has the ride.
+  const said: string[] = [];
+  let saved = false;
+  await page.route(/\/api\/exploration$/, async (r) => {
+    const v = await (await r.fetch()).json();
+    await r.fulfill({ json: { ...v, balance: 100, earned: 100 } });
+  });
+  await page.route('**/api/exploration/unlock', async (r) => {
+    said.push(saved ? 'yes' : 'no');
+    await r.fulfill(saved ? { json: {} } : { status: 409, json: { error: 'not enough to unlock this road' } });
+  });
+  await page.route(/\/api\/rides(\?|$)/, async (r) => {
+    if (r.request().method() !== 'POST') return r.continue();
+    const res = await r.fetch();
+    saved = true;
+    await r.fulfill({ response: res });
+  });
+  const unsent = () => page.evaluate(() => JSON.parse(localStorage.getItem('neutron.unlocks-unsent') ?? '[]') as string[]);
+
+  await page.goto('/#ride');
+  await page.getByRole('button', { name: 'Use simulator' }).click();
+  await page.getByRole('combobox').first().selectOption('free-neutron-valley');
+  await page.getByLabel('Village Cycles').check();
+  await page.getByRole('button', { name: 'Go to start line' }).click();
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  const on = page.locator('.junction-callout .way.on');
+  await expect(on).toContainText('Old drove');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(on).toContainText('Unlocks for');
+  await expect(page.getByText('Mill lane unlocked')).toBeVisible({ timeout: 40_000 }); // no fast-forward: that makes it a test ride
+  await expect.poll(() => said).toEqual(['no']);
+
+  await page.waitForTimeout(11_000); // a crash copy is kept every 10 s
+  await page.reload();
+  const save = page.getByRole('button', { name: 'Save it' });
+  await expect(save).toBeVisible();
+  await expect.poll(() => said.length).toBeGreaterThan(1);
+  await page.waitForTimeout(500);
+  expect(said).not.toContain('yes');
+  expect(await unsent()).toEqual(['mill-lane']);
+  await save.click();
+  await expect.poll(unsent).toEqual([]);
+  expect(said.at(-1)).toBe('yes');
+});

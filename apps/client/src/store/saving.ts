@@ -5,7 +5,8 @@ import { kv } from '../idb.ts';
 import { keepPlace, syncPlace, worldPlace } from './freeRide.ts';
 import { log } from './log.ts';
 import { rememberRide } from './rewards.ts';
-import { CRASH_COPY, DETAILS, detailsOf, sendRide, sendTestRide } from './sending.ts';
+import { CRASH_COPY, RIDE, UNFINISHED } from './rideKeys.ts';
+import { DETAILS, detailsOf, sendRide, sendTestRide } from './sending.ts';
 import { finished, type FinishedRide, recovery } from './state.ts';
 
 /** Store a finished ride in the crash copy's place, in one step. If this device can't, the crash copy stays. */
@@ -28,7 +29,7 @@ export async function saveRecord(record: RideRecord): Promise<void> {
   const hrPeak = peakHr(record.samples.map((s) => s.heartRateBpm));
   const details = detailsOf(record);
   const kept = Object.fromEntries(DETAILS.map((k) => [`pending-${k}:${record.id}`, details[k]]));
-  const stored = await store(record.id, { ...kept, [`pending-upload:${record.id}`]: fit });
+  const stored = await store(record.id, { ...kept, [RIDE + record.id]: fit });
   const fin: FinishedRide = { record, fit, upload: 'pending', ftpEstimate, hrPeak, unstored: !stored };
   finished.value = fin;
   await rememberRide(record).catch((e: Error) => log(`career not kept for offline: ${e.message}`));
@@ -70,9 +71,6 @@ export async function saveMarkerNotes(notes: Record<number, string>): Promise<vo
 }
 
 // ------------------------------------------------------------ rides cut short by a crash
-/** Unfinished rides, each until it's saved or discarded: the next ride's crash copy would overwrite the last one's. */
-const UNFINISHED = 'unfinished:';
-
 /** At the start: put a crash copy aside, and offer the oldest ride still to be decided on. */
 export async function findUnfinished(): Promise<void> {
   const active = await kv.get<RideRecord>(CRASH_COPY);

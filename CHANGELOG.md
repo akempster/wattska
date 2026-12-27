@@ -39,6 +39,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - **Reading old data (NEU-34):** it's all in one module now, with a rule in `docs/world.md` on when a change needs a new id and how long old forms are read. Settings a device kept from before setups existed (4 December) are no longer carried over.
 
 ### Fixed
+- **Roads unlocked on a ride stay unlocked:** a road paid for with Gels from the same ride could be locked again afterwards, with the Gels back. The server turns the road down until it has the ride, and the app gave up on it if it asked just as the ride ended, or after being reopened before the ride was sent. It now keeps the road until the ride is there.
 - **Far country no longer looks like snow (NEU-76):** the haze takes the colour of the sky just above the land. It showed most at Low quality, under a blue sky.
 - **Price tags no longer cover place names on the map (NEU-75):** a tag moves along its road to a clear spot, and tapping it there still offers the road. A place with a bike shop shows one name instead of two on top of each other.
 - **The rider stays in view on a sideways phone (NEU-74):** the ride's buttons sit at the two sides instead of across the bike and road, and the map moves up under the tiles. The difficulty has a background, and no button is less than 36 px high.

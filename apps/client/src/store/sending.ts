@@ -6,11 +6,9 @@ import { refreshExploration, rideGels } from './exploring.ts';
 import { ghostOffers } from './library.ts';
 import { log } from './log.ts';
 import { refreshCareer } from './rewards.ts';
+import { CRASH_COPY, RIDE, UNFINISHED } from './rideKeys.ts';
 import { checkServer } from './server.ts';
 import { finished, ride } from './state.ts';
-
-/** The ride under way, kept in case of a crash (rides.ts writes it every 10 s). */
-export const CRASH_COPY = 'active-ride';
 
 /** What goes to the server with a ride's file. Kept beside it, each under `pending-<name>:<id>`. */
 export type Details = Partial<Record<(typeof DETAILS)[number], string>>;
@@ -56,7 +54,6 @@ const LAST_RETRY_MS = 5 * 60_000;
 let retryMs = FIRST_RETRY_MS;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-const RIDE = 'pending-upload:';
 const TEST = 'pending-test:';
 const waitingKeys = async () => (await kv.keys().catch(() => [])).filter((k) => k.startsWith(RIDE) || k.startsWith(TEST));
 /** Finished, not on the server, and never stored here: only the summary on screen has it. */
@@ -112,7 +109,7 @@ export function keepSending(): void {
 // ------------------------------------------------------------ sending one
 /** The server has a ride this device couldn't store: its crash copy would only make a second one. */
 async function dropCrashCopy(): Promise<void> {
-  if (finished.value?.unstored && finished.value.upload === 'ok') await kv.change({}, [CRASH_COPY, `unfinished:${finished.value.record.id}`]);
+  if (finished.value?.unstored && finished.value.upload === 'ok') await kv.change({}, [CRASH_COPY, UNFINISHED + finished.value.record.id]);
 }
 
 async function keptDetails(id: string): Promise<Details> {

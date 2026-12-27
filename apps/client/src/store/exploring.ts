@@ -23,6 +23,7 @@ import { api } from '../api.ts';
 import { riderKey } from '../rider.ts';
 import { log } from './log.ts';
 import { stored } from './persist.ts';
+import { ridesKept } from './rideKeys.ts';
 import { finished, ride, routes } from './state.ts';
 
 // Which roads are unlocked, and the currency to unlock more. The server keeps it; this device
@@ -89,15 +90,17 @@ export async function refreshExploration(): Promise<void> {
     let v: ExplorationView;
     do {
       for (let road = next(); road; road = next()) {
+        // Asked first: the ride may reach the server while it's refusing, and then it's worth another go.
+        const unsaved = await rideUnsaved();
         if (!(await api.unlockRoad(road))) {
           // Bought with Gels from a ride that isn't saved yet: send it again once it is.
-          if (rideUnsaved()) break;
+          if (unsaved) break;
           log(`${road} could not be unlocked: not enough left`);
         }
         localStorage.setItem(UNSENT_KEY, JSON.stringify((stored<string[]>(UNSENT_KEY) ?? []).filter((r) => r !== road)));
       }
       v = await api.exploration();
-    } while (next() && !rideUnsaved()); // bought another meanwhile: this answer is already old
+    } while (next() && !(await rideUnsaved())); // bought another meanwhile: this answer is already old
     keepExploration(withUnsent(v));
   } catch {
     /* offline: the last known, sent next time */
@@ -106,10 +109,14 @@ export async function refreshExploration(): Promise<void> {
   }
 }
 
-/** A ride is under way, or saved here but not yet on the server: its Gels aren't counted there yet. */
-function rideUnsaved(): boolean {
+/**
+ * A ride is under way, being saved, waiting to be recovered or not yet on the server: its Gels aren't
+ * counted there yet. What's kept on the device covers the moment between a ride's end and its summary,
+ * and the app being closed or reloaded before the ride was sent.
+ */
+async function rideUnsaved(): Promise<boolean> {
   const e = ride.value;
-  return (!!e && e.state !== 'finished') || (!!finished.value && finished.value.upload !== 'ok');
+  return (!!e && e.state !== 'finished') || (!!finished.value && finished.value.upload !== 'ok') || (await ridesKept());
 }
 
 /** The server's view with roads bought here but not yet accepted there taken off, as they were when bought. */
@@ -145,7 +152,7 @@ export async function buyRoads(roads: string[]): Promise<string | null> {
   try {
     for (const road of roads) {
       if (!roadOpen(road) && !(await api.unlockRoad(road))) {
-        return `Not enough ${CURRENCY.many} for ${roadName(road)}${rideUnsaved() ? ' until the last ride is saved' : ''}.`;
+        return `Not enough ${CURRENCY.many} for ${roadName(road)}${(await rideUnsaved()) ? ' until the last ride is saved' : ''}.`;
       }
       log(`unlocked ${roadName(road)} from the map`);
     }
