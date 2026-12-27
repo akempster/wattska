@@ -29,7 +29,7 @@ import { Rain } from './rain.ts';
 import { turbineSites, turbines, type Turbines } from './turbines.ts';
 import { summitFlag, summitSpot, type SummitFlag } from './flag.ts';
 import { Birds } from './birds.ts';
-import { skyLook, skyPref, type SkyLook, type SkyPref } from './sky.ts';
+import { hazeColour, SKY_MID_AT, skyLook, skyPref, type SkyLook, type SkyPref } from './sky.ts';
 import { fieldBoundaries, type Boundaries } from './hedges.ts';
 import { fieldLife, type Fields } from './fields.ts';
 import { GroundShade } from './shade.ts';
@@ -615,7 +615,7 @@ export class ChaseScene {
     const ctx = cv.getContext('2d')!;
     const g = ctx.createLinearGradient(0, 0, 0, 256);
     g.addColorStop(0, l.skyTop);
-    g.addColorStop(0.55, l.skyMid);
+    g.addColorStop(SKY_MID_AT, l.skyMid);
     g.addColorStop(1, l.horizon);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 2, 256);
@@ -638,7 +638,7 @@ export class ChaseScene {
     this.hemi.intensity = l.hemiIntensity;
     this.renderer.toneMappingExposure = l.exposure;
     const fog = this.scene.fog as THREE.Fog;
-    fog.color.set(l.horizon);
+    fog.color.set(hazeColour(l));
     fog.near = l.fogNear;
     fog.far = this.fogFar * l.fogFarScale;
     this.skyTex?.dispose();
@@ -664,7 +664,7 @@ export class ChaseScene {
     this.backdrop.remove(this.hills);
     this.hills.geometry.dispose();
     (this.hills.material as THREE.Material | undefined)?.dispose?.();
-    this.hills = distantHills({ ...this.hillOpts, horizon: l.horizon, sun: { x: this.sunDir.x, z: this.sunDir.z } });
+    this.hills = distantHills({ ...this.hillOpts, horizon: hazeColour(l), sun: { x: this.sunDir.x, z: this.sunDir.z } });
     this.fine?.hills(this.hills);
     this.backdrop.add(this.hills);
   }

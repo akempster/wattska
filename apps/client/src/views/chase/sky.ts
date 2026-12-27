@@ -32,7 +32,7 @@ export interface SkyLook {
   hemiSky: string;
   hemiGround: string;
   hemiIntensity: number;
-  /** Sky gradient: top, middle, and the horizon (also the haze/fog colour). */
+  /** Sky gradient, from the top of the screen to the bottom. The land hides most of its lower half: see hazeColour. */
   skyTop: string;
   skyMid: string;
   horizon: string;
@@ -209,6 +209,19 @@ export function mixColour(a: string, b: string, t: number): string {
   const x = hex(a);
   const y = hex(b);
   return toHex(x.map((v, i) => v + (y[i]! - v) * t));
+}
+
+/** How far down the screen the sky gradient's middle colour is, and about where the sky meets the land. */
+export const SKY_MID_AT = 0.55;
+const LAND_AT = 0.48;
+
+/**
+ * The haze's colour: the sky's own where it meets the land, a little paler. The
+ * gradient's `horizon` is further down, behind the land, and as haze it made far
+ * country look like snow under a blue sky.
+ */
+export function hazeColour(l: Pick<SkyLook, 'skyTop' | 'skyMid' | 'horizon'>): string {
+  return mixColour(mixColour(l.skyTop, l.skyMid, LAND_AT / SKY_MID_AT), l.horizon, 0.15);
 }
 
 /** In between two looks. */

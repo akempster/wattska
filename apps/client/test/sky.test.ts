@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LOOKS, SKY_PREFS, autoLook, autoSky, lookAtHour, mixColour, skyLook, weathered } from '../src/views/chase/sky.ts';
+import { LOOKS, SKY_PREFS, autoLook, autoSky, hazeColour, lookAtHour, mixColour, skyLook, weathered } from '../src/views/chase/sky.ts';
 
 describe('sky looks', () => {
   it('has a look for every fixed choice', () => {
@@ -9,6 +9,16 @@ describe('sky looks', () => {
   it('mixes colours', () => {
     expect(mixColour('#000000', '#ffffff', 0.5)).toBe('#808080');
     expect(mixColour('#102030', '#102030', 0.3)).toBe('#102030');
+  });
+
+  it('gives far country the colour of the sky above it, so it never looks like snow', () => {
+    const rgb = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+    const looks = [...Object.values(LOOKS), ...Array.from({ length: 24 }, (_, h) => lookAtHour(h))];
+    for (const l of looks) {
+      // The sky as drawn where the land's edge usually is, a little above the middle of the screen.
+      const sky = rgb(mixColour(l.skyTop, l.skyMid, 0.45 / 0.55));
+      rgb(hazeColour(l)).forEach((v, i) => expect(Math.abs(v - sky[i]!)).toBeLessThan(40));
+    }
   });
 
   it('follows the time of day without jumps', () => {
