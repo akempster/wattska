@@ -4,6 +4,8 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-29
+
 ### Added
 - **HD: a computer draws the 3D for your phone, tablet or TV:** run `npm run domestique` on a computer with a big graphics card and an **HD** button appears on the ride and Watch screens. The computer follows the ride, draws it and sends the picture over the home network; the numbers and buttons stay the screen's own. It only draws while a screen is asking. If it goes away, the screen goes back to drawing its own 3D within seconds. See [docs/domestique.md](docs/domestique.md).
 - **Grand Tour 3D quality:** a level above Ultra, made for that computer: leafy trees and hedges, some turning to autumn, grass across the fields, dry-stone walls, windows, doors and roof tiles, clouds, wet roads in the rain, soft shade where things meet, and ghosts that glow. Auto never picks it, touch screens don't offer it, and its code is only downloaded when it's used. Low to Ultra look and run as before.
