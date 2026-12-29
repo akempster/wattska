@@ -1,11 +1,11 @@
-# Checks on every push to main (NEU-36): typecheck, unit tests and the client build, then the
+# Checks on every push to main, develop, and release and hotfix branches, and on pull requests (NEU-36): typecheck, unit tests and the client build, then the
 # end-to-end tests in a real browser. Runs in Gitea Actions, in plain Node containers, so it
 # needs nothing installed on the runner but Docker.
 name: Check
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop, 'release/**', 'hotfix/**']
   pull_request:
   workflow_dispatch:
 

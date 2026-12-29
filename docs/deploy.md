@@ -124,7 +124,7 @@ The app shows a banner if it and the server are on incompatible versions.
 ## Updates
 
 ```bash
-git pull                     # or check out a release tag: git checkout v0.2.0
+git pull                     # on main: the latest release. Or a particular one: git checkout v0.2.0
 cp -a "$NEUTRON_DATA" "$NEUTRON_DATA.pre-update-$(date +%F)"   # quick safety copy (optional)
 npm ci
 npm run docker:build

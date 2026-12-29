@@ -22,8 +22,10 @@ Where Neutron is heading, roughly in order. Plans change, and nothing here has a
 - **A second region**, joined to Neutron Valley by road, as the hub for the worlds beyond it.
 - **More worlds:** real kinds of country, such as high mountains, cobbles and coast, and a few that couldn't exist.
 - **Company on the road:** a bunch to ride with, and quests.
+- **Riding with friends:** an optional server that brings riders from different homes into the same world, in groups of friends or openly. Off unless you choose it, and sharing only what you choose.
 - **More screens:** the phone as a remote, and a Raspberry Pi by the bike.
 
-## Not planned
+## What won't change
 
-- A cloud service or a subscription. Neutron stays something you run yourself.
+- Neutron is something you run yourself, and riding never depends on anyone else's server.
+- Your rides stay on your own server unless you choose to share them.

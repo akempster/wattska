@@ -144,6 +144,8 @@ npm run e2e         # browser tests, using the installed Chrome
 | `apps/server` | The API, and storage as plain files |
 | `apps/client` | The app: Preact, with Three.js for the 3D |
 
+`main` holds released versions, and work happens on `develop`: start your branch from there. See [branches](docs/releasing.md#branches).
+
 Start with [docs/architecture.md](docs/architecture.md). Then: [protocol](docs/protocol.md) · [the world](docs/world.md) · [testing on a real trainer](docs/hardware-checklist.md) · [Android app](docs/native-android.md) · [versions and releases](docs/releasing.md) · [changelog](CHANGELOG.md).
 
 **Nothing personal goes in this repository:** no rider data, host names, addresses, tokens, device ids or real ride and trace files. Settings live in `.env` and data in the data folder, both ignored by git. Test data is made up.

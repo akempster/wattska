@@ -4,6 +4,19 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-29
+
+Riding feels closer to the road, and looks it. What's new, in short:
+- a much richer **3D view**, and **HD**, where a computer with a big graphics card draws it for your phone, tablet or TV;
+- **achievements, level-ups and personal bests** that pop up as you ride;
+- **optional logins**, so each rider has their own rides, career and Gels;
+- changing settings and devices **without ending the ride**, and joining two rides into one;
+- an optional link to **Nucleus**, a separate health and fitness app;
+- Neutron's **own FIT file code** in place of Garmin's kit;
+- many fixes to power bests, saved rides and how the hills reach the trainer.
+
+The app and the server need to be on the same version line: after updating the server, choose **Reload app** when the app offers it.
+
 ### Added
 - **HD: a computer draws the 3D for your phone, tablet or TV:** run `npm run domestique` on a computer with a big graphics card and an **HD** button appears on the ride and Watch screens. The computer follows the ride, draws it and sends the picture over the home network; the numbers and buttons stay the screen's own. It only draws while a screen is asking. If it goes away, the screen goes back to drawing its own 3D within seconds. See [docs/domestique.md](docs/domestique.md).
 - **Grand Tour 3D quality:** a level above Ultra, made for that computer: leafy trees and hedges, some turning to autumn, grass across the fields, dry-stone walls, windows, doors and roof tiles, clouds, wet roads in the rain, soft shade where things meet, and ghosts that glow. Auto never picks it, touch screens don't offer it, and its code is only downloaded when it's used. Low to Ultra look and run as before.
@@ -33,6 +46,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - **Draw time in the trace:** every 30 s the 3D log says how long a frame takes to draw and how much of the frame that is ("60 fps at High · draw 9.8 ms (59% of a frame)"). The frame rate alone stops at the screen's 60 fps, so it couldn't show how much room is left.
 
 ### Changed
+- **For developers (NEU-116):** `main` now holds released versions only, and finished work comes together on `develop`. `npm run release` makes a release branch, and `npm run release -- finish` merges and tags it. See [docs/releasing.md](docs/releasing.md#branches).
 - **Our own FIT file code (NEU-114):** rides are written and read without Garmin's kit, whose licence limits how the app could be shared. The files hold the same values as before, checked against Garmin's kit in the tests, and they open several times faster.
 - **Heart rate tile:** the zone is now the main figure, followed by bpm ("Z2.4 124 bpm"). Without a max heart rate in Settings it shows just bpm (NEU-57).
 - **3D quality minds the phone's heat:** on Auto it doesn't step up while Android says the phone is warm (thermal headroom 0.75 or more), and steps down a level when it's hot (0.9).
