@@ -46,7 +46,9 @@ So, when choosing the next version:
 
 `main` is what most people should run. `develop` works, but it's newer and less proven.
 
-Merge with `--no-ff`, so each piece of work stays visible as one. A small fix can go straight onto `develop`. When several people or tools share one checkout, leave it on `develop` and give each feature a folder of its own:
+**Every change is reviewed by the maintainer before it goes into `develop` or `main`**, small fixes included. Push it on a branch of its own, let the checks pass, and merge once it's approved. Anything added after the review is reviewed too.
+
+Merge with `--no-ff`, so each piece of work stays visible as one. When several people or tools share one checkout, leave it on `develop` and give each feature a folder of its own:
 ```bash
 git worktree add ../trainer-<name> -b feature/<name> develop
 ```
@@ -61,7 +63,7 @@ git worktree add ../trainer-<name> -b feature/<name> develop
    ```
    This makes the branch `release/X.Y.Z`, bumps every `package.json`, dates the changelog section and commits. It doesn't push.
 3. Push the branch as it tells you to. Try it, and commit any last fixes there.
-4. Once the checks pass:
+4. Once the checks pass and the maintainer has reviewed the branch:
    ```bash
    npm run release -- finish
    ```
