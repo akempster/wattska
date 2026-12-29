@@ -33,6 +33,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - **Draw time in the trace:** every 30 s the 3D log says how long a frame takes to draw and how much of the frame that is ("60 fps at High · draw 9.8 ms (59% of a frame)"). The frame rate alone stops at the screen's 60 fps, so it couldn't show how much room is left.
 
 ### Changed
+- **For developers (NEU-116):** `main` now holds released versions only, and finished work comes together on `develop`. `npm run release` makes a release branch, and `npm run release -- finish` merges and tags it. See [docs/releasing.md](docs/releasing.md#branches).
 - **Our own FIT file code (NEU-114):** rides are written and read without Garmin's kit, whose licence limits how the app could be shared. The files hold the same values as before, checked against Garmin's kit in the tests, and they open several times faster.
 - **Heart rate tile:** the zone is now the main figure, followed by bpm ("Z2.4 124 bpm"). Without a max heart rate in Settings it shows just bpm (NEU-57).
 - **3D quality minds the phone's heat:** on Auto it doesn't step up while Android says the phone is warm (thermal headroom 0.75 or more), and steps down a level when it's hot (0.9).

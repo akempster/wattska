@@ -34,25 +34,45 @@ So, when choosing the next version:
 - **minor** (0.2.x → 0.3.0): anything that breaks one of those while in 0.x (also new features);
 - **major**: the same after 1.0. 1.0 is the first release meant for other people to run.
 
+## Branches
+
+| Branch | Holds | Made from | Goes into |
+|---|---|---|---|
+| `main` | Released versions only, each one tagged | | |
+| `develop` | Finished work, on its way to the next release | | |
+| `feature/<name>` | One piece of work | `develop` | `develop` |
+| `release/<version>` | A version being got ready: only fixes and notes | `develop` | `main`, then `develop` |
+| `hotfix/<version>` | A fix that can't wait for the next release | `main` | `main`, then `develop` |
+
+`main` is what most people should run. `develop` works, but it's newer and less proven.
+
+Merge with `--no-ff`, so each piece of work stays visible as one. A small fix can go straight onto `develop`. When several people or tools share one checkout, leave it on `develop` and give each feature a folder of its own:
+```bash
+git worktree add ../trainer-<name> -b feature/<name> develop
+```
+
 ## Cutting a release
 
-1. Make sure `main` is clean and the tests pass: `npm test && npm run typecheck && npm run e2e`.
-2. Write the changes under `## [Unreleased]` in `CHANGELOG.md` and commit.
-3. Run one of:
+1. On an up-to-date `develop` with its checks green, make sure the changes are written under `## [Unreleased]` in `CHANGELOG.md`.
+2. Start the release with one of:
    ```bash
    npm run release -- patch
    npm run release -- minor
    ```
-   This bumps every `package.json`, dates the changelog section, commits `Release vX.Y.Z` and creates an annotated tag. It doesn't push.
-4. Push the commit and the tag:
+   This makes the branch `release/X.Y.Z`, bumps every `package.json`, dates the changelog section and commits. It doesn't push.
+3. Push the branch as it tells you to. Try it, and commit any last fixes there.
+4. Once the checks pass:
    ```bash
-   git push origin main --follow-tags
+   npm run release -- finish
    ```
-5. Deploy: on the server, `git pull`, `npm run docker:build`, `docker compose up -d`.
+   This merges the branch into `main`, tags that `vX.Y.Z`, and merges `main` back into `develop`, so that later builds count from the new version. It leaves you on `develop` and doesn't push: it prints the commands for that.
+5. Deploy: on the server, `git pull` on `main`, `npm run docker:build`, `docker compose up -d`.
+
+**A hotfix** goes the same way, from `main`: `git switch -c hotfix/X.Y.Z main`, fix it, write it in the changelog, then `npm run release -- patch` and carry on from step 3. Merging back into `develop` may need the changelog settled by hand.
 
 ## Checks on every push
 
-`.gitea/workflows/check.yml` runs in Gitea Actions on every push to `main` (and on pull requests, or by hand from the Actions tab):
+`.gitea/workflows/check.yml` runs in Gitea Actions on every push to `main`, `develop`, `release/...` and `hotfix/...`, and on pull requests. It can also be started by hand from the Actions tab:
 
 1. **check:** `npm ci`, typecheck, unit tests (`vitest run`) and the client build.
 2. **e2e:** if that passes, the Playwright tests in Playwright's own Chromium (`PW_CHANNEL=chromium`), about a minute.
