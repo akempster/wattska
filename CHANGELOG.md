@@ -4,6 +4,19 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-29
+
+Riding feels closer to the road, and looks it. What's new, in short:
+- a much richer **3D view**, and **HD**, where a computer with a big graphics card draws it for your phone, tablet or TV;
+- **achievements, level-ups and personal bests** that pop up as you ride;
+- **optional logins**, so each rider has their own rides, career and Gels;
+- changing settings and devices **without ending the ride**, and joining two rides into one;
+- an optional link to **Nucleus**, a separate health and fitness app;
+- Neutron's **own FIT file code** in place of Garmin's kit;
+- many fixes to power bests, saved rides and how the hills reach the trainer.
+
+The app and the server need to be on the same version line: after updating the server, choose **Reload app** when the app offers it.
+
 ### Added
 - **HD: a computer draws the 3D for your phone, tablet or TV:** run `npm run domestique` on a computer with a big graphics card and an **HD** button appears on the ride and Watch screens. The computer follows the ride, draws it and sends the picture over the home network; the numbers and buttons stay the screen's own. It only draws while a screen is asking. If it goes away, the screen goes back to drawing its own 3D within seconds. See [docs/domestique.md](docs/domestique.md).
 - **Grand Tour 3D quality:** a level above Ultra, made for that computer: leafy trees and hedges, some turning to autumn, grass across the fields, dry-stone walls, windows, doors and roof tiles, clouds, wet roads in the rain, soft shade where things meet, and ghosts that glow. Auto never picks it, touch screens don't offer it, and its code is only downloaded when it's used. Low to Ultra look and run as before.
