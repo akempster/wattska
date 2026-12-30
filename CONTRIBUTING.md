@@ -36,6 +36,17 @@ Use the [issue forms](https://github.com/akempster/wattska/issues/new/choose). F
 - **Match the code around yours,** and leave out unrelated reformatting: it makes a change hard to review.
 - **Trainers push back on real people.** Say what you tested on, and be careful with anything that changes how resistance is sent. [docs/hardware-checklist.md](docs/hardware-checklist.md) lists what to try.
 
+### Using AI
+
+You may use AI tools, but **you are responsible for everything you submit**, whoever or whatever wrote it.
+
+- **Know enough to judge it.** You need the technical knowledge to tell whether the change is correct, safe and right for Wattska. If you can't tell, open an issue describing the problem instead.
+- **Read, understand and test all of it** before you open the pull request. Be ready to explain any part in your own words: "the AI wrote it" isn't an answer to a review question.
+- **Check where it came from.** The rules above on other people's work and personal data apply to AI output too.
+- **Say so** in the pull request if AI wrote a substantial part of it.
+
+Pull requests that show no sign of this may be closed without a full review.
+
 ## The contributor agreement
 
 Before your first change can be merged, you agree to the [contributor agreement](CLA.md), by ticking a box in the pull request. In short:
