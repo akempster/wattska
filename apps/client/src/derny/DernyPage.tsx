@@ -1,7 +1,7 @@
 /**
  * The computer that does the heavy work: it follows the ride, draws the 3D view at the best
  * quality and sends the picture to whichever screens ask. It draws only while one does.
- * Usually run without a window, by scripts/domestique.mjs. See docs/domestique.md.
+ * Usually run without a window, by scripts/derny.mjs. See docs/derny.md.
  */
 import { useSignal } from '@preact/signals';
 import { useEffect, useMemo } from 'preact/hooks';
@@ -18,8 +18,8 @@ const UPDATE_MS = 60_000;
 const RETRY_MS = 5000;
 const START_OVER_MS = 60_000;
 
-export function DomestiquePage({ level }: { level: string | null }) {
-  /** `#domestique/high` and so on, for a computer that can't manage the best. */
+export function DernyPage({ level }: { level: string | null }) {
+  /** `#derny/high` and so on, for a computer that can't manage the best. */
   const quality = QUALITY_PREFS.find((q) => q.id === level)?.id ?? 'tour';
   const { f, view, standing, route, look } = useLiveRide();
   const pull = useMemo(() => new Pull(), []);
@@ -88,11 +88,11 @@ export function DomestiquePage({ level }: { level: string | null }) {
             : 'Getting the picture ready…';
   // For the script that runs this page, which has no window to show it in.
   useEffect(() => {
-    console.info('domestique:', says);
+    console.info('derny:', says);
   }, [says]);
 
   return (
-    <div class="domestique-page">
+    <div class="derny-page">
       {drawing && (
         <div class="draws" style={{ width: `${w / devicePixelRatio}px`, height: `${h / devicePixelRatio}px`, transform: `scale(${(wide.value * devicePixelRatio) / w})` }}>
           <ChaseView key={rideId} route={route!} source={view} standing={standing} look={look} quality={quality} onCanvas={(c) => pull.picture(c)} onFailed={() => (failed.value = true)} />

@@ -1,7 +1,7 @@
 /**
  * The fine level ("Grand Tour"): the same world as the others, with real foliage, grass across the
  * fields, stone, clouds, and light that glows and gathers in corners. For a computer with a big
- * graphics card, usually one drawing for another screen (see docs/domestique.md). scene.ts only
+ * graphics card, usually one drawing for another screen (see docs/derny.md). scene.ts only
  * knows this file, and only downloads it when the level is chosen.
  */
 import * as THREE from 'three';

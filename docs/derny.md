@@ -1,6 +1,6 @@
-# Domestique: high-quality 3D from another computer
+# Derny: high-quality 3D from another computer
 
-In a cycling team, a domestique does the hard work so the leader doesn't have to. Here it's a computer with a big graphics card: it follows your ride, draws the 3D view at **Grand Tour** quality, and sends the picture to the phone, tablet or TV you're looking at.
+A derny is the small motorbike that paces a rider on the track: it does the hard work up front, and the rider follows. Here it's a computer with a big graphics card: it follows your ride, draws the 3D view at **Grand Tour** quality, and sends the picture to the phone, tablet or TV you're looking at.
 
 The phone still runs the ride. Power, buttons, junctions and the route strip are its own, so they respond as quickly as ever. If the picture stops, it goes back to drawing its own 3D within seconds.
 
@@ -11,7 +11,7 @@ You need Node 24 or later, a copy of this repository, and Chrome or Chromium on 
 1. On that computer, with your Neutron server's address:
 
    ```bash
-   npm run domestique -- https://neutron.home.example.org
+   npm run derny -- https://neutron.home.example.org
    ```
 
    It opens no window. It prints `Ready. Waiting for a ride.`
@@ -28,19 +28,19 @@ The corner shows the size and frame rate, for example `HD 1920×1080 · 60 fps`.
 | `NEUTRON_URL` | The server's address, in place of the argument |
 | `CHROME` | The browser to use |
 
-**With [logins](logins.md) on**, it draws for the home rider unless it's signed in. To draw for someone else, run it once with `--window`, sign in, and close it. It keeps its own Chrome profile in `~/.cache/neutron-domestique`.
+**With [logins](logins.md) on**, it draws for the home rider unless it's signed in. To draw for someone else, run it once with `--window`, sign in, and close it. It keeps its own Chrome profile in `~/.cache/neutron-derny`.
 
-**To start it with the computer** (Linux, systemd), save this as `~/.config/systemd/user/neutron-domestique.service`, then run `systemctl --user enable --now neutron-domestique`:
+**To start it with the computer** (Linux, systemd), save this as `~/.config/systemd/user/neutron-derny.service`, then run `systemctl --user enable --now neutron-derny`:
 
 ```ini
 [Unit]
-Description=Neutron domestique
+Description=Neutron derny
 After=graphical-session.target
 
 [Service]
 WorkingDirectory=%h/neutron
 Environment=NEUTRON_URL=https://neutron.home.example.org
-ExecStart=/usr/bin/node scripts/domestique.mjs
+ExecStart=/usr/bin/node scripts/derny.mjs
 Restart=on-failure
 
 [Install]
@@ -55,4 +55,4 @@ WantedBy=graphical-session.target
 
 ## How it works
 
-The `#domestique` page follows the [live ride](protocol.md#live-relay) as the Watch page does, draws it on a canvas, and offers that to each screen over WebRTC. The server passes on the few messages that set it up ([protocol.md](protocol.md#domestique)). The picture is never larger than 1920×1080's worth of pixels: above that, even a fast graphics card's encoder falls below 60 fps.
+The `#derny` page follows the [live ride](protocol.md#live-relay) as the Watch page does, draws it on a canvas, and offers that to each screen over WebRTC. The server passes on the few messages that set it up ([protocol.md](protocol.md#derny)). The picture is never larger than 1920×1080's worth of pixels: above that, even a fast graphics card's encoder falls below 60 fps.

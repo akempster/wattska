@@ -7,6 +7,12 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ### Added
 - **A licence (NEU-115):** Neutron is now under the [GNU Affero General Public License, version 3](LICENSE). The licences of the libraries it uses come with the app, at `/third-party-licences.txt`.
 
+### Changed
+- **The domestique is now the derny (NEU-122):** the computer that draws HD for other screens has a shorter name, after the motorbike that paces riders on the track. Other cycling apps are already called Domestique. If you use it:
+  - start it with `npm run derny`, and change `scripts/domestique.mjs` to `scripts/derny.mjs` if it starts with the computer;
+  - choose **HD** again on each screen;
+  - if you signed in on it, sign in again with `--window`. The old browser profile, `~/.cache/neutron-domestique`, can be deleted.
+
 ## [0.3.0] - 2026-12-29
 
 Riding feels closer to the road, and looks it. What's new, in short:
@@ -21,7 +27,7 @@ Riding feels closer to the road, and looks it. What's new, in short:
 The app and the server need to be on the same version line: after updating the server, choose **Reload app** when the app offers it.
 
 ### Added
-- **HD: a computer draws the 3D for your phone, tablet or TV:** run `npm run domestique` on a computer with a big graphics card and an **HD** button appears on the ride and Watch screens. The computer follows the ride, draws it and sends the picture over the home network; the numbers and buttons stay the screen's own. It only draws while a screen is asking. If it goes away, the screen goes back to drawing its own 3D within seconds. See [docs/domestique.md](docs/domestique.md).
+- **HD: a computer draws the 3D for your phone, tablet or TV:** run `npm run domestique` on a computer with a big graphics card and an **HD** button appears on the ride and Watch screens. The computer follows the ride, draws it and sends the picture over the home network; the numbers and buttons stay the screen's own. It only draws while a screen is asking. If it goes away, the screen goes back to drawing its own 3D within seconds. See [docs/derny.md](docs/derny.md).
 - **Grand Tour 3D quality:** a level above Ultra, made for that computer: leafy trees and hedges, some turning to autumn, grass across the fields, dry-stone walls, windows, doors and roof tiles, clouds, wet roads in the rain, soft shade where things meet, and ghosts that glow. Auto never picks it, touch screens don't offer it, and its code is only downloaded when it's used. Low to Ultra look and run as before.
 - **3D shadows (NEU-46):** the sun's shadows are crisp where they start and softer further out, as real ones are. At Ultra, trees, hedges, animals and buildings up the road cast shadows too, out to 250 m; before, there were none past about 45 m. It takes less work to draw than before.
 - **3D water (NEU-48):** the sea, the river and the tarn reflect the sky, ripple with the wind and glint in the sun, and waves break along the beaches. The colours follow the time of day and the weather. At every quality level.

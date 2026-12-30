@@ -36,8 +36,8 @@ import {
   updateActiveSetup,
 } from '../../store.ts';
 import { WorkoutChart } from '../../views/Charts.tsx';
-import { domestiqueHere, setWantsDomestique, wantsDomestique } from '../../domestique/follow.ts';
-import { DomestiqueView, useFollow } from '../../domestique/DomestiqueView.tsx';
+import { dernyHere, setWantsDerny, wantsDerny } from '../../derny/follow.ts';
+import { DernyView, useFollow } from '../../derny/DernyView.tsx';
 import { ChaseView } from '../../views/ChaseView.tsx';
 import { Hud, shifting } from '../../views/Hud.tsx';
 import { ProfileView } from '../../views/ProfileView.tsx';
@@ -229,8 +229,8 @@ export function RideScene({
   return (
     <>
       {route &&
-        (view === 'chase' && wantsDomestique.value && follow ? (
-          <DomestiqueView follow={follow} route={route} source={source} standing={standing} look={look} />
+        (view === 'chase' && wantsDerny.value && follow ? (
+          <DernyView follow={follow} route={route} source={source} standing={standing} look={look} />
         ) : view === 'chase' ? (
           <ChaseView route={route} source={source} standing={standing} look={look} />
         ) : (
@@ -266,14 +266,14 @@ export function ViewToggle({ view, set }: { view: ViewId; set: (v: ViewId) => vo
   );
 }
 
-/** Have the 3D view drawn by the domestique (a computer with a big graphics card), when there is one. */
-export function DomestiqueToggle({ view }: { view: ViewId }) {
-  const on = wantsDomestique.value;
-  if (view !== 'chase' || !domestiqueHere.value) return null;
+/** Have the 3D view drawn by the derny (a computer with a big graphics card), when there is one. */
+export function DernyToggle({ view }: { view: ViewId }) {
+  const on = wantsDerny.value;
+  if (view !== 'chase' || !dernyHere.value) return null;
   return (
     <button
       class={`small${on ? ' on' : ''}`}
-      onClick={() => setWantsDomestique(!on)}
+      onClick={() => setWantsDerny(!on)}
       title={on ? 'Drawn by another computer. Tap to draw it on this device' : 'Have another computer draw it, in more detail'}
       aria-pressed={on}
     >
@@ -323,7 +323,7 @@ export function Riding({ go }: { go: (page: string) => void }) {
       <div class={`ride-controls${activeSetup.value.view === 'chase' ? '' : ' flat'}`}>
         <div class="rc-group">
           <ViewToggle view={activeSetup.value.view} set={(view) => updateActiveSetup({ view })} />
-          <DomestiqueToggle view={activeSetup.value.view} />
+          <DernyToggle view={activeSetup.value.view} />
           {activeSetup.value.view === 'chase' && eng.mode === 'sim' && (
             <button
               class={`small${eng.racingLine ? ' on' : ''}`}

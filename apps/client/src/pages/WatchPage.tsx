@@ -3,7 +3,7 @@ import { useEffect } from 'preact/hooks';
 import type { ViewId } from '@neutron/core';
 import { ride } from '../store.ts';
 import { STALE_MS, useLiveRide } from './liveRide.ts';
-import { DomestiqueToggle, RideScene, ViewToggle } from './RidePage.tsx';
+import { DernyToggle, RideScene, ViewToggle } from './RidePage.tsx';
 
 /** True while a watched ride fills the screen, so the app hides its nav bar. */
 export const watchingLive = signal(false);
@@ -91,7 +91,7 @@ export function WatchPage() {
             localStorage.setItem('neutron.watchView', v);
           }}
         />
-        <DomestiqueToggle view={watchView.value} />
+        <DernyToggle view={watchView.value} />
         {f.snap.state === 'ready' && <span class="pill">On the start line</span>}
         {f.snap.state === 'paused' && <span class="pill">Paused</span>}
         <button

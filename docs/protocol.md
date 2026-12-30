@@ -70,14 +70,14 @@ The riding client sends its ride to the server so other screens can watch it (th
 
 Watchers should time frames by when they arrive, not by `snap.t` (the sender's clock can differ), and move the rider on at `speedMs` between frames (`extrapolateSnapshot`).
 
-## Domestique
+## Derny
 
-A computer that draws the 3D view for other screens ([domestique.md](domestique.md)). The server only introduces the two; the video (WebRTC, H.264 where possible) goes straight between them. Each rider has their own domestique, like the live ride.
+A computer that draws the 3D view for other screens ([derny.md](derny.md)). The server only introduces the two; the video (WebRTC, H.264 where possible) goes straight between them. Each rider has their own derny, like the live ride.
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /api/domestique` | `{here, screens}`: whether there is one, and how many screens are listening |
-| `GET /api/domestique/stream?role=domestique` or `role=screen` | Server-Sent Events. `hello {id}` first; `domestique {here}` to screens when one comes or goes; `signal {from, data}`; `gone {from}` to the domestique when a screen leaves; `relieved` when another domestique takes over |
-| `POST /api/domestique/signal` | `{from, to, data}`. A screen's always go to the domestique. `204`, `400` if it isn't a signal, `404` if nobody's there |
+| `GET /api/derny` | `{here, screens}`: whether there is one, and how many screens are listening |
+| `GET /api/derny/stream?role=derny` or `role=screen` | Server-Sent Events. `hello {id}` first; `derny {here}` to screens when one comes or goes; `signal {from, data}`; `gone {from}` to the derny when a screen leaves; `relieved` when another derny takes over |
+| `POST /api/derny/signal` | `{from, to, data}`. A screen's always go to the derny. `204`, `400` if it isn't a signal, `404` if nobody's there |
 
-The `data` (`Say` in `apps/client/src/domestique/signal.ts`): a screen asks with its size in pixels, the domestique offers, the screen answers. When the picture changes size (a phone is turned) it offers again. The offer and the answer carry all their addresses, so nothing follows them.
+The `data` (`Say` in `apps/client/src/derny/signal.ts`): a screen asks with its size in pixels, the derny offers, the screen answers. When the picture changes size (a phone is turned) it offers again. The offer and the answer carry all their addresses, so nothing follows them.
