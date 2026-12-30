@@ -25,7 +25,7 @@ export interface AccountList {
   invites: AccountInvite[];
 }
 
-/** The same rules as Nucleus. */
+/** The same rules as OwnHub. */
 export const MIN_PASSWORD = 12;
 const MAX_PASSWORD = 256;
 

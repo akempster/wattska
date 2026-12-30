@@ -4,7 +4,7 @@ import { BUILD } from '../build.ts';
 import { api } from '../api.ts';
 import { AccountCard } from '../views/Account.tsx';
 import { MaxHrOffer } from '../views/MaxHrOffer.tsx';
-import { NucleusCard } from '../views/NucleusCard.tsx';
+import { OwnHubCard } from '../views/OwnHubCard.tsx';
 import { QUALITY_PREFS, qualityPref, setQualityPref, type QualityPref } from '../views/chase/quality.ts';
 import { SKY_PREFS, setSkyPref, skyPref, type SkyPref } from '../views/chase/sky.ts';
 import { shell } from '@neutron/devices';
@@ -205,7 +205,7 @@ function ExploringCard({ focus }: { focus: boolean }) {
 }
 
 export function SettingsPage({ section }: { section?: string | null }) {
-  // Only what is changed here is kept apart: the rest follows the profile, which Nucleus or another device may update.
+  // Only what is changed here is kept apart: the rest follows the profile, which OwnHub or another device may update.
   const edits = useSignal<Partial<RiderProfile>>({});
   const saved = useSignal<string | null>(null);
   const p: RiderProfile = { ...profile.value, ...edits.value };
@@ -315,7 +315,7 @@ export function SettingsPage({ section }: { section?: string | null }) {
       <StandUpSettingsCard />
       <ControlsCard />
       <AccountCard focus={section === 'account'} />
-      <NucleusCard />
+      <OwnHubCard />
       <AboutCard focus={section === 'about'} />
     </div>
   );

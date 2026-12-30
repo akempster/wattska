@@ -184,7 +184,7 @@ details.
 
 Optional: accounts for more than one rider. See [logins.md](logins.md).
 
-Optional: share rides, weight and FTP with Nucleus. See [nucleus.md](nucleus.md).
+Optional: share rides, weight and FTP with OwnHub. See [ownhub.md](ownhub.md).
 
 Optional: the live ride as Home Assistant sensors over MQTT. See [home-assistant.md](home-assistant.md).
 

@@ -1,16 +1,17 @@
 /**
- * The link to Nucleus, a separate self-hosted health hub (docs/nucleus.md). Optional: without it nothing here runs.
- * This server is the client and Nucleus never calls it. Finished rides go to Nucleus; weight, FTP and max heart
+ * The link to OwnHub, a separate self-hosted app for goals, health and planning (docs/ownhub.md). Optional: without it nothing here runs.
+ * This server is the client and OwnHub never calls it. Finished rides go to OwnHub; weight, FTP and max heart
  * rate go both ways, each with the time it was set, and the newest wins.
  *
- * What to send is worked out by comparing the ride index with what Nucleus has taken, so older rides, new ones,
+ * What to send is worked out by comparing the ride index with what OwnHub has taken, so older rides, new ones,
  * joins, splits and retries are all the same case.
  */
-import { DEFAULT_PROFILE, normaliseProfile, type NucleusStatus, type RiderProfile } from '@neutron/core';
+import { access, rename } from 'node:fs/promises';
+import { DEFAULT_PROFILE, normaliseProfile, type OwnHubStatus, type RiderProfile } from '@neutron/core';
 import { type RideIndex, type RideIndexEntry, withParts } from './rideIndex.ts';
 import type { Store } from './store.ts';
 
-// Nucleus's sync API, version 1 (packages/contract in its repo).
+// OwnHub's sync API, version 1 (packages/contract in its repo).
 const API_VERSION = 1;
 type ValueType = 'weight' | 'ftp' | 'maxHr';
 interface DatedValue {
@@ -23,12 +24,16 @@ interface RemoteProfile {
   values: Partial<Record<ValueType, DatedValue | null>>;
 }
 
-/** The profile fields shared with Nucleus. */
+/** The profile fields shared with OwnHub. */
 const FIELDS = { weight: 'riderMassKg', ftp: 'ftpW', maxHr: 'maxHrBpm' } as const satisfies Record<ValueType, keyof RiderProfile>;
 const TYPES = Object.keys(FIELDS) as ValueType[];
 const SHARED: ReadonlySet<string> = new Set(Object.values(FIELDS));
 
-const FILE = 'nucleus.json';
+const FILE = 'ownhub.json';
+/** OwnHub was called Nucleus until December 2026: links made then carry on, and one not yet renamed is still OwnHub. */
+const OLD_FILE = 'nucleus.json';
+const APPS: readonly unknown[] = ['ownhub', 'nucleus'];
+const TOKEN = /^(own|nuc)_[\w-]{20,100}$/;
 const INTERVAL_MS = 5 * 60_000;
 /** After a failure, try again this soon; then at the usual interval. */
 const RETRY_MS = [15_000, 60_000];
@@ -43,22 +48,22 @@ interface Saved {
   linkedAt: string;
   /** When each shared value in the profile was set, as far as is known. */
   at: Partial<Record<ValueType, string>>;
-  /** Values set here that Nucleus hasn't taken yet. */
+  /** Values set here that OwnHub hasn't taken yet. */
   edits: (DatedValue & { type: ValueType })[];
-  /** Rides Nucleus has, by sha256, with the rides each was joined from. */
+  /** Rides OwnHub has, by sha256, with the rides each was joined from. */
   sent: Record<string, { parts?: string[] }>;
-  /** Rides (sha256) and values Nucleus will never take, and why. */
+  /** Rides (sha256) and values OwnHub will never take, and why. */
   refused: Record<string, string>;
   lastSyncAt?: string;
 }
 
-export interface NucleusOptions {
+export interface OwnHubOptions {
   fetch?: typeof fetch;
   intervalMs?: number;
 }
 
-/** Something to tell the rider. `status`: what Nucleus answered, 0 if it didn't. */
-export class NucleusError extends Error {
+/** Something to tell the rider. `status`: what OwnHub answered, 0 if it didn't. */
+export class OwnHubError extends Error {
   readonly status: number;
   constructor(message: string, status = 0) {
     super(message);
@@ -67,21 +72,34 @@ export class NucleusError extends Error {
 }
 
 /** The address as an origin, or why it can't be used. The token goes to it, so it must be encrypted unless it stays on this machine. */
-export function nucleusUrl(raw: unknown): string {
+export function ownhubUrl(raw: unknown): string {
   let u: URL;
   try {
     u = new URL(String(raw).trim());
   } catch {
-    throw new NucleusError('that isn’t a web address (it should look like https://nucleus.example.org)');
+    throw new OwnHubError('that isn’t a web address (it should look like https://ownhub.example.org)');
   }
   // One-word names are containers on the same Docker network.
   const local = u.hostname === '127.0.0.1' || u.hostname === '[::1]' || u.hostname === 'host.docker.internal' || !u.hostname.includes('.');
-  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) throw new NucleusError('the address must start with https://');
-  if (u.username || u.password) throw new NucleusError('leave the user name and password out of the address');
+  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) throw new OwnHubError('the address must start with https://');
+  if (u.username || u.password) throw new OwnHubError('leave the user name and password out of the address');
   return u.origin;
 }
 
-export class NucleusLink {
+/** Whether there is a link saved in this folder. */
+export async function isLinked(store: Store): Promise<boolean> {
+  for (const f of [FILE, OLD_FILE]) {
+    try {
+      await access(store.path(f));
+      return true;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+    }
+  }
+  return false;
+}
+
+export class OwnHubLink {
   readonly #store: Store;
   readonly #ix: RideIndex;
   readonly #log: { info(m: string): void; warn(m: string): void };
@@ -97,7 +115,7 @@ export class NucleusLink {
   #closed = false;
   #turn: Promise<unknown> = Promise.resolve();
 
-  constructor(store: Store, ix: RideIndex, log: { info(m: string): void; warn(m: string): void }, opts: NucleusOptions = {}) {
+  constructor(store: Store, ix: RideIndex, log: { info(m: string): void; warn(m: string): void }, opts: OwnHubOptions = {}) {
     this.#store = store;
     this.#ix = ix;
     this.#log = log;
@@ -107,6 +125,10 @@ export class NucleusLink {
 
   async open(): Promise<void> {
     this.#saved = await this.#store.readJson<Saved | null>(FILE, null);
+    if (!this.#saved) {
+      this.#saved = await this.#store.readJson<Saved | null>(OLD_FILE, null);
+      if (this.#saved) await rename(this.#store.path(OLD_FILE), this.#store.path(FILE)); // it keeps its private mode
+    }
     if (this.#saved) this.poke();
   }
 
@@ -129,12 +151,12 @@ export class NucleusLink {
 
   // ------------------------------------------------------------ linking
   async link(rawUrl: unknown, token: unknown): Promise<void> {
-    const url = nucleusUrl(rawUrl);
-    if (typeof token !== 'string' || !/^nuc_[\w-]{20,100}$/.test(token.trim())) throw new NucleusError('that isn’t a Nucleus token (they start with nuc_)');
+    const url = ownhubUrl(rawUrl);
+    if (typeof token !== 'string' || !TOKEN.test(token.trim())) throw new OwnHubError('that isn’t an OwnHub token (they start with own_ or nuc_)');
     const t = token.trim();
     const v = (await this.#call(url, null, '/api/sync/version')) as { app?: unknown; versions?: unknown };
-    if (v?.app !== 'nucleus' || !Array.isArray(v.versions)) throw new NucleusError('there’s no Nucleus at that address');
-    if (!v.versions.includes(API_VERSION)) throw new NucleusError('that Nucleus speaks a different version; update it or neutron');
+    if (!APPS.includes(v?.app) || !Array.isArray(v.versions)) throw new OwnHubError('there’s no OwnHub at that address');
+    if (!v.versions.includes(API_VERSION)) throw new OwnHubError('that OwnHub speaks a different version; update it or neutron');
     const remote = (await this.#call(url, t, '/api/sync/v1/profile')) as RemoteProfile;
     await this.#running;
     await this.#inTurn(async () => {
@@ -142,7 +164,7 @@ export class NucleusLink {
       const p = normaliseProfile(stored);
       const now = new Date().toISOString();
       const s: Saved = { url, token: t, user: String(remote.user), scopes: remote.scopes, linkedAt: now, at: {}, edits: [], sent: {}, refused: {} };
-      // Where both have a value, Nucleus's is dated and ours isn't, so Nucleus's wins. Where it has none, give it ours.
+      // Where both have a value, OwnHub's is dated and ours isn't, so OwnHub's wins. Where it has none, give it ours.
       for (const type of TYPES) {
         const mine = p[FIELDS[type]];
         const placeholder = !stored || (type === 'weight' && mine === DEFAULT_PROFILE.riderMassKg);
@@ -157,7 +179,7 @@ export class NucleusLink {
     });
     this.#lastError = null;
     this.#failures = 0;
-    this.#log.info('nucleus: linked');
+    this.#log.info('ownhub: linked');
     this.poke();
   }
 
@@ -168,10 +190,10 @@ export class NucleusLink {
     await this.#running;
     this.#lastError = null;
     if (s) await this.#store.remove(FILE);
-    this.#log.info('nucleus: unlinked');
+    this.#log.info('ownhub: unlinked');
   }
 
-  async status(): Promise<NucleusStatus> {
+  async status(): Promise<OwnHubStatus> {
     const s = this.#saved;
     if (!s) return { linked: false };
     const refused = Object.keys(s.refused).length;
@@ -193,7 +215,7 @@ export class NucleusLink {
   // ------------------------------------------------------------ the profile
   /**
    * Saves the profile a device sent. Devices send the whole profile, and theirs may hold an older weight than one
-   * just fetched from Nucleus, so while linked a shared value only counts if the device says the rider changed it.
+   * just fetched from OwnHub, so while linked a shared value only counts if the device says the rider changed it.
    * `mine`: false for someone signed out, whose weight is used here but isn't the owner's to pass on.
    */
   saveProfile(body: unknown, changed: readonly string[] | null, mine = true): Promise<RiderProfile> {
@@ -209,7 +231,7 @@ export class NucleusLink {
             (p as Record<typeof f, number | undefined>)[f] = stored[f];
           } else if (mine && p[f] !== stored[f]) {
             s.at[type] = now;
-            // Cleared here: nothing to send, and Nucleus's older value stays out.
+            // Cleared here: nothing to send, and OwnHub's older value stays out.
             if (p[f] != null) s.edits.push({ type, value: p[f]!, at: now });
           }
         }
@@ -221,7 +243,7 @@ export class NucleusLink {
     });
   }
 
-  /** The newest values from Nucleus, waiting for them only briefly: for a device about to ride. */
+  /** The newest values from OwnHub, waiting for them only briefly: for a device about to ride. */
   async fresh(waitMs = 1500): Promise<void> {
     const s = this.#saved;
     if (!s || this.#closed || Date.now() - this.#pulledAt < 15_000) return;
@@ -245,13 +267,13 @@ export class NucleusLink {
     this.#running = this.#sync(s)
       .then(
         () => {
-          if (this.#lastError) this.#log.info('nucleus: working again');
+          if (this.#lastError) this.#log.info('ownhub: working again');
           this.#lastError = null;
           this.#failures = 0;
         },
         (e: Error) => {
           if (this.#saved !== s) return;
-          if (this.#lastError !== e.message) this.#log.warn(`nucleus: ${e.message}`);
+          if (this.#lastError !== e.message) this.#log.warn(`ownhub: ${e.message}`);
           this.#lastError = e.message;
           this.#failures++;
         },
@@ -279,7 +301,7 @@ export class NucleusLink {
 
   async #sync(s: Saved): Promise<void> {
     const { scopes } = await this.#pull(s);
-    // A value for something switched off in Nucleus waits, without holding up the rest.
+    // A value for something switched off in OwnHub waits, without holding up the rest.
     let held: Error | null = null;
     for (const e of [...s.edits]) {
       if (this.#saved !== s || this.#closed) return;
@@ -288,7 +310,7 @@ export class NucleusLink {
         try {
           refused = await this.#post(s, '/api/sync/v1/values', JSON.stringify(e), 'application/json');
         } catch (err) {
-          if (!(err instanceof NucleusError && err.status === 409)) throw err;
+          if (!(err instanceof OwnHubError && err.status === 409)) throw err;
           held = err;
           continue;
         }
@@ -330,7 +352,7 @@ export class NucleusLink {
     await this.#save(s);
   }
 
-  /** Rides Nucleus should have and doesn't, newest first. False starts stay here, and so do rides that may be someone else's. */
+  /** Rides OwnHub should have and doesn't, newest first. False starts stay here, and so do rides that may be someone else's. */
   async #unsent(s: Saved): Promise<RideIndexEntry[]> {
     return (await this.#ix.countedRides()).filter((r) => !r.signedOut && !s.sent[r.sha256] && !s.refused[r.sha256]);
   }
@@ -374,7 +396,7 @@ export class NucleusLink {
       await this.#call(s.url, s.token, path, { method: 'POST', body, headers: { 'content-type': type } });
       return null;
     } catch (e) {
-      if (e instanceof NucleusError && (e.status === 422 || e.status === 413)) return e.message;
+      if (e instanceof OwnHubError && (e.status === 422 || e.status === 413)) return e.message;
       throw e;
     }
   }
@@ -389,13 +411,13 @@ export class NucleusLink {
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch {
-      throw new NucleusError('Nucleus can’t be reached');
+      throw new OwnHubError('OwnHub can’t be reached');
     }
     const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
     if (res.ok) return body;
-    if (res.status === 401) throw new NucleusError('Nucleus doesn’t accept the token; make a new one and link again', 401);
+    if (res.status === 401) throw new OwnHubError('OwnHub doesn’t accept the token; make a new one and link again', 401);
     const said = typeof body?.error === 'string' ? body.error.slice(0, 200) : `error ${res.status}`;
-    throw new NucleusError(`Nucleus says: ${said}`, res.status);
+    throw new OwnHubError(`OwnHub says: ${said}`, res.status);
   }
 
   #save(s: Saved | null = this.#saved): Promise<void> {
