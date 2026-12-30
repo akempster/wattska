@@ -81,3 +81,26 @@ git worktree add ../trainer-<name> -b feature/<name> develop
 3. **passed:** green only if both are. This is the one for branch protection to require.
 
 `.gitea/workflows/check.yml` does the first two on a Gitea server, in plain `node:24-bookworm` containers: it needs Docker, and a runner registered for the repo's owner with the `ubuntu-latest` label. Keep the two files in step. Before deploying, check the commit's status is green.
+
+## Gitea and GitHub
+
+[GitHub](https://github.com/akempster/wattska) is the public home of the code, for issues and pull requests. The maintainer works on a private Gitea server, and `.gitea/workflows/github.yml` sends `main`, `develop` and the `v…` tags on to GitHub after each push. **Any other branch stays on Gitea.**
+
+It only ever goes that way, so **nothing is merged on GitHub itself**: that would leave GitHub ahead, and the next push from Gitea would be refused. To take in a pull request:
+
+```bash
+git fetch https://github.com/akempster/wattska.git pull/<number>/head:pr/<number>
+git switch develop
+git merge --no-ff pr/<number>    # once it's reviewed and its checks are green
+git push origin develop
+```
+
+GitHub marks the pull request as merged when the commits arrive.
+
+**Setting it up**, once:
+
+1. Make a key pair for this and nothing else: `ssh-keygen -t ed25519 -N '' -C 'gitea to github' -f mirror-key`.
+2. On GitHub, under the repository's Settings → Deploy keys, add `mirror-key.pub` with **Allow write access**. The key works for that one repository.
+3. On Gitea, under the repository's Settings → Actions, add the secret `MIRROR_KEY` with the contents of `mirror-key`, and the variable `MIRROR_TO` with `git@github.com:akempster/wattska.git`.
+4. Delete both key files.
+5. If GitHub's branch rules protect `main` and `develop`, let deploy keys bypass them.
