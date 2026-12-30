@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 
 // As scripts/derny.mjs does: give the real address, not a made-up name to look up.
@@ -28,6 +29,11 @@ test('another computer draws the 3D view, and this one takes over if it goes', a
   await expect(page.locator('.chase-gl')).toHaveCount(0);
   expect(await page.locator('video').evaluate((v: HTMLVideoElement) => v.videoWidth / v.videoHeight / (v.clientWidth / v.clientHeight))).toBeCloseTo(1, 1);
   await expect(derny.getByRole('status')).toHaveText(/^Sending .* to 1 screen/, { timeout: 15_000 });
+
+  // How it's arriving goes in the ride's trace.
+  await expect
+    .poll(() => page.evaluate(async (at) => ((await import(at)) as typeof import('../packages/devices/src/index.ts')).tracer.export().entries.filter((e) => e.dev === 'hd').map((e) => e.msg).join('\n'), `/@fs${resolve('packages/devices/src/index.ts')}`), { timeout: 20_000 })
+    .toMatch(/drawn by the derny[^]*fps received [1-9]\d* decoded [1-9]\d* shown [1-9][^]*round trip \d+ ms/);
 
   // Turned on its side and back: each time a fresh video of the new shape, as a phone's player may not follow a change within one.
   const track = () => page.locator('video').evaluate((v: HTMLVideoElement) => (v.srcObject as MediaStream | null)?.getTracks()[0]?.id);
