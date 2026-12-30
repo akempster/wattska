@@ -4,6 +4,8 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-30
+
 ### Added
 - **A licence (NEU-115):** the app is now under the [GNU Affero General Public License, version 3](LICENSE). The licences of the libraries it uses come with the app, at `/third-party-licences.txt`.
 
