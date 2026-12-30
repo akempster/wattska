@@ -4,6 +4,8 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-30
+
 ### Added
 - **Require signing in (NEU-123):** with `WATTSKA_LOGINS=required`, nobody can see or change anything on the server without an account. New set-ups start with it; yours stays as it is until you change it. See [docs/logins.md](docs/logins.md).
 - **A link to the source code (NEU-115):** on Settings → *About this version* and the sign-in page. If you've changed the code and others use your server, set `WATTSKA_SOURCE_URL` to where yours is.
