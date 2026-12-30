@@ -3,7 +3,7 @@
  * shared crosshair, a log-scale power-duration curve, and a workout profile.
  */
 import { useEffect, useRef } from 'preact/hooks';
-import { stepTarget, type Workout } from '@neutron/core';
+import { stepTarget, type Workout } from '@wattska/core';
 import { valueScale } from './fit.ts';
 
 function setupCanvas(c: HTMLCanvasElement): { ctx: CanvasRenderingContext2D; w: number; h: number } {

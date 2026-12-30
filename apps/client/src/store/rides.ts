@@ -16,7 +16,7 @@ import {
   StandUpCoach,
   type TestSource,
   WorldNav,
-} from '@neutron/core';
+} from '@wattska/core';
 import { kv } from '../idb.ts';
 import { rider } from '../rider.ts';
 import { MAX_CATCH_UP_MS, onSimulator, resetClock, rideNow, setWarp, warp, WARP_STEP_MS } from './clock.ts';

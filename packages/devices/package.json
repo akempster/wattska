@@ -1,5 +1,5 @@
 {
-  "name": "@neutron/devices",
+  "name": "@wattska/devices",
   "version": "0.3.0",
   "private": true,
   "license": "AGPL-3.0-only",
@@ -10,7 +10,7 @@
   "dependencies": {
     "@capacitor-community/bluetooth-le": "^8.4.0",
     "@capacitor/core": "^8.6.3",
-    "@neutron/core": "*"
+    "@wattska/core": "*"
   },
   "devDependencies": {
     "@types/web-bluetooth": "^0.0.21"

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { DEFAULT_PROFILE, encodeFit, RideEngine, syntheticRoutes } from '@neutron/core';
+import { DEFAULT_PROFILE, encodeFit, RideEngine, syntheticRoutes } from '@wattska/core';
 import { buildApp } from '../src/app.ts';
 
 const PW = 'a long enough password';
@@ -42,7 +42,7 @@ let owner: NonNullable<Who>;
 let guest: NonNullable<Who>;
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'neutron-l-'));
+  dir = await mkdtemp(join(tmpdir(), 'wattska-l-'));
   // A server from before logins, with a ride and a profile on it.
   app = await buildApp({ dataDir: dir });
   expect((await ask(null, 'POST', '/api/rides', fit(150, 1))).statusCode).toBe(201);
@@ -57,7 +57,7 @@ afterAll(async () => {
 
 describe('logins', () => {
   it('are off unless switched on, and then nothing has changed', async () => {
-    const d = await mkdtemp(join(tmpdir(), 'neutron-l-'));
+    const d = await mkdtemp(join(tmpdir(), 'wattska-l-'));
     const off = await buildApp({ dataDir: d });
     expect((await off.inject('/api/account')).statusCode).toBe(404);
     expect((await off.inject('/api/rides')).json()).toEqual({ rides: [] });
@@ -118,11 +118,11 @@ describe('logins', () => {
   });
 
   it("refuse changes sent from another site's page", async () => {
-    const from = (origin: string) => ({ origin, host: 'neutron.example.org' });
+    const from = (origin: string) => ({ origin, host: 'wattska.example.org' });
     expect((await ask(guest, 'PUT', '/api/exploration', { openAll: false }, from('https://other.example.org'))).statusCode).toBe(403);
     expect((await ask(guest, 'POST', '/api/account/sign-out', undefined, from('null'))).statusCode).toBe(403);
-    expect((await ask(guest, 'PUT', '/api/exploration', { openAll: false }, from('https://neutron.example.org'))).statusCode).toBe(200);
-    const site = (s: string) => ({ ...from('https://neutron.example.org'), host: 'behind-a-proxy:8787', 'sec-fetch-site': s });
+    expect((await ask(guest, 'PUT', '/api/exploration', { openAll: false }, from('https://wattska.example.org'))).statusCode).toBe(200);
+    const site = (s: string) => ({ ...from('https://wattska.example.org'), host: 'behind-a-proxy:8787', 'sec-fetch-site': s });
     expect((await ask(guest, 'PUT', '/api/exploration', { openAll: false }, site('same-site'))).statusCode).toBe(403);
     expect((await ask(guest, 'PUT', '/api/exploration', { openAll: false }, site('same-origin'))).statusCode).toBe(200);
   });
@@ -170,7 +170,7 @@ describe('logins', () => {
     guest = { id: guest.id, cookie: cookieOf(r) };
     expect((await ask(null, 'POST', '/api/account/reset', { code, password: PW })).statusCode).toBe(403);
     // So can the command line, while the server runs.
-    const out = await promisify(execFile)(process.execPath, [fileURLToPath(new URL('../src/accountCli.ts', import.meta.url)), 'reset', 'alice'], { env: { ...process.env, NEUTRON_DATA_DIR: dir } });
+    const out = await promisify(execFile)(process.execPath, [fileURLToPath(new URL('../src/accountCli.ts', import.meta.url)), 'reset', 'alice'], { env: { ...process.env, WATTSKA_DATA_DIR: dir } });
     const mine = /[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/.exec(out.stdout)![0];
     const o = await ask(null, 'POST', '/api/account/reset', { code: mine, password: PW });
     expect(o.json().user).toMatchObject({ id: owner.id, owner: true });

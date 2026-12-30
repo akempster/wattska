@@ -2,7 +2,7 @@
 import type { ReadonlySignal } from '@preact/signals';
 import { signal, useSignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
-import type { RiderLook, RideSnapshot, Route } from '@neutron/core';
+import type { RiderLook, RideSnapshot, Route } from '@wattska/core';
 import { log, setViewDescriber, snap } from '../store.ts';
 import { ChaseView, paintStrip, QualityBadge } from '../views/ChaseView.tsx';
 import { DistanceFollower } from '../views/follow.ts';

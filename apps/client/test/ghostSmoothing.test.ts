@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { RideSnapshot } from '@neutron/core';
+import type { RideSnapshot } from '@wattska/core';
 import { GhostSmoother } from '../src/views/ghostSmoothing.ts';
 
 const snap = (d: number, state: RideSnapshot['state'] = 'riding') =>

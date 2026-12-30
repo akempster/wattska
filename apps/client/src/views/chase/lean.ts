@@ -2,7 +2,7 @@
  * How far a cyclist leans into a bend in the 3D view: the angle that balances
  * speed against how tight the line ridden is, atan(v² / (r·g)).
  */
-import { pathPose, type Route, type RoutePath } from '@neutron/core';
+import { pathPose, type Route, type RoutePath } from '@wattska/core';
 
 const G = 9.81;
 /** The furthest anyone leans (rad, about 34°): further looks like a crash. */

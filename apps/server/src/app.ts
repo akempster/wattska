@@ -4,7 +4,7 @@
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { existsSync } from 'node:fs';
-import { type BuildInfo, checkCompatibility, MIN_COUNTED_S } from '@neutron/core';
+import { type BuildInfo, checkCompatibility, MIN_COUNTED_S } from '@wattska/core';
 import { registerDerny } from './derny.ts';
 import { registerLive } from './live.ts';
 import type { OwnHubOptions } from './ownhub.ts';
@@ -43,7 +43,7 @@ export interface AppOptions {
   ownhub?: OwnHubOptions;
 }
 
-const VERSION_HEADER = 'x-neutron-version';
+const VERSION_HEADER = 'x-wattska-version';
 
 export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   const app = Fastify({
@@ -67,7 +67,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     dirty: false,
     builtAt: new Date(0).toISOString(),
   };
-  app.log.info({ build }, `neutron server ${build.version}`);
+  app.log.info({ build }, `wattska server ${build.version}`);
 
   // Every response says which server build produced it; mismatched clients are logged once each.
   const warned = new Set<string>();

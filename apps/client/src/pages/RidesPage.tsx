@@ -1,6 +1,6 @@
 import { useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
-import { fmtDuration, fmtKm, MIN_COUNTED_S, ownRoutesOpen, type TestRideSummary } from '@neutron/core';
+import { fmtDuration, fmtKm, MIN_COUNTED_S, ownRoutesOpen, type TestRideSummary } from '@wattska/core';
 import { api, type Bests, type CurveBest, type RideIndexEntry, riderUrl } from '../api.ts';
 import { exploration, refreshRoutes, refreshWorkouts, routes, workouts } from '../store.ts';
 import { PowerCurveChart } from '../views/Charts.tsx';

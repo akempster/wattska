@@ -1,4 +1,4 @@
-import type { Route, RideSnapshot } from '@neutron/core';
+import type { Route, RideSnapshot } from '@wattska/core';
 
 /** Further than this from the ride (a jump on the simulator, a reroute) and the view cuts rather than eases. */
 const CUT_M = 200;

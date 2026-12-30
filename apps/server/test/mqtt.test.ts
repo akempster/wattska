@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Aedes } from 'aedes';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { DEFAULT_PROFILE, RideEngine, type LiveFrame, type RideSnapshot } from '@neutron/core';
+import { DEFAULT_PROFILE, RideEngine, type LiveFrame, type RideSnapshot } from '@wattska/core';
 import { buildApp } from '../src/app.ts';
 import { discovery, mqttFromEnv, rideState, RIDE_STATES, type MqttOptions, type RideState } from '../src/mqtt.ts';
 import { allRoutes } from '../../../packages/core/test/fixtures.ts';
@@ -45,17 +45,24 @@ describe('ride state for Home Assistant', () => {
   });
 
   it('describes a sensor for every value it sends', () => {
-    const d = discovery('neutron', '1.2.3') as { components: Record<string, { unique_id: string; value_template: string }> };
+    const d = discovery('wattska', '1.2.3') as { components: Record<string, { unique_id: string; value_template: string }> };
     const keys = Object.keys(rideState(frame().snap));
     expect(Object.keys(d.components).sort()).toEqual([...keys].sort());
-    for (const k of keys) expect(d.components[k]).toMatchObject({ unique_id: `neutron_${k}`, value_template: `{{ value_json.${k} }}` });
+    for (const k of keys) expect(d.components[k]).toMatchObject({ unique_id: `wattska_${k}`, value_template: `{{ value_json.${k} }}` });
     expect(RIDE_STATES).toContain('idle');
   });
 
   it('is off without a broker address', () => {
     expect(mqttFromEnv({})).toBeNull();
-    expect(mqttFromEnv({ NEUTRON_MQTT_URL: '' })).toBeNull();
-    expect(mqttFromEnv({ NEUTRON_MQTT_URL: 'mqtt://broker', NEUTRON_MQTT_TEST_RIDES: '1' })).toMatchObject({ url: 'mqtt://broker', testRides: true });
+    expect(mqttFromEnv({ WATTSKA_MQTT_URL: '' })).toBeNull();
+    expect(mqttFromEnv({ WATTSKA_MQTT_URL: 'mqtt://broker', WATTSKA_MQTT_TEST_RIDES: '1' })).toMatchObject({ url: 'mqtt://broker', testRides: true });
+  });
+
+  it('still takes settings from when it was Neutron, and keeps the sensors they made', () => {
+    const old = { NEUTRON_MQTT_URL: 'mqtt://broker', NEUTRON_MQTT_USER: 'me', WATTSKA_MQTT_USER: '' };
+    expect(mqttFromEnv(old)).toMatchObject({ url: 'mqtt://broker', username: 'me', topic: 'neutron' });
+    expect(mqttFromEnv({ ...old, NEUTRON_MQTT_TOPIC: 'garage' })?.topic).toBe('garage');
+    expect(mqttFromEnv({ ...old, WATTSKA_MQTT_URL: 'mqtt://new' })).toMatchObject({ url: 'mqtt://new', topic: undefined });
   });
 });
 
@@ -78,16 +85,16 @@ describe('publishing to a broker', () => {
   };
   const start = async (o: Partial<MqttOptions> = {}) => {
     app = await buildApp({ dataDir: dir, mqtt: { url: `mqtt://127.0.0.1:${port}`, intervalMs: 40, ...o } });
-    await until(() => last('neutron/status') === 'online', 'online');
+    await until(() => last('wattska/status') === 'online', 'online');
     return app;
   };
   const last = (topic: string) => seen.filter((m) => m.topic === topic).at(-1)?.payload;
-  const ride = () => JSON.parse(last('neutron/ride') ?? '{}') as Partial<RideState>;
+  const ride = () => JSON.parse(last('wattska/ride') ?? '{}') as Partial<RideState>;
   const post = (f: LiveFrame) => app!.inject({ method: 'POST', url: '/api/live', payload: f });
 
   beforeEach(async () => {
     seen = [];
-    dir = await mkdtemp(join(tmpdir(), 'neutron-mqtt-'));
+    dir = await mkdtemp(join(tmpdir(), 'wattska-mqtt-'));
     await listen();
   });
   afterEach(async () => {
@@ -99,9 +106,9 @@ describe('publishing to a broker', () => {
 
   it('announces itself, follows a ride and goes idle at its end', async () => {
     await start();
-    const config = seen.find((m) => m.topic === 'homeassistant/device/neutron/config')!;
+    const config = seen.find((m) => m.topic === 'homeassistant/device/wattska/config')!;
     expect(config.retain).toBe(true);
-    expect(JSON.parse(config.payload)).toMatchObject({ state_topic: 'neutron/ride', availability_topic: 'neutron/status' });
+    expect(JSON.parse(config.payload)).toMatchObject({ state_topic: 'wattska/ride', availability_topic: 'wattska/status' });
     expect(ride()).toMatchObject({ active: 'OFF', state: 'idle', power: null });
     expect((await app!.inject('/api/health')).json()).toMatchObject({ ok: true, mqtt: 'connected' });
 
@@ -119,7 +126,7 @@ describe('publishing to a broker', () => {
     for (let w = 201; w < 220; w++) await post(frame({ powerW: w }));
     await post(frame({ state: 'paused', powerW: 0 }));
     await until(() => ride().state === 'paused', 'paused');
-    const states = seen.filter((m) => m.topic === 'neutron/ride').map((m) => (JSON.parse(m.payload) as RideState).state);
+    const states = seen.filter((m) => m.topic === 'wattska/ride').map((m) => (JSON.parse(m.payload) as RideState).state);
     expect(states).toEqual(['idle', 'riding', 'paused']);
   });
 
@@ -150,7 +157,7 @@ describe('publishing to a broker', () => {
     await until(() => ride().state === 'riding', 'riding');
     await app!.close();
     app = null;
-    await until(() => last('neutron/status') === 'offline', 'offline');
+    await until(() => last('wattska/status') === 'offline', 'offline');
     expect(ride().state).toBe('idle');
   });
 

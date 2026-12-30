@@ -1,6 +1,6 @@
 /** Free rides: where the last one stopped, and where the next one starts. */
 import { signal } from '@preact/signals';
-import { normalisePlace, shopPlace, turnedRound, type World, type WorldPlace, worldShops, worldStart } from '@neutron/core';
+import { normalisePlace, shopPlace, turnedRound, type World, type WorldPlace, worldShops, worldStart } from '@wattska/core';
 import { api } from '../api.ts';
 import { riderKey } from '../rider.ts';
 import { roadOpen, shopReachable } from './exploring.ts';

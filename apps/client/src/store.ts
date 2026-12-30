@@ -99,6 +99,6 @@ export { warp, WARPS, onSimulator, setWarp, seekRide, setViewDescriber, dropMark
 export { saveMarkerNotes, saveRecovered, discardRecovered } from './store/saving.ts';
 export { type ControlAction, controlAction, setRacingLine, keyAction, pollGamepads } from './store/controls.ts';
 export { init } from './store/start.ts';
-export type { Trainer } from '@neutron/devices';
+export type { Trainer } from '@wattska/devices';
 export { rideLevel, rideNote } from './store/rewards.ts';
 export { joinRide, splitRide } from './store/joining.ts';

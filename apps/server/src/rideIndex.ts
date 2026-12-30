@@ -16,7 +16,7 @@ import {
   rideFacts,
   type RouteSummary,
   syntheticRoutes,
-} from '@neutron/core';
+} from '@wattska/core';
 import type { Store } from './store.ts';
 
 export interface RideIndexEntry {

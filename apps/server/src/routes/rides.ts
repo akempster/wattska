@@ -11,7 +11,7 @@ import {
   parseDifficulty,
   parseSections,
   type RideEarning,
-} from '@neutron/core';
+} from '@wattska/core';
 import { analyse, bestCurve, careerRide, ftpFor, newBests, type RideIndexEntry, totals, withParts } from '../rideIndex.ts';
 import { sha256 } from '../store.ts';
 import { joinOffer } from './joining.ts';
@@ -93,7 +93,7 @@ export function rideRoutes(app: FastifyInstance, { build }: Ctx): void {
     if (!ride) return reply.code(404).send({ error: 'not found' });
     return reply
       .header('content-type', 'application/vnd.ant.fit')
-      .header('content-disposition', `attachment; filename="neutron-${ride.id}.fit"`)
+      .header('content-disposition', `attachment; filename="wattska-${ride.id}.fit"`)
       .send(await req.rider.store.read(ride.file));
   });
 

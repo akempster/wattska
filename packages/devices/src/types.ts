@@ -1,4 +1,4 @@
-import type { TrainerCommand } from '@neutron/core';
+import type { TrainerCommand } from '@wattska/core';
 
 export type DeviceKind = 'trainer' | 'hr' | 'cadence' | 'controller';
 export type Transport = 'ble' | 'sim' | 'replay';

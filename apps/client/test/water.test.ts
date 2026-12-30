@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { homeWorld, seaDepth, worldScenery } from '@neutron/core';
+import { homeWorld, seaDepth, worldScenery } from '@wattska/core';
 import { sceneryMeshes } from '../src/views/chase/landmarks.ts';
 import { NO_SURF, rippleData, WATER_AT, WaterLook } from '../src/views/chase/water.ts';
 

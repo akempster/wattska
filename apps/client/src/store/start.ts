@@ -1,5 +1,5 @@
 /** Starting the app: recover a crashed ride, sync with the server, send what is waiting. */
-import { SHARED_PROFILE_FIELDS } from '@neutron/core';
+import { SHARED_PROFILE_FIELDS } from '@wattska/core';
 import { api } from '../api.ts';
 import { BUILD } from '../build.ts';
 import { refreshExploration } from './exploring.ts';
@@ -22,7 +22,7 @@ export async function init(): Promise<void> {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   }
   await findUnfinished();
-  console.info(`Neutron app ${BUILD.version}`);
+  console.info(`Wattska app ${BUILD.version}`);
   if (autoTrace.value) startTrace();
   await checkServer();
   void connectKnown();

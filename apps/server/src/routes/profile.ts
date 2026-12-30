@@ -1,6 +1,6 @@
 /** The rider profile, setups, and where the last free ride stopped. */
 import type { FastifyInstance } from 'fastify';
-import { normalisePlace, normaliseProfile, normaliseSetups, type WorldPlace } from '@neutron/core';
+import { normalisePlace, normaliseProfile, normaliseSetups, type WorldPlace } from '@wattska/core';
 import { changedFields } from '../ownhub.ts';
 import type { Store } from '../store.ts';
 import './context.ts';

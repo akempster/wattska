@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { homeWorld, exits } from '@neutron/core';
+import { homeWorld, exits } from '@wattska/core';
 import { Ground, ROAD_W, signpostSpot, treeSpots, worldRoads } from '../src/views/chase/scene.ts';
 
 describe('junctions in the 3D view', () => {

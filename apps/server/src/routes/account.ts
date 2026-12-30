@@ -1,11 +1,12 @@
 /** Optional logins: whose data a request is about, signing in and out, and the owner's invites. */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { AccountStatus, AccountUser } from '@neutron/core';
+import type { AccountStatus, AccountUser } from '@wattska/core';
 import { AccountError, type Accounts } from '../accounts.ts';
 import type { Riders } from '../riders.ts';
 import { HOME } from '../riders.ts';
 import './context.ts';
 
+// Named when the app was Neutron. A new name would sign everyone out.
 const COOKIE = 'neutron_session';
 const COOKIE_S = 90 * 86_400;
 /** /api/r/<id>/rides: a signed-in rider's own /api/rides. */

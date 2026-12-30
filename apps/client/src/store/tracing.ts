@@ -1,6 +1,6 @@
 /** The Bluetooth trace: recorded from start-up and sent with each ride. */
 import { signal } from '@preact/signals';
-import { type Trace, tracer, TraceRecorder } from '@neutron/devices';
+import { type Trace, tracer, TraceRecorder } from '@wattska/devices';
 import { api } from '../api.ts';
 import { BUILD } from '../build.ts';
 import { log } from './log.ts';

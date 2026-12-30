@@ -3,7 +3,7 @@
  * sunk under the roads so they never float or dig in.
  */
 import * as THREE from 'three';
-import { seededRandom } from '@neutron/core';
+import { seededRandom } from '@wattska/core';
 import { Country } from './country.ts';
 import type { Grain } from './grain.ts';
 import { inMouth, type JunctionMouth, ROAD_W, type RoadLine } from './roads.ts';

@@ -78,7 +78,7 @@ export function rideMessages(ride: RideRecord, opts: FitEncodeOptions = {}): Fit
     manufacturer: DEVELOPMENT,
     product: PRODUCT_ID,
     softwareVersion: fitSoftwareVersion(opts.software),
-    productName: opts.software ? `Neutron ${opts.software}`.slice(0, 60) : 'Neutron',
+    productName: opts.software ? `Wattska ${opts.software}`.slice(0, 60) : 'Wattska',
   });
 
   // Interleave timer events and records in time order.
@@ -180,7 +180,7 @@ export interface FitSummary {
   avgCadence?: number;
   totalAscentM?: number;
   hasGps: boolean;
-  /** Recording software, from the creator's device info (e.g. "Neutron 0.1.0+3f9c2ab"). */
+  /** Recording software, from the creator's device info (e.g. "Wattska 0.1.0+3f9c2ab"). */
   software?: string;
 }
 

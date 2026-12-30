@@ -1,5 +1,5 @@
 import { useSignal } from '@preact/signals';
-import { maxHrToOffer } from '@neutron/core';
+import { maxHrToOffer } from '@wattska/core';
 import { profile, saveProfile } from '../store.ts';
 
 /**

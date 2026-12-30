@@ -89,7 +89,7 @@ function finish(version: string): void {
   sh('git', 'switch', '--quiet', 'main');
   merge(branch, `Release ${tag}`, branch);
   // The changelog's headings start with #, which git would drop as comments.
-  sh('git', 'tag', '-a', tag, '--cleanup=whitespace', '-m', `Neutron ${version}\n\n${notes}`);
+  sh('git', 'tag', '-a', tag, '--cleanup=whitespace', '-m', `Wattska ${version}\n\n${notes}`);
   sh('git', 'switch', '--quiet', 'develop');
   const push = `git push origin main develop ${tag}`;
   try {

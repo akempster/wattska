@@ -1,4 +1,4 @@
-import type { GhostState, RideSnapshot } from '@neutron/core';
+import type { GhostState, RideSnapshot } from '@wattska/core';
 
 /**
  * Ghost positions only change when a new snapshot arrives (10 Hz on the bike,

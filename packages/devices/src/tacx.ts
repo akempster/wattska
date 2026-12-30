@@ -3,7 +3,7 @@
  * service). This is the fallback when FTMS behaves badly: it takes the same
  * TrainerCommand objects as the FTMS trainer.
  */
-import type { TrainerCommand } from '@neutron/core';
+import type { TrainerCommand } from '@wattska/core';
 import { BleDevice, NotifyStallError } from './ble.ts';
 import { requestDevice } from './bluetooth.ts';
 

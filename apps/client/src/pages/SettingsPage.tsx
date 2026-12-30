@@ -7,7 +7,7 @@ import { MaxHrOffer } from '../views/MaxHrOffer.tsx';
 import { OwnHubCard } from '../views/OwnHubCard.tsx';
 import { QUALITY_PREFS, qualityPref, setQualityPref, type QualityPref } from '../views/chase/quality.ts';
 import { SKY_PREFS, setSkyPref, skyPref, type SkyPref } from '../views/chase/sky.ts';
-import { shell } from '@neutron/devices';
+import { shell } from '@wattska/devices';
 import {
   CURRENCY,
   fmtCurrency,
@@ -29,7 +29,7 @@ import {
   type RiderProfile,
   type Setup,
   type TrainerLink,
-} from '@neutron/core';
+} from '@wattska/core';
 import {
   activateSetup,
   activeSetup,
@@ -649,8 +649,8 @@ const when = (iso?: string) =>
 export function bugReportText(): string {
   const s = serverBuild.value;
   return [
-    `Neutron app: ${BUILD.version} (built ${BUILD.builtAt})`,
-    `Neutron server: ${s ? `${s.version} (built ${s.builtAt || 'unknown'})` : 'not reachable'}`,
+    `Wattska app: ${BUILD.version} (built ${BUILD.builtAt})`,
+    `Wattska server: ${s ? `${s.version} (built ${s.builtAt || 'unknown'})` : 'not reachable'}`,
     `Browser: ${navigator.userAgent}`,
     `Bluetooth: ${shell() === 'native' ? 'Android app (native)' : 'Web Bluetooth'}`,
     `Screen: ${screen.width}×${screen.height} @${devicePixelRatio}x, viewport ${innerWidth}×${innerHeight}`,

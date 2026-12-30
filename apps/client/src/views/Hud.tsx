@@ -1,4 +1,4 @@
-import { fmtDuration, fmtGrade, fmtKm, fmtKmh, type HudTileId, type RideSnapshot } from '@neutron/core';
+import { fmtDuration, fmtGrade, fmtKm, fmtKmh, type HudTileId, type RideSnapshot } from '@wattska/core';
 
 function Tile({
   label,

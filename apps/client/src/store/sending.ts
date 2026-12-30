@@ -1,5 +1,5 @@
 /** Sending saved rides to the server: at once, then again until it takes them. */
-import { decodeFit, encodeDifficulty, encodeSections, type RideRecord, tzMinAt } from '@neutron/core';
+import { decodeFit, encodeDifficulty, encodeSections, type RideRecord, tzMinAt } from '@wattska/core';
 import { api } from '../api.ts';
 import { kv } from '../idb.ts';
 import { refreshExploration, rideGels } from './exploring.ts';

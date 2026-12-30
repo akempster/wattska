@@ -5,7 +5,7 @@ import { expect, it } from 'vitest';
 import { buildApp } from '../src/app.ts';
 
 it('answers an upload whose address holds a very long ride', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'neutron-l-'));
+  const dir = await mkdtemp(join(tmpdir(), 'wattska-l-'));
   const app = await buildApp({ dataDir: dir });
   // Over a real connection: the limit is Node's, on the request's headers.
   const at = await app.listen({ port: 0, host: '127.0.0.1' });

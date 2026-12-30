@@ -4,7 +4,7 @@
  * again every few metres.
  */
 import * as THREE from 'three';
-import type { Landmark } from '@neutron/core';
+import type { Landmark } from '@wattska/core';
 import type { Ground } from '../ground.ts';
 import type { TreeSpot } from '../furniture.ts';
 import { addMist } from '../mist.ts';

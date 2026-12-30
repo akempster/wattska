@@ -1,6 +1,6 @@
-# Neutron
+# Wattska
 
-A self-hosted indoor-cycling game. Put your bike on a smart trainer, open Neutron in a browser, and ride a 3D valley where the trainer gets harder on the climbs. It runs on your own computer or home server, with no subscription and no cloud, and your rides stay with you.
+A self-hosted indoor-cycling game. Put your bike on a smart trainer, open Wattska in a browser, and ride a 3D valley where the trainer gets harder on the climbs. It runs on your own computer or home server, with no subscription and no cloud, and your rides stay with you.
 
 ![Coming up to a junction in the beech woods, with a choice of roads](docs/images/ride.jpg)
 
@@ -9,7 +9,7 @@ A self-hosted indoor-cycling game. Put your bike on a smart trainer, open Neutro
 - **Racing yourself:** ghosts of your best and last rides, personal bests, a power curve, levels and achievements.
 - **Your data:** every ride is a standard FIT file that you can upload to Strava or Garmin Connect.
 
-Neutron is young and has mostly been ridden by one person, on one trainer. See [ROADMAP.md](ROADMAP.md) for where it's going.
+Wattska is young and has mostly been ridden by one person, on one trainer. See [ROADMAP.md](ROADMAP.md) for where it's going.
 
 **Contents:** [Three ways to see the ride](#three-ways-to-see-the-ride) · [What you need](#what-you-need) · [Try it](#try-it-without-a-trainer) · [Set it up](#set-it-up) · [Your first ride](#your-first-ride) · [Common settings](#common-settings) · [Optional extras](#optional-extras) · [Problems](#if-something-doesnt-work) · [Development](#development)
 
@@ -53,14 +53,14 @@ Open http://localhost:5173, choose **Use simulator** on the **Ride** page, then 
 
 Browsers only allow Bluetooth on a secure page, so the ride device needs an `https://` address. The setup includes a web server (Caddy) that takes care of it.
 
-1. **Pick a name** for the server, such as `neutron.home.example.org`, and point it at the server in your router's DNS.
+1. **Pick a name** for the server, such as `wattska.home.example.org`, and point it at the server in your router's DNS.
 2. **Make your settings file and a data folder:**
    ```bash
    cp .env.example .env
    chmod 600 .env
    mkdir -p data
    ```
-   In `.env`, set `NEUTRON_HOST` to the name you picked.
+   In `.env`, set `WATTSKA_HOST` to the name you picked.
 3. **Build and start it:**
    ```bash
    npm ci
@@ -100,11 +100,11 @@ Updates, backups, going back a version and using your own reverse proxy are in [
 
 | Setting | What it does |
 |---|---|
-| `NEUTRON_HOST` | The name people use to open it |
-| `NEUTRON_DATA` | Where rides and settings are kept. **Back this folder up** |
-| `NEUTRON_TLS` | `internal` for its own certificate, `dns` for a public one |
-| `NEUTRON_PORT` | The plain HTTP port. `127.0.0.1:8787` keeps it off the network |
-| `NEUTRON_LOGINS` | `1` to let each rider have an account |
+| `WATTSKA_HOST` | The name people use to open it |
+| `WATTSKA_DATA` | Where rides and settings are kept. **Back this folder up** |
+| `WATTSKA_TLS` | `internal` for its own certificate, `dns` for a public one |
+| `WATTSKA_PORT` | The plain HTTP port. `127.0.0.1:8787` keeps it off the network |
+| `WATTSKA_LOGINS` | `1` to let each rider have an account |
 
 Every setting is explained in [`.env.example`](.env.example).
 
@@ -152,8 +152,8 @@ Start with [docs/architecture.md](docs/architecture.md). Then: [protocol](docs/p
 
 ## Licence
 
-Copyright © 2026 the Neutron contributors. Neutron is free software under the [GNU Affero General Public License, version 3](LICENSE) (AGPL-3.0-only), and comes without any warranty. In short: use it, change it and share it as you like. If you pass on a changed version, or let other people use one over a network, you must offer them its source code under the same licence.
+Copyright © 2026 the Wattska contributors. Wattska is free software under the [GNU Affero General Public License, version 3](LICENSE) (AGPL-3.0-only), and comes without any warranty. In short: use it, change it and share it as you like. If you pass on a changed version, or let other people use one over a network, you must offer them its source code under the same licence.
 
 The libraries it ships with have [their own licences](apps/client/public/third-party-licences.txt). After adding or updating one, run `npm run licences`.
 
-Neutron isn't connected with or endorsed by Garmin, Tacx, Zwift or Strava. Their names are used only to say what it works with.
+Wattska isn't connected with or endorsed by Garmin, Tacx, Zwift or Strava. Their names are used only to say what it works with.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { homeWorld } from '@neutron/core';
+import { homeWorld } from '@wattska/core';
 import { trees } from '../src/views/chase/furniture.ts';
 import { Ground, groundMesh, treeSpots, worldRoads } from '../src/views/chase/scene.ts';
 

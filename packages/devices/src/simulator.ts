@@ -7,7 +7,7 @@
  * cadence, and an optional scripted power profile. In ERG mode the trainer
  * holds the target power whenever the rider is pedalling, like the real thing.
  */
-import type { SimParams, TrainerCommand } from '@neutron/core';
+import type { SimParams, TrainerCommand } from '@wattska/core';
 import { encodeIndoorBikeData, parseIndoorBikeData } from './protocol.ts';
 import { tracer } from './trace.ts';
 import { Emitter, type ConnState, type DeviceEvents, type Trainer, type TrainerCapabilities } from './types.ts';

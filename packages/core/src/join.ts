@@ -74,7 +74,7 @@ function readPart(bytes: Uint8Array): Part {
     laps,
     events,
     ascentM: num(session.totalAscent) ?? 0,
-    software: fitSoftware(m)?.replace(/^Neutron ?/, ''),
+    software: fitSoftware(m)?.replace(/^(Wattska|Neutron) ?/, ''),
   };
 }
 

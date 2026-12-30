@@ -8,10 +8,10 @@ The phone still runs the ride. Power, buttons, junctions and the route strip are
 
 You need Node 24 or later, a copy of this repository, and Chrome or Chromium on the computer that draws.
 
-1. On that computer, with your Neutron server's address:
+1. On that computer, with your Wattska server's address:
 
    ```bash
-   npm run derny -- https://neutron.home.example.org
+   npm run derny -- https://wattska.home.example.org
    ```
 
    It opens no window. It prints `Ready. Waiting for a ride.`
@@ -25,21 +25,21 @@ The corner shows the size and frame rate, for example `HD 1920×1080 · 60 fps`.
 |---|---|
 | `--quality=ultra` (or `high`, `medium`, `low`) | For a computer that can't manage Grand Tour at 60 fps |
 | `--window` | Show the window |
-| `NEUTRON_URL` | The server's address, in place of the argument |
+| `WATTSKA_URL` | The server's address, in place of the argument |
 | `CHROME` | The browser to use |
 
-**With [logins](logins.md) on**, it draws for the home rider unless it's signed in. To draw for someone else, run it once with `--window`, sign in, and close it. It keeps its own Chrome profile in `~/.cache/neutron-derny`.
+**With [logins](logins.md) on**, it draws for the home rider unless it's signed in. To draw for someone else, run it once with `--window`, sign in, and close it. It keeps its own Chrome profile in `~/.cache/wattska-derny`.
 
-**To start it with the computer** (Linux, systemd), save this as `~/.config/systemd/user/neutron-derny.service`, then run `systemctl --user enable --now neutron-derny`:
+**To start it with the computer** (Linux, systemd), save this as `~/.config/systemd/user/wattska-derny.service`, then run `systemctl --user enable --now wattska-derny`:
 
 ```ini
 [Unit]
-Description=Neutron derny
+Description=Wattska derny
 After=graphical-session.target
 
 [Service]
-WorkingDirectory=%h/neutron
-Environment=NEUTRON_URL=https://neutron.home.example.org
+WorkingDirectory=%h/wattska
+Environment=WATTSKA_URL=https://wattska.home.example.org
 ExecStart=/usr/bin/node scripts/derny.mjs
 Restart=on-failure
 

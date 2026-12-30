@@ -5,7 +5,7 @@
  * knows this file, and only downloads it when the level is chosen.
  */
 import * as THREE from 'three';
-import type { Landmark } from '@neutron/core';
+import type { Landmark } from '@wattska/core';
 import type { TreeSpot } from '../furniture.ts';
 import type { Ground } from '../ground.ts';
 import type { FineBoundaries } from '../hedges.ts';
