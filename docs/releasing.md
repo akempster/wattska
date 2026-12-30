@@ -74,9 +74,10 @@ git worktree add ../trainer-<name> -b feature/<name> develop
 
 ## Checks on every push
 
-`.gitea/workflows/check.yml` runs in Gitea Actions on every push to `main`, `develop`, `release/...` and `hotfix/...`, and on pull requests. It can also be started by hand from the Actions tab:
+`.github/workflows/check.yml` runs in GitHub Actions on every push to `main`, `develop`, `release/...` and `hotfix/...`, and on pull requests. It can also be started by hand from the Actions tab:
 
 1. **check:** `npm ci`, typecheck, unit tests (`vitest run`) and the client build.
-2. **e2e:** if that passes, the Playwright tests in Playwright's own Chromium (`PW_CHANNEL=chromium`), about a minute.
+2. **e2e:** if that passes, the Playwright tests in Playwright's own Chromium (`PW_CHANNEL=chromium`), in four parts at once.
+3. **passed:** green only if both are. This is the one for branch protection to require.
 
-Both jobs run in plain `node:24-bookworm` containers, so the runner only needs Docker and a runner registered for the repo's owner with the `ubuntu-latest` label. Before deploying, check the commit's status is green.
+`.gitea/workflows/check.yml` does the first two on a Gitea server, in plain `node:24-bookworm` containers: it needs Docker, and a runner registered for the repo's owner with the `ubuntu-latest` label. Keep the two files in step. Before deploying, check the commit's status is green.

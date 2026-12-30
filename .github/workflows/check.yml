@@ -1,0 +1,80 @@
+# Checks on every push to main, develop, and release and hotfix branches, and on pull requests: typecheck,
+# unit tests and the client build, then the end-to-end tests in a real browser, in four parts at once.
+# .gitea/workflows/check.yml does the same on Gitea, which only reads this folder if that one is missing.
+name: Check
+
+on:
+  push:
+    branches: [main, develop, 'release/**', 'hotfix/**']
+  pull_request:
+  workflow_dispatch:
+
+# Pull requests can come from anyone, so the checks can read the code and nothing else.
+permissions:
+  contents: read
+
+# A newer push to a pull request stops the checks on the older one.
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Actions are pinned to a commit, as a tag can be moved. Dependabot keeps them current.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # tags too, so the build's version reads as it does locally
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx vitest run
+      - run: npm run build
+
+  e2e:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    env:
+      # Playwright's own Chromium; locally the tests use the installed Chrome.
+      PW_CHANNEL: chromium
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e -- --shard=${{ matrix.part }}/4
+      # What the browser did in a failed test. The tests' data is made up.
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: failed-tests-${{ matrix.part }}
+          path: test-results/
+          retention-days: 7
+
+  # One result that branch protection can ask for, however many parts there are.
+  passed:
+    if: always()
+    needs: [check, e2e]
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "$CHECK" = success && test "$E2E" = success
+        env:
+          CHECK: ${{ needs.check.result }}
+          E2E: ${{ needs.e2e.result }}

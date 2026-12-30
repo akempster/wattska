@@ -6,6 +6,7 @@ import { type AccountList, type AccountStatus, type AccountUser, MIN_PASSWORD, p
 import { accountApi, signInAgain } from '../api.ts';
 import { becomeRider, rider } from '../rider.ts';
 import { recovery, ride } from '../store.ts';
+import { SourceLink } from './SourceLink.tsx';
 
 type Mode = 'sign-in' | 'create' | 'reset';
 
@@ -198,6 +199,7 @@ export function SignInPage() {
     <main class="sign-in">
       <h1>Wattska</h1>
       <AccountCard focus={false} />
+      <SourceLink />
     </main>
   );
 }

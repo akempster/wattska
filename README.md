@@ -40,9 +40,11 @@ The same stretch of road in each. You can switch during a ride.
 
 ## Try it without a trainer
 
-You need [Node](https://nodejs.org) 24 or later, git, and a copy of this repository.
+You need [Node](https://nodejs.org) 24 or later, and git.
 
 ```bash
+git clone https://github.com/akempster/wattska.git
+cd wattska
 npm install
 npm run dev
 ```
@@ -51,7 +53,7 @@ Open http://localhost:5173, choose **Use simulator** on the **Ride** page, then 
 
 ## Set it up
 
-Browsers only allow Bluetooth on a secure page, so the ride device needs an `https://` address. The setup includes a web server (Caddy) that takes care of it.
+Browsers only allow Bluetooth on a secure page, so the ride device needs an `https://` address. The setup includes a web server (Caddy) that takes care of it. Start in a copy of this repository on the server, as [above](#try-it-without-a-trainer).
 
 1. **Pick a name** for the server, such as `wattska.home.example.org`, and point it at the server in your router's DNS.
 2. **Make your settings file and a data folder:**
@@ -126,7 +128,7 @@ Every setting is explained in [`.env.example`](.env.example).
 | A Tacx Neo connects on Android but sends nothing | A known fault in Chrome on Android 17. See [the Android app](docs/deploy.md#android-app) |
 | Certificate warnings, or the name isn't found | [Troubleshooting](docs/deploy.md#troubleshooting) |
 
-When reporting a problem, include **Settings → About this version → Copy details for a bug report**. A trace recorded on the **Devices** page helps with trainer problems, but it can contain device names, so look through it before posting it in public.
+When reporting a problem, include **Settings → About this version → Copy details for a bug report**. A trace recorded on the **Devices** page helps with trainer problems, but it can contain device names, so look through it before posting it in public. [Open an issue](https://github.com/akempster/wattska/issues/new/choose), or see [SECURITY.md](SECURITY.md) for a security problem.
 
 ## Development
 
@@ -144,7 +146,7 @@ npm run e2e         # browser tests, using the installed Chrome
 | `apps/server` | The API, and storage as plain files |
 | `apps/client` | The app: Preact, with Three.js for the 3D |
 
-`main` holds released versions, and work happens on `develop`: start your branch from there. See [branches](docs/releasing.md#branches).
+**Want to help?** See [CONTRIBUTING.md](CONTRIBUTING.md). `main` holds released versions, and work happens on `develop`: start your branch from there.
 
 Start with [docs/architecture.md](docs/architecture.md). Then: [protocol](docs/protocol.md) · [the world](docs/world.md) · [testing on a real trainer](docs/hardware-checklist.md) · [Android app](docs/native-android.md) · [versions and releases](docs/releasing.md) · [changelog](CHANGELOG.md).
 

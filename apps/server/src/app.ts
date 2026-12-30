@@ -4,7 +4,7 @@
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { existsSync } from 'node:fs';
-import { type BuildInfo, checkCompatibility, MIN_COUNTED_S } from '@wattska/core';
+import { type BuildInfo, checkCompatibility, MIN_COUNTED_S, SOURCE_URL } from '@wattska/core';
 import { registerDerny } from './derny.ts';
 import { registerLive } from './live.ts';
 import type { OwnHubOptions } from './ownhub.ts';
@@ -30,6 +30,8 @@ export interface AppOptions {
   logger?: boolean;
   /** Version and build metadata; tests use a fixed placeholder. */
   build?: BuildInfo;
+  /** Where this version's source code is, for the link in the app (default: Wattska's own). */
+  sourceUrl?: string;
   /** Rides shorter than this (s) are false starts (default MIN_COUNTED_S; the end-to-end tests ride shorter). */
   minCountedS?: number;
   /**
@@ -115,6 +117,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     ok: true,
     version: build.version,
     build,
+    source: opts.sourceUrl ?? SOURCE_URL,
     ...(opts.mqtt ? { mqtt: publisher?.connected ? 'connected' : 'disconnected' } : {}),
   }));
 

@@ -1,0 +1,27 @@
+# Pull requests for newer libraries, once a month and in groups. A security fix comes at once, whatever is set here.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: monthly
+    # Leave a new version some days, in case it's withdrawn or turns out to be harmful.
+    cooldown:
+      default-days: 7
+    groups:
+      libraries:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']
+  - package-ecosystem: docker
+    directory: /docker
+    target-branch: develop
+    schedule:
+      interval: monthly

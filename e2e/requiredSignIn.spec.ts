@@ -9,7 +9,7 @@ import { buildApp } from '../apps/server/src/app.ts';
 test('a server that requires signing in: nothing but the sign-in page, then the app', async ({ page }) => {
   const dir = await mkdtemp(join(tmpdir(), 'wattska-e2e-'));
   let code = '';
-  const app = await buildApp({ dataDir: dir, minCountedS: 5, logins: { required: true, setupCode: (c) => (code = c) } });
+  const app = await buildApp({ dataDir: dir, minCountedS: 5, sourceUrl: 'https://git.example.org/me/wattska', logins: { required: true, setupCode: (c) => (code = c) } });
   try {
     await app.listen({ port: 0, host: 'localhost' });
     // The same name as the page's, so the sign-in cookie is the page's too.
@@ -27,6 +27,8 @@ test('a server that requires signing in: nothing but the sign-in page, then the 
     await page.goto('/#rides');
     await expect(page.getByText('No one has an account yet')).toBeVisible();
     await expect(page.locator('nav')).toHaveCount(0);
+    // Even here, whoever uses it can get the source of the version that's running.
+    await expect(page.getByRole('link', { name: 'Source code' })).toHaveAttribute('href', 'https://git.example.org/me/wattska');
     if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/required.png` });
     await page.getByLabel('Code from the server log').fill(code);
     await page.getByLabel('Username').fill('alice');

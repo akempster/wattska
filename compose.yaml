@@ -17,6 +17,8 @@ services:
       WATTSKA_LOG: "${WATTSKA_LOG:-1}"
       # Accounts (docs/logins.md): required, 1 (optional) or 0 (none).
       WATTSKA_LOGINS: "${WATTSKA_LOGINS:-0}"
+      # Where the app's source code link goes; empty = Wattska's own. Set it if you've changed the code.
+      WATTSKA_SOURCE_URL: "${WATTSKA_SOURCE_URL:-}"
       # Home Assistant sensors over MQTT; off while the URL is empty (docs/home-assistant.md).
       WATTSKA_MQTT_URL: "${WATTSKA_MQTT_URL:-}"
       WATTSKA_MQTT_USER: "${WATTSKA_MQTT_USER:-}"

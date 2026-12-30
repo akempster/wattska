@@ -107,7 +107,7 @@ export const api = {
       if (!r.ok) throw new Error(`${r.status}`);
     }),
   endLive: (rideId: string) => call(`/api/live?ride=${encodeURIComponent(rideId)}`, { method: 'DELETE', keepalive: true }).then(() => undefined),
-  health: () => fetch('/api/health', { cache: 'no-store', headers: { 'x-wattska-client': BUILD.version } }).then((r) => json<{ ok: boolean; version: string; build?: BuildInfo }>(r)),
+  health: () => fetch('/api/health', { cache: 'no-store', headers: { 'x-wattska-client': BUILD.version } }).then((r) => json<{ ok: boolean; version: string; source?: string; build?: BuildInfo }>(r)),
   getProfile: () => call('/api/profile').then((r) => json<{ profile: RiderProfile; isDefault: boolean }>(r)),
   /** `changed`: which fields shared with OwnHub the rider changed (docs/ownhub.md). */
   putProfile: (p: RiderProfile, changed: readonly string[]) =>

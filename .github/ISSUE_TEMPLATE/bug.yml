@@ -1,0 +1,38 @@
+name: Something doesn't work
+description: A fault in the app, the server or the 3D view
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "**This is public.** Leave out host names, passwords and anything about your health you don't want seen. For a security problem, use [Report a vulnerability](https://github.com/akempster/wattska/security/advisories/new)."
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can someone else make it happen?
+      placeholder: |
+        1. Go to…
+        2. Press…
+  - type: textarea
+    id: details
+    attributes:
+      label: Version details
+      description: "In the app: **Settings → About this version → Copy details for a bug report**. Paste them here."
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: devices
+    attributes:
+      label: Trainer and sensors
+      description: If it could have to do with them. Make and model, and how the trainer is paired (FTMS or Tacx FE-C).
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Screenshots, or lines from `docker compose logs wattska`. Look through them for private details first.
