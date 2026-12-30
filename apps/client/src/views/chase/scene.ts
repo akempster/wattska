@@ -339,7 +339,7 @@ export class ChaseScene {
     this.skyCheckedAt = performance.now();
 
     const roadLen = lines.reduce((a, l) => a + l.x.length * 10, 0);
-    this.furniture = furniture(route, this.path);
+    this.furniture = furniture(route, this.path, !!this.fine);
     this.fine?.labels(this.furniture);
     // Wild trees keep out of the orchards' rows (fruit trees, a 25 m grid of where they stand).
     const fruit = new Set<string>();
@@ -586,7 +586,7 @@ export class ChaseScene {
     this.path = routePath(route);
     this.scene.remove(this.furniture);
     disposeTree(this.furniture);
-    this.furniture = furniture(route, this.path);
+    this.furniture = furniture(route, this.path, !!this.fine);
     this.fine?.labels(this.furniture);
     this.scene.add(this.furniture);
   }
