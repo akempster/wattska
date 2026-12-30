@@ -4,6 +4,9 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ## [Unreleased]
 
+### Added
+- **A licence (NEU-115):** Neutron is now under the [GNU Affero General Public License, version 3](LICENSE). The licences of the libraries it uses come with the app, at `/third-party-licences.txt`.
+
 ## [0.3.0] - 2026-12-29
 
 Riding feels closer to the road, and looks it. What's new, in short:

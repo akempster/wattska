@@ -150,4 +150,10 @@ Start with [docs/architecture.md](docs/architecture.md). Then: [protocol](docs/p
 
 **Nothing personal goes in this repository:** no rider data, host names, addresses, tokens, device ids or real ride and trace files. Settings live in `.env` and data in the data folder, both ignored by git. Test data is made up.
 
+## Licence
+
+Copyright © 2026 the Neutron contributors. Neutron is free software under the [GNU Affero General Public License, version 3](LICENSE) (AGPL-3.0-only), and comes without any warranty. In short: use it, change it and share it as you like. If you pass on a changed version, or let other people use one over a network, you must offer them its source code under the same licence.
+
+The libraries it ships with have [their own licences](apps/client/public/third-party-licences.txt). After adding or updating one, run `npm run licences`.
+
 Neutron isn't connected with or endorsed by Garmin, Tacx, Zwift or Strava. Their names are used only to say what it works with.

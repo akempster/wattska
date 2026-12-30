@@ -4,8 +4,7 @@ Where Neutron is heading, roughly in order. Plans change, and nothing here has a
 
 ## Now: ready for other people
 
-- A licence, a public home for the code, and ready-made Docker images.
-- Our own FIT file code, in place of Garmin's kit.
+- A public home for the code, and ready-made Docker images.
 - The Android app in the Play Store.
 
 ## Next: better every day
