@@ -1680,6 +1680,9 @@ fieldset.ghosts input.watts {
 .sign-in h1 {
   color: var(--gold);
 }
+.sign-in > .hint {
+  margin-top: 14px;
+}
 .account-form {
   display: grid;
   gap: 10px;
