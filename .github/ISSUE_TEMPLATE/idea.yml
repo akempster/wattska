@@ -1,0 +1,17 @@
+name: An idea
+description: Something Wattska could do, or do better
+labels: [idea]
+body:
+  - type: markdown
+    attributes:
+      value: The [roadmap](https://github.com/akempster/wattska/blob/main/ROADMAP.md) shows what's already planned.
+  - type: textarea
+    id: need
+    attributes:
+      label: What would you like to be able to do, and why?
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How might it work?

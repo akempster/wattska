@@ -2,17 +2,19 @@ import { fileURLToPath } from 'node:url';
 import { buildInfo } from '../../../scripts/build-info.ts';
 import { buildApp } from './app.ts';
 import { mqttFromEnv } from './mqtt.ts';
-import { loginsSetting, setting } from './setting.ts';
+import { loginsSetting, setting, sourceSetting } from './setting.ts';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 
 const logins = loginsSetting();
+const sourceUrl = sourceSetting();
 const build = buildInfo();
 const app = await buildApp({
   dataDir: setting('DATA_DIR') ?? `${here}../../../data`,
   clientDist: setting('CLIENT_DIST') ?? `${here}../../client/dist`,
   logger: setting('LOG') !== '0',
   build,
+  sourceUrl,
   mqtt: mqttFromEnv(process.env),
   logins:
     logins !== 'off'

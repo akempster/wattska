@@ -12,6 +12,9 @@
  * minor (0.x) or major (1.x+) version.
  */
 
+/** Where Wattska's source code is. A server running a changed version gives its own (WATTSKA_SOURCE_URL). */
+export const SOURCE_URL = 'https://github.com/akempster/wattska';
+
 export interface BuildInfo {
   /** Full semver, including any pre-release and build metadata. */
   version: string;

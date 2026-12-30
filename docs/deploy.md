@@ -121,6 +121,10 @@ This returns `{"ok":true,"version":"0.2.0+3f9c2ab",...}`. For option (b), add `-
 
 The app shows a banner if it and the server are on incompatible versions.
 
+## If you change the code
+
+The licence (AGPL) says that when other people use your changed version over a network, you must offer them its source code. Put the code somewhere they can get it, and set `WATTSKA_SOURCE_URL` in `.env` to its address. The **Source code** links in the app then go there: on Settings → *About this version*, and on the sign-in page.
+
 ## Updates
 
 ```bash
