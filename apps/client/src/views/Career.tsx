@@ -1,4 +1,4 @@
-import { fmtDuration, fmtKm, fmtKmh, timesEarned, type AchievementStatus, type Career, type RecordEntry } from '@neutron/core';
+import { fmtDuration, fmtKm, fmtKmh, timesEarned, type AchievementStatus, type Career, type RecordEntry } from '@wattska/core';
 
 export function LevelBar({ level, gained, parts }: { level: Career['level']; gained?: number; parts?: string }) {
   const pct = Math.round(level.progress * 100);

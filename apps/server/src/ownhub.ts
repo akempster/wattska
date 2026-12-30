@@ -7,7 +7,7 @@
  * joins, splits and retries are all the same case.
  */
 import { access, rename } from 'node:fs/promises';
-import { DEFAULT_PROFILE, normaliseProfile, type OwnHubStatus, type RiderProfile } from '@neutron/core';
+import { DEFAULT_PROFILE, normaliseProfile, type OwnHubStatus, type RiderProfile } from '@wattska/core';
 import { type RideIndex, type RideIndexEntry, withParts } from './rideIndex.ts';
 import type { Store } from './store.ts';
 
@@ -156,7 +156,7 @@ export class OwnHubLink {
     const t = token.trim();
     const v = (await this.#call(url, null, '/api/sync/version')) as { app?: unknown; versions?: unknown };
     if (!APPS.includes(v?.app) || !Array.isArray(v.versions)) throw new OwnHubError('there’s no OwnHub at that address');
-    if (!v.versions.includes(API_VERSION)) throw new OwnHubError('that OwnHub speaks a different version; update it or neutron');
+    if (!v.versions.includes(API_VERSION)) throw new OwnHubError('that OwnHub speaks a different version; update it or Wattska');
     const remote = (await this.#call(url, t, '/api/sync/v1/profile')) as RemoteProfile;
     await this.#running;
     await this.#inTurn(async () => {
@@ -378,7 +378,7 @@ export class OwnHubLink {
       if (mine && Date.parse(v.at) <= Date.parse(mine)) continue;
       const value = type === 'weight' ? Math.round(v.value * 10) / 10 : Math.round(v.value);
       const f = FIELDS[type];
-      if (normaliseProfile({ ...p, [f]: value })[f] !== value) continue; // outside what neutron can use
+      if (normaliseProfile({ ...p, [f]: value })[f] !== value) continue; // outside what Wattska can use
       s.at[type] = v.at;
       dated = true;
       if (p[f] === value) continue;

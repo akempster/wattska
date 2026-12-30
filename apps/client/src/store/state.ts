@@ -18,8 +18,8 @@ import {
   syntheticRoutes,
   type TrainerCommand,
   type WorkoutSummary,
-} from '@neutron/core';
-import { type ConnState, type Device, type DeviceData, type DeviceKind, isTrainer } from '@neutron/devices';
+} from '@wattska/core';
+import { type ConnState, type Device, type DeviceData, type DeviceKind, isTrainer } from '@wattska/devices';
 import type { PersonalBest } from '../api.ts';
 import { stored } from './persist.ts';
 import { riderKey } from '../rider.ts';

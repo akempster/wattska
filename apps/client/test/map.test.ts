@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { homeWorld, isRoadOpen, pathPose, roadById, routePath, WorldNav, worldShops } from '@neutron/core';
+import { homeWorld, isRoadOpen, pathPose, roadById, routePath, WorldNav, worldShops } from '@wattska/core';
 import { aheadLine, fitWorld, followRider, placeLabels, roadPart, toScreen } from '../src/views/map/draw.ts';
 
 const world = homeWorld();

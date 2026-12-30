@@ -1,6 +1,6 @@
 /** The server: whether it answers, its version and whether this app can talk to it. */
 import { computed, signal } from '@preact/signals';
-import { type BuildInfo, checkCompatibility, type Compatibility } from '@neutron/core';
+import { type BuildInfo, checkCompatibility, type Compatibility } from '@wattska/core';
 import { api } from '../api.ts';
 import { BUILD } from '../build.ts';
 

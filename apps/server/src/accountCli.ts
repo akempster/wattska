@@ -6,9 +6,10 @@
  */
 import { fileURLToPath } from 'node:url';
 import { Accounts } from './accounts.ts';
+import { setting } from './setting.ts';
 import { Store } from './store.ts';
 
-const accounts = new Accounts(new Store(process.env.NEUTRON_DATA_DIR ?? fileURLToPath(new URL('../../../data', import.meta.url))));
+const accounts = new Accounts(new Store(setting('DATA_DIR') ?? fileURLToPath(new URL('../../../data', import.meta.url))));
 const [cmd, name] = process.argv.slice(2);
 if (!cmd) {
   const { riders } = await accounts.list();

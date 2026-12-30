@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 // Long names and long rides, as the widest rows are.
 const summary = { startTime: '2026-12-20T18:45:00Z', totalTimerS: 9_912, totalDistanceM: 102_400, avgPowerW: 188, normalizedPowerW: 203, avgHeartRate: 151 };
-const ride = (id: string, more: object) => ({ id, file: '', sha256: id, uploadedAt: '', name: 'Neutron Valley: River and coast · 20 km', summary, ...more });
+const ride = (id: string, more: object) => ({ id, file: '', sha256: id, uploadedAt: '', name: 'Wattska Valley: River and coast · 20 km', summary, ...more });
 
 for (const width of [320, 360, 412])
   test(`the Rides page fits a ${width} px phone`, async ({ page }) => {

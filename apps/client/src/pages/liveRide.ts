@@ -1,5 +1,5 @@
 /** Follow a ride happening on another device, through the server's live relay. */
-import { extrapolateSnapshot, type LiveFrame, navRoute, type RideSnapshot, type Route, type Workout } from '@neutron/core';
+import { extrapolateSnapshot, type LiveFrame, navRoute, type RideSnapshot, type Route, type Workout } from '@wattska/core';
 import { useSignal } from '@preact/signals';
 import { useEffect, useMemo } from 'preact/hooks';
 import { riderUrl } from '../api.ts';

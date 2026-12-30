@@ -31,7 +31,20 @@ describe('joining two rides', () => {
     expect(s.totalTimerS).toBe(sa.totalTimerS! + sb.totalTimerS!);
     expect(s.totalDistanceM).toBeCloseTo(sa.totalDistanceM! + sb.totalDistanceM!, 0);
     expect(s.totalElapsedS).toBeCloseTo((b.end - START) / 1000, -0.5);
-    expect(s.software).toBe('Neutron 0.2.1');
+    expect(s.software).toBe('Wattska 0.2.1');
+  });
+
+  it('takes a ride recorded when the app was called Neutron', () => {
+    const old = Buffer.from(b.fit);
+    old.write('Neutron', old.indexOf('Wattska'));
+    let crc = 0; // the file's own check on its contents, which has just changed
+    for (const byte of old.subarray(0, -2)) {
+      crc ^= byte;
+      for (let k = 0; k < 8; k++) crc = crc & 1 ? (crc >> 1) ^ 0xa001 : crc >> 1;
+    }
+    old.writeUInt16LE(crc, old.length - 2);
+    expect(decodeFit(old).software).toBe('Neutron 0.2.1');
+    expect(decodeFit(joinFits(a.fit, old)).software).toBe('Wattska 0.2.1');
   });
 
   it('keeps the laps, and every reading', () => {

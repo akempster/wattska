@@ -2,7 +2,7 @@ import { mkdtemp, rename, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { DEFAULT_PROFILE, encodeFit, RideEngine, type RiderProfile, syntheticRoutes } from '@neutron/core';
+import { DEFAULT_PROFILE, encodeFit, RideEngine, type RiderProfile, syntheticRoutes } from '@wattska/core';
 import { buildApp } from '../src/app.ts';
 import { isLinked, OwnHubLink, ownhubUrl } from '../src/ownhub.ts';
 import type { RideIndex, RideIndexEntry } from '../src/rideIndex.ts';
@@ -60,7 +60,7 @@ const quiet = { info: () => {}, warn: () => {} };
 const open = () => new OwnHubLink(store, { countedRides: async () => rides } as unknown as RideIndex, quiet, { fetch: hub.fetch });
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'neutron-ownhub-'));
+  dir = await mkdtemp(join(tmpdir(), 'wattska-ownhub-'));
   store = new Store(dir);
   await store.init();
   rides = [];

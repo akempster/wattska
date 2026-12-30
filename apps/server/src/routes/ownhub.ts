@@ -1,6 +1,6 @@
 /** Linking to OwnHub from Settings (docs/ownhub.md): each rider their own. The token goes in and never comes out. */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { OwnHubStatus } from '@neutron/core';
+import type { OwnHubStatus } from '@wattska/core';
 import { OwnHubError } from '../ownhub.ts';
 import './context.ts';
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { homeWorld, worldScenery } from '@neutron/core';
+import { homeWorld, worldScenery } from '@wattska/core';
 import { BRIDGE_HALF, carveForWater } from '../src/views/chase/landmarks.ts';
 import { besideBridges, DEEP_BANK_M, Ground, worldLines } from '../src/views/chase/scene.ts';
 

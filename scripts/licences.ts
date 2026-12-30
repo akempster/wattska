@@ -1,5 +1,5 @@
 /**
- * The licences of the libraries Neutron ships, in the app and in the Docker image.
+ * The licences of the libraries Wattska ships, in the app and in the Docker image.
  *
  *   npm run licences     write apps/client/public/third-party-licences.txt
  *
@@ -45,7 +45,7 @@ function write(): void {
     if (!texts.length) texts.push(`No licence text is included in the package.${author ? ` Author: ${author.replace(/ *<[^>]*>/, '')}.` : ''}`);
     return `${rule}\n${heading(p)}\nLicence: ${pkg.license}\n${rule}\n\n${texts.join('\n\n')}\n`;
   });
-  writeFileSync(LICENCES_FILE, `Neutron is made with these libraries. Each has its own licence, given below.\nMade by "npm run licences"; don't edit it by hand.\n\n${parts.join('\n')}`);
+  writeFileSync(LICENCES_FILE, `Wattska is made with these libraries. Each has its own licence, given below.\nMade by "npm run licences"; don't edit it by hand.\n\n${parts.join('\n')}`);
   console.log(`${parts.length} libraries written to ${LICENCES_FILE}`);
 }
 

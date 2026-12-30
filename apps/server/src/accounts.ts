@@ -5,7 +5,7 @@
  */
 import { createHash, randomBytes, randomInt, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { chmod } from 'node:fs/promises';
-import { type AccountInvite, type AccountList, type AccountUser, passwordProblem, usernameProblem } from '@neutron/core';
+import { type AccountInvite, type AccountList, type AccountUser, passwordProblem, usernameProblem } from '@wattska/core';
 import type { Store } from './store.ts';
 
 const FILE = 'accounts.json';

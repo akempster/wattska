@@ -2,11 +2,11 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { DEFAULT_PROFILE, encodeDifficulty, encodeFit, encodeSections, RideEngine, syntheticRoutes } from '@neutron/core';
+import { DEFAULT_PROFILE, encodeDifficulty, encodeFit, encodeSections, RideEngine, syntheticRoutes } from '@wattska/core';
 import { buildApp } from '../src/app.ts';
 
 it('counts a lap at full difficulty towards its achievements, also for a ride saved before they existed', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'neutron-f-'));
+  const dir = await mkdtemp(join(tmpdir(), 'wattska-f-'));
   let app = await buildApp({ dataDir: dir });
   const route = syntheticRoutes().find((r) => r.id === 'valley-beeches-2')!;
   const eng = new RideEngine({ route, profile: DEFAULT_PROFILE, feel: { difficultyPct: 100, minGrade: -0.08, maxGrade: 0.2 } });

@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { homeWorld, courseRoute, DEFAULT_PROFILE, encodeFit, encodeSections, RideEngine } from '@neutron/core';
+import { homeWorld, courseRoute, DEFAULT_PROFILE, encodeFit, encodeSections, RideEngine } from '@wattska/core';
 import { buildApp } from '../src/app.ts';
 import { allRoutes } from '../../../packages/core/test/fixtures.ts';
 
@@ -10,7 +10,7 @@ let dir: string;
 let app: Awaited<ReturnType<typeof buildApp>>;
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'neutron-'));
+  dir = await mkdtemp(join(tmpdir(), 'wattska-'));
   app = await buildApp({ dataDir: dir });
 });
 afterAll(async () => {
@@ -66,25 +66,33 @@ describe('setups', () => {
 
 describe('versioning', () => {
   it('reports its build and stamps rides with both versions', async () => {
-    const d = await mkdtemp(join(tmpdir(), 'neutron-v-'));
+    const d = await mkdtemp(join(tmpdir(), 'wattska-v-'));
     const build = { version: '0.3.1-dev.2+abc1234', base: '0.3.0', commit: 'abc1234', dirty: false, builtAt: '2026-12-04T09:00:00.000Z' };
     const a = await buildApp({ dataDir: d, build });
     try {
       let r = await a.inject({ method: 'GET', url: '/api/health' });
       expect(r.json()).toMatchObject({ ok: true, version: build.version, build });
-      expect(r.headers['x-neutron-version']).toBe(build.version);
+      expect(r.headers['x-wattska-version']).toBe(build.version);
       r = await a.inject({
         method: 'POST',
         url: '/api/rides',
-        headers: { 'content-type': 'application/octet-stream', 'x-neutron-client': '0.3.0+def5678' },
+        headers: { 'content-type': 'application/octet-stream', 'x-wattska-client': '0.3.0+def5678' },
         payload: Buffer.from(fakeRideFit(180, 30)),
       });
       expect(r.json().ride).toMatchObject({ clientVersion: '0.3.0+def5678', serverVersion: build.version });
+      // An app loaded before the new name says it the old way.
+      r = await a.inject({
+        method: 'POST',
+        url: '/api/rides',
+        headers: { 'content-type': 'application/octet-stream', 'x-neutron-client': '0.3.0' },
+        payload: Buffer.from(fakeRideFit(185, 30, 5)),
+      });
+      expect(r.json().ride.clientVersion).toBe('0.3.0');
       // A malformed client header is ignored rather than stored.
       r = await a.inject({
         method: 'POST',
         url: '/api/rides',
-        headers: { 'content-type': 'application/octet-stream', 'x-neutron-client': '<script>' },
+        headers: { 'content-type': 'application/octet-stream', 'x-wattska-client': '<script>' },
         payload: Buffer.from(fakeRideFit(190, 30, 11)),
       });
       expect(r.json().ride.clientVersion).toBeUndefined();
@@ -123,7 +131,7 @@ describe('server API', () => {
   });
 
   it('keeps what is unlocked, and works out the balance from saved rides', async () => {
-    const d = await mkdtemp(join(tmpdir(), 'neutron-x-'));
+    const d = await mkdtemp(join(tmpdir(), 'wattska-x-'));
     const app = await buildApp({ dataDir: d });
     const view = async () => (await app.inject({ method: 'GET', url: '/api/exploration' })).json();
     const unlock = (road: string) => app.inject({ method: 'POST', url: '/api/exploration/unlock', payload: { road } });
@@ -319,7 +327,7 @@ describe('ghosts', () => {
 
 describe('joining rides', () => {
   it('joins a ride to the one just before it, counts it once, and splits it again', async () => {
-    const d = await mkdtemp(join(tmpdir(), 'neutron-join-'));
+    const d = await mkdtemp(join(tmpdir(), 'wattska-join-'));
     const a2 = await buildApp({ dataDir: d });
     await writeFile(join(d, 'exploration.json'), JSON.stringify({ v: 1, since: 0, unlocked: [], openAll: false }));
     const h = { 'content-type': 'application/octet-stream' };
@@ -361,7 +369,7 @@ describe('joining rides', () => {
   });
 
   it("won't join across the moment exploring began, which would lose the second ride's Gels", async () => {
-    const d = await mkdtemp(join(tmpdir(), 'neutron-join-'));
+    const d = await mkdtemp(join(tmpdir(), 'wattska-join-'));
     const a2 = await buildApp({ dataDir: d });
     await writeFile(join(d, 'exploration.json'), JSON.stringify({ v: 1, since: Date.UTC(2026, 11, 5, 9, 1), unlocked: [], openAll: false }));
     const h = { 'content-type': 'application/octet-stream' };
@@ -376,7 +384,7 @@ describe('joining rides', () => {
 describe('client files', () => {
   it('serves the app page for app paths, and a 404 for missing files (an old build\'s scripts)', async () => {
     const { mkdir, writeFile } = await import('node:fs/promises');
-    const d = await mkdtemp(join(tmpdir(), 'neutron-dist-'));
+    const d = await mkdtemp(join(tmpdir(), 'wattska-dist-'));
     await mkdir(join(d, 'assets'));
     await writeFile(join(d, 'index.html'), '<!doctype html><title>app</title>');
     await writeFile(join(d, 'assets', 'scene-new.js'), 'export {}');
@@ -398,7 +406,7 @@ describe('client files', () => {
 
 describe('max heart rate from rides', () => {
   it('reports the highest heart rate held in the stored rides', async () => {
-    const d = await mkdtemp(join(tmpdir(), 'neutron-hr-'));
+    const d = await mkdtemp(join(tmpdir(), 'wattska-hr-'));
     const a = await buildApp({ dataDir: d });
     try {
       let r = await a.inject({ method: 'GET', url: '/api/stats/max-hr' });
@@ -416,7 +424,7 @@ describe('max heart rate from rides', () => {
 
 describe('test rides', () => {
   it('keeps simulator rides and their markers apart from real rides', async () => {
-    const d = await mkdtemp(join(tmpdir(), 'neutron-test-'));
+    const d = await mkdtemp(join(tmpdir(), 'wattska-test-'));
     const a = await buildApp({ dataDir: d });
     try {
       const eng = new RideEngine({ route: allRoutes()[1]!, profile: DEFAULT_PROFILE, test: 'sim' });
@@ -486,7 +494,7 @@ describe('records you can trust', () => {
   const steady = (n: number, w = 180) => Array.from({ length: n }, () => ({ w, rpm: 90 }));
 
   it('counts a short sprint out of coasting, and works out older stored curves again', async () => {
-    const d = await mkdtemp(join(tmpdir(), 'neutron-records-'));
+    const d = await mkdtemp(join(tmpdir(), 'wattska-records-'));
     let a = await buildApp({ dataDir: d });
     try {
       // Coasting downhill, a short sprint at high cadence, then coasting again.
@@ -516,7 +524,7 @@ describe('records you can trust', () => {
   });
 
   it('works out stored curves again so a rest counts, and leaves the career facts alone', async () => {
-    const d = await mkdtemp(join(tmpdir(), 'neutron-records-'));
+    const d = await mkdtemp(join(tmpdir(), 'wattska-records-'));
     let a = await buildApp({ dataDir: d });
     try {
       // Two 5-minute efforts with a 10-minute pause between.
@@ -564,7 +572,7 @@ describe('records you can trust', () => {
   });
 
   it("doesn't count a false start", async () => {
-    const d = await mkdtemp(join(tmpdir(), 'neutron-records-'));
+    const d = await mkdtemp(join(tmpdir(), 'wattska-records-'));
     const a = await buildApp({ dataDir: d });
     try {
       let r = await a.inject({ method: 'POST', url: '/api/rides', headers, payload: rideFit(steady(200), 9) });

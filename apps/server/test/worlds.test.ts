@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { addWorld, DEFAULT_PROFILE, encodeFit, encodeSections, RideEngine, syntheticRoutes } from '@neutron/core';
+import { addWorld, DEFAULT_PROFILE, encodeFit, encodeSections, RideEngine, syntheticRoutes } from '@wattska/core';
 import { tinyWorld } from '../../../packages/core/test/tinyWorld.ts';
 import { buildApp } from '../src/app.ts';
 
@@ -11,7 +11,7 @@ let app: Awaited<ReturnType<typeof buildApp>>;
 let remove: () => void;
 beforeAll(async () => {
   remove = addWorld(tinyWorld());
-  dir = await mkdtemp(join(tmpdir(), 'neutron-w-'));
+  dir = await mkdtemp(join(tmpdir(), 'wattska-w-'));
   app = await buildApp({ dataDir: dir });
 });
 afterAll(async () => {

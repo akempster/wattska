@@ -22,7 +22,7 @@ import {
   worldById,
   worldScenery,
   worldShops,
-} from '@neutron/core';
+} from '@wattska/core';
 import { bank, BRIDGE_HALF, carveForWater, sceneryMeshes, shadeLandmarks, wet, type SceneryMeshes } from './landmarks.ts';
 import { distantHills, type HillsOptions } from './hills.ts';
 import { Rain } from './rain.ts';

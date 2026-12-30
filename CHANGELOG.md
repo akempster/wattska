@@ -5,9 +5,14 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ## [Unreleased]
 
 ### Added
-- **A licence (NEU-115):** Neutron is now under the [GNU Affero General Public License, version 3](LICENSE). The licences of the libraries it uses come with the app, at `/third-party-licences.txt`.
+- **A licence (NEU-115):** the app is now under the [GNU Affero General Public License, version 3](LICENSE). The licences of the libraries it uses come with the app, at `/third-party-licences.txt`.
 
 ### Changed
+- **Neutron is now Wattska (NEU-122):** the app has a new name, and Neutron Valley is now Wattska Valley. Rides, settings, unlocked roads and sign-ins all carry on, and rides you've already done keep the names they were saved with. If you run a server:
+  - its settings now start with `WATTSKA_`. The server still understands the `NEUTRON_` ones, but `compose.yaml` doesn't, so before you update, stop the old app with `docker compose down` and rename them: `sed -i 's/^NEUTRON_/WATTSKA_/' .env`;
+  - if you use Home Assistant, also add `WATTSKA_MQTT_TOPIC=neutron` to keep the sensors you have. Without it you get a new device with new sensors;
+  - the Docker service and image are now called `wattska`. With your own compose file, change the image name;
+  - Caddy's own root certificate is now served at `/wattska-ca.crt`. It's the same certificate, so there's nothing to install again.
 - **Nucleus is now OwnHub (NEU-122):** the separate health and planning app has a new name, so its page is **Settings → OwnHub**. A link you already have carries on, and works whichever name the other app has.
 - **The domestique is now the derny (NEU-122):** the computer that draws HD for other screens has a shorter name, after the motorbike that paces riders on the track. Other cycling apps are already called Domestique. If you use it:
   - start it with `npm run derny`, and change `scripts/domestique.mjs` to `scripts/derny.mjs` if it starts with the computer;

@@ -9,7 +9,7 @@ let app: Awaited<ReturnType<typeof buildApp>>;
 let base: string;
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'neutron-derny-'));
+  dir = await mkdtemp(join(tmpdir(), 'wattska-derny-'));
   app = await buildApp({ dataDir: dir });
   base = await app.listen({ port: 0, host: '127.0.0.1' });
 });

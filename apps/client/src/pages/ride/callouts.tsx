@@ -13,7 +13,7 @@ import {
   type RideSnapshot,
   type Route,
   type ShopAhead,
-} from '@neutron/core';
+} from '@wattska/core';
 import { useEffect, useState } from 'preact/hooks';
 import { gelBalance, pickWay, pressFlash, shiftFlash, unlockedRoad } from '../../store.ts';
 import { TIER_ICON } from '../../views/Career.tsx';

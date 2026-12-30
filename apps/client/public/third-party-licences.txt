@@ -1,4 +1,4 @@
-Neutron is made with these libraries. Each has its own licence, given below.
+Wattska is made with these libraries. Each has its own licence, given below.
 Made by "npm run licences"; don't edit it by hand.
 
 ================================================================================

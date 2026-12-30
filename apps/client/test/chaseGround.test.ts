@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { homeWorld, routePath, type Route } from '@neutron/core';
+import { homeWorld, routePath, type Route } from '@wattska/core';
 import { Ground, groundMesh, groundSampler, LIFT, ROAD_W, routeLine, worldLines } from '../src/views/chase/scene.ts';
 import { allRoutes } from '../../../packages/core/test/fixtures.ts';
 

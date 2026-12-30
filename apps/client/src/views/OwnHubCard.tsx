@@ -1,7 +1,7 @@
 /** Settings → OwnHub: link this server to an OwnHub, see how it's going, unlink (docs/ownhub.md). */
 import { useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
-import type { OwnHubStatus } from '@neutron/core';
+import type { OwnHubStatus } from '@wattska/core';
 import { api } from '../api.ts';
 import { profile, refreshProfile, serverOnline } from '../store.ts';
 
@@ -89,7 +89,7 @@ export function OwnHubCard() {
           }}
         >
           <p class="hint">
-            Optional: neutron works fully without it. OwnHub is a separate app you host yourself for goals, health and planning. Linked, it gets your
+            Optional: Wattska works fully without it. OwnHub is a separate app you host yourself for goals, health and planning. Linked, it gets your
             finished rides, and weight, FTP and max heart rate stay the same in both. Where both have a value now, the one in OwnHub is used.
           </p>
           <div class="form-grid">

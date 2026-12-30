@@ -1,6 +1,6 @@
 import { useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
-import { CURRENCY, fmtDuration, fmtKm, type Career, type RecordEntry, type Totals } from '@neutron/core';
+import { CURRENCY, fmtDuration, fmtKm, type Career, type RecordEntry, type Totals } from '@wattska/core';
 import { api } from '../api.ts';
 import { liveGels as gels } from '../store.ts';
 import { AchievementBadge, LevelBar, recordValue } from '../views/Career.tsx';

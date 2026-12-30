@@ -1,6 +1,6 @@
 /** Ghosts: your best and last rides of a route, to ride against. */
 import type { FastifyInstance } from 'fastify';
-import { decodeFitDetail, ghostFromRecords, type GhostTrack, isFreeRide, type Route, thinGhost } from '@neutron/core';
+import { decodeFitDetail, ghostFromRecords, type GhostTrack, isFreeRide, type Route, thinGhost } from '@wattska/core';
 import type { RideIndexEntry } from '../rideIndex.ts';
 import { ID_RE } from './context.ts';
 

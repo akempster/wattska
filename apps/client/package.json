@@ -1,5 +1,5 @@
 {
-  "name": "@neutron/client",
+  "name": "@wattska/client",
   "version": "0.3.0",
   "private": true,
   "license": "AGPL-3.0-only",
@@ -10,8 +10,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@neutron/core": "*",
-    "@neutron/devices": "*",
+    "@wattska/core": "*",
+    "@wattska/devices": "*",
     "@preact/signals": "^2.5.0",
     "preact": "^10.27.0",
     "three": "^0.181.2"

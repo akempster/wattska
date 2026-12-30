@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { DEEP_BANK_M } from './roads.ts';
 import { NO_SURF, WATER_AT, type WaterLook } from './water.ts';
 import { type GroundShade, rising, shadeByHeight } from './shade.ts';
-import { coastZAt, riverNear, seaDepth, tarnNear, type Landmark, type LandmarkKind, type Scenery, type Shop, type Water } from '@neutron/core';
+import { coastZAt, riverNear, seaDepth, tarnNear, type Landmark, type LandmarkKind, type Scenery, type Shop, type Water } from '@wattska/core';
 
 /** Where the 3D view finds ground height (Ground.surface, falling back to Ground.height). */
 export type HeightAt = (x: number, z: number) => number;

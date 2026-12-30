@@ -1,6 +1,6 @@
 /** Routes, workouts and ghosts: from the app itself or the server, cached for offline. */
 import { signal } from '@preact/signals';
-import { BUILTIN_WORKOUTS, endlessRoute, type Route, syntheticRoutes, type Workout } from '@neutron/core';
+import { BUILTIN_WORKOUTS, endlessRoute, type Route, syntheticRoutes, type Workout } from '@wattska/core';
 import { api, type GhostOffer } from '../api.ts';
 import { kv } from '../idb.ts';
 import { routes, workouts } from './state.ts';

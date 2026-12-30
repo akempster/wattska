@@ -1,7 +1,7 @@
 /** The rider profile and trainer feel. */
 import { computed } from '@preact/signals';
-import { normaliseProfile, riderLook, SHARED_PROFILE_FIELDS, type RiderProfile, type TrainerFeel } from '@neutron/core';
-import { TacxFecTrainer } from '@neutron/devices';
+import { normaliseProfile, riderLook, SHARED_PROFILE_FIELDS, type RiderProfile, type TrainerFeel } from '@wattska/core';
+import { TacxFecTrainer } from '@wattska/devices';
 import { api } from '../api.ts';
 import { log } from './log.ts';
 import { saveRiders } from './persist.ts';

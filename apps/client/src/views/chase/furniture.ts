@@ -11,7 +11,7 @@ import {
   type RoutePath,
   seededRandom,
   type World,
-} from '@neutron/core';
+} from '@wattska/core';
 import { rising, shadeByHeight } from './shade.ts';
 import { type TreeKind, TREE_KINDS } from './country.ts';
 import { Ground, MOOR_FROM } from './ground.ts';

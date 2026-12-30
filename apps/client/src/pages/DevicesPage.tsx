@@ -3,7 +3,7 @@
  * capture a trace. This is the page for the first hardware session.
  */
 import { useSignal } from '@preact/signals';
-import { bluetoothAvailable, secureContextOk, type DeviceKind } from '@neutron/devices';
+import { bluetoothAvailable, secureContextOk, type DeviceKind } from '@wattska/devices';
 import { api, downloadBytes } from '../api.ts';
 import {
   connectBle,
@@ -201,12 +201,12 @@ function TracePanel() {
         log(`trace uploaded as ${r.name} (${r.entries} entries)`);
       } catch (e) {
         log(`trace upload failed: ${(e as Error).message}; downloading instead`);
-        downloadBytes(JSON.stringify(t), `neutron-trace-${Date.now()}.json`, 'application/json');
+        downloadBytes(JSON.stringify(t), `wattska-trace-${Date.now()}.json`, 'application/json');
       } finally {
         busy.value = false;
       }
     } else {
-      downloadBytes(JSON.stringify(t), `neutron-trace-${Date.now()}.json`, 'application/json');
+      downloadBytes(JSON.stringify(t), `wattska-trace-${Date.now()}.json`, 'application/json');
     }
   };
   return (

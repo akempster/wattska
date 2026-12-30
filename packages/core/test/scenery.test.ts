@@ -6,7 +6,7 @@ const s = worldScenery(world)!;
 // Road centre lines, and the curves through junctions (their corners are road too).
 const roadPts = [...world.roads.flatMap((r) => r.pts.map((p) => ({ ...p, road: r.id }))), ...junctionCurves(world).flatMap((c) => c.pts.map((p) => ({ ...p, road: c.node })))];
 
-describe('Neutron Valley scenery', () => {
+describe('Wattska Valley scenery', () => {
   it('keeps the sea clear of every road', () => {
     let worst = Infinity;
     for (const p of roadPts) worst = Math.min(worst, -seaDepth(s.water, p.x, p.z));

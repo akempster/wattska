@@ -1,6 +1,6 @@
 /** Barriers across the ends of locked roads: red and white boards and a "Road closed" sign. */
 import * as THREE from 'three';
-import { junctionCurves, type World } from '@neutron/core';
+import { junctionCurves, type World } from '@wattska/core';
 
 /** At least this far along the road from the junction (m)… */
 const BACK_M = 34;

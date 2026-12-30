@@ -5,7 +5,7 @@
  * that is coloured like grass goes by it, so they all agree.
  */
 import * as THREE from 'three';
-import type { Area, AreaKind } from '@neutron/core';
+import type { Area, AreaKind } from '@wattska/core';
 
 export type TreeKind = 'round' | 'fir' | 'poplar' | 'pine';
 export const TREE_KINDS: readonly TreeKind[] = ['round', 'fir', 'poplar', 'pine'];

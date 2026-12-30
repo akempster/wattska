@@ -1,6 +1,6 @@
 import { signal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
-import type { ViewId } from '@neutron/core';
+import type { ViewId } from '@wattska/core';
 import { ride } from '../store.ts';
 import { STALE_MS, useLiveRide } from './liveRide.ts';
 import { DernyToggle, RideScene, ViewToggle } from './RidePage.tsx';

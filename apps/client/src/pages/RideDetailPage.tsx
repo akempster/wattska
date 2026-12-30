@@ -1,6 +1,6 @@
 import { useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
-import { fmtDuration, fmtKm, guessFtp, hrDrift, normalizedPower, powerCurve, type FitDetail, type JoinOffer } from '@neutron/core';
+import { fmtDuration, fmtKm, guessFtp, hrDrift, normalizedPower, powerCurve, type FitDetail, type JoinOffer } from '@wattska/core';
 import { api, type CurveBest, type RideIndexEntry, riderUrl } from '../api.ts';
 import { profile, splitRide } from '../store.ts';
 import { JoinRides } from '../views/JoinRides.tsx';
@@ -166,7 +166,7 @@ export function RideDetailPage({ id }: { id: string }) {
         </div>
         <p class="hint">
           IF/TSS and zones use FTP {ftp} W{profile.value.ftpW ? '' : ' (estimated)'}.
-          {(s.software || ride.clientVersion) && <> Recorded with {s.software ?? `Neutron ${ride.clientVersion}`}.</>}
+          {(s.software || ride.clientVersion) && <> Recorded with {s.software ?? `Wattska ${ride.clientVersion}`}.</>}
         </p>
       </section>
       <section class="card">

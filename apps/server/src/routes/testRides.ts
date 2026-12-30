@@ -1,6 +1,6 @@
 /** Test rides (simulator or replay) with their markers, and Bluetooth traces. */
 import type { FastifyInstance } from 'fastify';
-import { type RideRecord, summariseTestRide, type TestRideSummary } from '@neutron/core';
+import { type RideRecord, summariseTestRide, type TestRideSummary } from '@wattska/core';
 import type { Store } from '../store.ts';
 import { answer, ID_RE } from './context.ts';
 

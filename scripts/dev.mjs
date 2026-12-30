@@ -21,7 +21,7 @@ function portFree(port) {
 }
 
 function fail(lines) {
-  console.error(`\n\x1b[31mneutron dev: ${lines[0]}\x1b[0m`);
+  console.error(`\n\x1b[31mwattska dev: ${lines[0]}\x1b[0m`);
   for (const l of lines.slice(1)) console.error(`  ${l}`);
   console.error('');
   process.exit(1);
@@ -54,13 +54,13 @@ function start(name, cmd, args, opts) {
   const p = spawn(cmd, args, { stdio: 'inherit', ...opts });
   procs.set(name, p);
   p.on('error', (e) => {
-    console.error(`\n\x1b[31mneutron dev: could not start the ${name}: ${e.message}\x1b[0m\n`);
+    console.error(`\n\x1b[31mwattska dev: could not start the ${name}: ${e.message}\x1b[0m\n`);
     stopAll(1);
   });
   p.on('exit', (code, signal) => {
     if (stopping) return;
     console.error(
-      `\n\x1b[31mneutron dev: the ${name} stopped (${signal ?? `exit code ${code}`}); stopping the rest.\x1b[0m` +
+      `\n\x1b[31mwattska dev: the ${name} stopped (${signal ?? `exit code ${code}`}); stopping the rest.\x1b[0m` +
         '\n  Scroll up for its error message.\n',
     );
     stopAll(code || 1);
@@ -71,7 +71,7 @@ start(
   'API server',
   process.execPath,
   ['--watch-path=apps/server/src', '--watch-path=packages', 'apps/server/src/main.ts'],
-  { env: { NEUTRON_LOG: '0', ...process.env, PORT: String(apiPort) } },
+  { env: { WATTSKA_LOG: '0', ...process.env, PORT: String(apiPort) } },
 );
 start('web app (Vite)', 'npx', ['vite', '--strictPort', '--clearScreen', 'false'], {
   cwd: 'apps/client',

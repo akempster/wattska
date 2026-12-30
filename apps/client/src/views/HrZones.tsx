@@ -1,4 +1,4 @@
-import { fmtDuration, hrZoneSeconds } from '@neutron/core';
+import { fmtDuration, hrZoneSeconds } from '@wattska/core';
 
 const NAMES = ['Recovery', 'Endurance', 'Tempo', 'Threshold', 'Maximum'];
 /** As the HR tile's zone colours. */

@@ -45,8 +45,8 @@ function Nav() {
   const t = deviceStates.value.trainer;
   return (
     <nav>
-      <a class="brand" href="#settings/about" title={`Neutron ${BUILD.version}`}>
-        Neutron
+      <a class="brand" href="#settings/about" title={`Wattska ${BUILD.version}`}>
+        Wattska
       </a>
       {PAGES.map((p) => (
         <a key={p} href={`#${p}`} class={route.value.page === p ? 'on' : ''}>

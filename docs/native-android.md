@@ -20,8 +20,8 @@ The adapter is `packages/devices/src/bluetooth.ts` here.
 - **Lazy plugin.** The plugin's JavaScript is a separate chunk, loaded only inside the app.
 - **Traces and bug reports** say which path was used: trace header `shell: native | browser`, and a *Bluetooth* line
   in Settings → About.
-- **Shell.** Capacitor 8.6, app id `uk.neutron.trainer`. The server URL is set at build time (`NEUTRON_SHELL_URL`,
-  for example `https://neutron.home.example.org`; https only) and can be changed in the app: long-press the icon →
+- **Shell.** Capacitor 8.6, app id `uk.neutron.trainer`. The server URL is set at build time (`WATTSKA_SHELL_URL`,
+  for example `https://wattska.home.example.org`; https only) and can be changed in the app: long-press the icon →
   *Change server*. The same dialog offers *Retry* when the server can't be reached. `allowNavigation` and the bridge
   are limited to that host. The app also trusts user-installed CAs, so the internal-CA deploy option works.
 - **Not done yet:** the plugin version in the trace header, and the rest of the hardware run (step 4).
@@ -71,7 +71,7 @@ The alternative is to bundle the web assets in the APK. That needs CORS on the s
 rebuild for every client change. Keep it in reserve for offline use.
 
 **Keep private values out of the repo.** The server URL is read at `cap sync` time from a git-ignored file or an
-environment variable, `NEUTRON_SHELL_URL`. The keystore and its passwords live outside the repo. `allowNavigation` is
+environment variable, `WATTSKA_SHELL_URL`. The keystore and its passwords live outside the repo. `allowNavigation` is
 limited to that one host, so the native bridge is only exposed to our own pages.
 
 **Bluetooth: a shim, not a rewrite.**
@@ -117,7 +117,7 @@ which is an improvement on Web Bluetooth's ids, which change per origin. Saved s
    - Switch the three `requestDevice` calls over.
    - Trace header records `shell: native | browser` and the plugin version.
 3. **Shell app: done** (2026-12-08), in its own repo `neutron/android` rather than an `apps/android` workspace.
-   - `capacitor.config.ts` reads `NEUTRON_SHELL_URL` and sets `allowNavigation`; the URL can also be changed in the app.
+   - `capacitor.config.ts` reads `WATTSKA_SHELL_URL` and sets `allowNavigation`; the URL can also be changed in the app.
    - Icon and name from the PWA manifest.
    - `npm run apk` builds a debug APK; `npm run apk:release` signs with a key kept outside the repo.
 4. **Hardware run: started.** 2026-12-08 on the Pixel 6a (Android 17), in the app: the Neo over FE-C moved the bike

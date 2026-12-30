@@ -1,4 +1,4 @@
-# Neutron: one image serving the PWA and the API.
+# Wattska: one image serving the PWA and the API.
 FROM node:24-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -13,14 +13,14 @@ COPY . .
 RUN node scripts/build-info.ts --write && npm run build && npm prune --omit=dev --no-audit --no-fund
 
 FROM node:24-slim
-ARG NEUTRON_VERSION=unknown
-LABEL org.opencontainers.image.title="neutron" \
-      org.opencontainers.image.version="${NEUTRON_VERSION}" \
+ARG WATTSKA_VERSION=unknown
+LABEL org.opencontainers.image.title="wattska" \
+      org.opencontainers.image.version="${WATTSKA_VERSION}" \
       org.opencontainers.image.licenses="AGPL-3.0-only"
 WORKDIR /app
 ENV NODE_ENV=production \
-    NEUTRON_DATA_DIR=/data \
-    NEUTRON_CLIENT_DIST=/app/apps/client/dist \
+    WATTSKA_DATA_DIR=/data \
+    WATTSKA_CLIENT_DIST=/app/apps/client/dist \
     PORT=8787
 COPY --from=build /app/package.json /app/build-info.json /app/LICENSE ./
 COPY --from=build /app/scripts ./scripts

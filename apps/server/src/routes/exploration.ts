@@ -9,7 +9,7 @@ import {
   newExploration,
   normaliseExploration,
   roadPrice,
-} from '@neutron/core';
+} from '@wattska/core';
 import type { RideIndex, RideIndexEntry } from '../rideIndex.ts';
 import type { Store } from '../store.ts';
 import './context.ts';

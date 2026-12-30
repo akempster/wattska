@@ -3,7 +3,7 @@
  * All GATT operations go through a per-device queue because Chrome rejects
  * overlapping operations ("GATT operation already in progress").
  */
-import type { TrainerCommand } from '@neutron/core';
+import type { TrainerCommand } from '@wattska/core';
 import {
   cpRequestControl,
   cpReset,

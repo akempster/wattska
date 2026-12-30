@@ -11,7 +11,7 @@ import {
   type StandUpPrompt,
   type ViewId,
   type Workout,
-} from '@neutron/core';
+} from '@wattska/core';
 import { type ReadonlySignal, useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import {

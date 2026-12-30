@@ -1,6 +1,6 @@
 /** Achievements, level-ups and personal bests on the ride screen as they're earned, one at a time. */
 import { signal } from '@preact/signals';
-import { type CareerSoFar, careerRideOf, fmtCurrency, LiveBests, LiveCareer, type RideEngine, type RideNote, type RideRecord, type RideSnapshot } from '@neutron/core';
+import { type CareerSoFar, careerRideOf, fmtCurrency, LiveBests, LiveCareer, type RideEngine, type RideNote, type RideRecord, type RideSnapshot } from '@wattska/core';
 import { api } from '../api.ts';
 import { kv } from '../idb.ts';
 import { rideGels, unlockedRoad } from './exploring.ts';

@@ -1,4 +1,4 @@
-# How Neutron fits together
+# How Wattska fits together
 
 ```
  Ride device (phone, tablet or laptop, by the bike)

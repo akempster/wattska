@@ -1,6 +1,6 @@
 /** Joining a ride to the one just before it, and splitting them again (core join.ts). */
 import type { FastifyInstance } from 'fastify';
-import { decodeFit, joinAlong, joinFits, joinGapMs, type JoinOffer } from '@neutron/core';
+import { decodeFit, joinAlong, joinFits, joinGapMs, type JoinOffer } from '@wattska/core';
 import { analyse, ftpFor, type RideIndexEntry } from '../rideIndex.ts';
 import { sha256 } from '../store.ts';
 import { answer, type Ctx } from './context.ts';

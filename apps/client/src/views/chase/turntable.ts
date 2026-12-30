@@ -1,6 +1,6 @@
 /** The bike shop's preview: the rider on their bike, turning slowly on a stand. */
 import * as THREE from 'three';
-import type { RiderLook } from '@neutron/core';
+import type { RiderLook } from '@wattska/core';
 import { makeCyclist, type Cyclist } from './rider.ts';
 
 export class Turntable {

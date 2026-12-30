@@ -1,5 +1,5 @@
 {
-  "name": "neutron",
+  "name": "wattska",
   "version": "0.3.0",
   "private": true,
   "license": "AGPL-3.0-only",
@@ -13,7 +13,7 @@
   },
   "scripts": {
     "dev": "node scripts/dev.mjs",
-    "build": "npm run build -w @neutron/client",
+    "build": "npm run build -w @wattska/client",
     "start": "node apps/server/src/main.ts",
     "derny": "node scripts/derny.mjs",
     "account": "node apps/server/src/accountCli.ts",

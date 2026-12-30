@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { homeWorld, pathPose, routePath, WorldNav, type Route } from '@neutron/core';
+import { homeWorld, pathPose, routePath, WorldNav, type Route } from '@wattska/core';
 import { bendAt, Lean, MAX_LEAN } from '../src/views/chase/lean.ts';
 
 /** 300 m straight along x, then round a bend of radius r (right for +r), points every 10 m. */
