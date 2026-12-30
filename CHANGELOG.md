@@ -5,7 +5,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ## [Unreleased]
 
 ### Added
-- **Timed climbs and sprints (NEU-81):** 8 climbs and 4 sprints (each way) in the valley, marked with a faint line across the road (chalk, in HD) and a sign at each end. As you ride one you see your time and how far ahead of or behind your best you are, then how you did. The finish screen lists them, and the Career page has your ten best times on each. Rides you've already done count.
+- **Timed climbs and sprints (NEU-81):** 8 climbs and 4 sprints (each way) in the valley, marked with a faint blue line across the road (chalk, in HD) and a sign at each end. As you ride one you see your time and how far ahead of or behind your best you are, then how you did. The finish screen lists them, and the Career page has your ten best times on each. Rides you've already done count.
 
 ## [0.5.0] - 2026-12-30
 

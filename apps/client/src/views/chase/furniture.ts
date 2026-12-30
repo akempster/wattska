@@ -351,10 +351,13 @@ function chequerTexture(): THREE.Texture {
 /** Drawn towards the camera, a little more than the road's own paint, so the tarmac doesn't hide it. */
 const ON_ROAD = { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 };
 
-/** A line across the road, between its edge lines: plain faint paint, or drawn by hand in chalk. */
+/** Not to be taken for the road's own white markings. */
+const CHALK_BLUE = '#a6d3fd';
+
+/** A line across the road, between its edge lines: plain and faint, or drawn by hand in chalk. */
 function acrossRoad(chalk: boolean): THREE.Mesh {
   const geo = new THREE.PlaneGeometry(ROAD_W - 0.8, chalk ? 0.5 : 0.18).rotateX(-Math.PI / 2).rotateY(Math.PI / 2);
-  const mat = new THREE.MeshLambertMaterial({ color: chalk ? '#f1eee4' : '#dcdcd8', ...ON_ROAD, ...(chalk ? { map: chalkTexture() } : { opacity: 0.5 }) });
+  const mat = new THREE.MeshLambertMaterial({ color: CHALK_BLUE, ...ON_ROAD, ...(chalk ? { map: chalkTexture() } : { opacity: 0.65 }) });
   const m = new THREE.Mesh(geo, mat);
   m.receiveShadow = true;
   return m;
