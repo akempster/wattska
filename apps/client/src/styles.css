@@ -1672,6 +1672,17 @@ fieldset.ghosts input.watts {
   display: grid;
   gap: 10px;
 }
+.sign-in {
+  max-width: 460px;
+  margin: 0 auto;
+  padding: calc(24px + env(safe-area-inset-top)) 16px 24px;
+}
+.sign-in h1 {
+  color: var(--gold);
+}
+.sign-in > .hint {
+  margin-top: 14px;
+}
 .account-form {
   display: grid;
   gap: 10px;

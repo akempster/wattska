@@ -1,0 +1,44 @@
+name: How it works with my trainer or sensor
+description: Good or bad. Only one trainer has been tested so far, so every report helps
+title: "Tried on: "
+labels: [hardware]
+body:
+  - type: input
+    id: device
+    attributes:
+      label: Make and model
+      placeholder: Tacx Neo 2T
+    validations:
+      required: true
+  - type: input
+    id: rides_with
+    attributes:
+      label: What you ride with
+      description: The phone, tablet or laptop, its system, and the browser or Android app.
+      placeholder: Pixel 8, Android 16, Chrome
+    validations:
+      required: true
+  - type: checkboxes
+    id: works
+    attributes:
+      label: What works?
+      options:
+        - label: It pairs
+        - label: Power, cadence and speed show
+        - label: Hills get harder and easier
+        - label: Fixed power (ERG) holds
+        - label: It connects again after a break
+        - label: It's a sensor or remote, and its readings or buttons work
+  - type: textarea
+    id: notes
+    attributes:
+      label: What doesn't, or feels wrong?
+      description: "[The hardware checklist](https://github.com/akempster/wattska/blob/main/docs/hardware-checklist.md) has more to try, if you like."
+  - type: textarea
+    id: details
+    attributes:
+      label: Version details
+      description: "**Settings → About this version → Copy details for a bug report**"
+      render: text
+    validations:
+      required: true

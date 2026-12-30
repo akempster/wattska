@@ -6,6 +6,7 @@ import { type AccountList, type AccountStatus, type AccountUser, MIN_PASSWORD, p
 import { accountApi, signInAgain } from '../api.ts';
 import { becomeRider, rider } from '../rider.ts';
 import { recovery, ride } from '../store.ts';
+import { SourceLink } from './SourceLink.tsx';
 
 type Mode = 'sign-in' | 'create' | 'reset';
 
@@ -55,7 +56,7 @@ const check = (problem: string | null) => {
   if (problem) throw new Error(problem);
 };
 
-function SignIn({ setup }: { setup: boolean }) {
+function SignIn({ setup, required }: { setup: boolean; required: boolean }) {
   const mode = useSignal<Mode>(setup ? 'create' : 'sign-in');
   const { run, busy, error } = useAction();
   const m = mode.value;
@@ -84,7 +85,11 @@ function SignIn({ setup }: { setup: boolean }) {
           server's log.
         </p>
       ) : (
-        !rider && <p class="hint">Signing in is optional. Without it, this device carries on with the rides and settings it uses now.</p>
+        !rider && (
+          <p class="hint">
+            {required ? 'You need an account to use this server. Its owner can give you an invite.' : 'Signing in is optional. Without it, this device carries on with the rides and settings it uses now.'}
+          </p>
+        )
       )}
       <Form onSend={send} key={m}>
         {m !== 'sign-in' && <Field label={setup ? 'Code from the server log' : 'Code'} name="code" autocomplete="one-time-code" />}
@@ -188,6 +193,17 @@ function Riders() {
   );
 }
 
+/** In place of the app, where the server requires signing in. */
+export function SignInPage() {
+  return (
+    <main class="sign-in">
+      <h1>Wattska</h1>
+      <AccountCard focus={false} />
+      <SourceLink />
+    </main>
+  );
+}
+
 export function AccountCard({ focus }: { focus: boolean }) {
   const ref = useRef<HTMLElement>(null);
   const status = useSignal<AccountStatus | null>(null);
@@ -209,14 +225,14 @@ export function AccountCard({ focus }: { focus: boolean }) {
       {rider && (
         <p>
           {s && !signedIn ? 'This device was signed in as' : 'Signed in as'} <b>{rider.username}</b>
-          {rider.owner && ', the owner: the same rides and settings as without signing in'}.
+          {rider.owner && (s?.required ? ', the owner' : ', the owner: the same rides and settings as without signing in')}.
         </p>
       )}
       {midRide ? (
         <p class="hint">Finish your ride before signing in or out.</p>
       ) : (
         <>
-          {s && !signedIn && <SignIn setup={s.setupNeeded} />}
+          {s && !signedIn && <SignIn setup={s.setupNeeded} required={s.required} />}
           {signedIn && <ChangePassword />}
           {signedIn && rider?.owner && <Riders />}
           {rider && (

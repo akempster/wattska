@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULT_PROFILE, encodeFit, RideEngine, syntheticRoutes } from '@wattska/core';
 import { buildApp } from '../src/app.ts';
+import { loginsSetting } from '../src/setting.ts';
 
 const PW = 'a long enough password';
 let dir: string;
@@ -68,12 +69,12 @@ describe('logins', () => {
   });
 
   it('start with an owner, made with the code from the log, who has the data already there', async () => {
-    expect((await ask(null, 'GET', '/api/account')).json()).toEqual({ setupNeeded: true, user: null });
+    expect((await ask(null, 'GET', '/api/account')).json()).toEqual({ setupNeeded: true, user: null, required: false });
     const bad = await ask(null, 'POST', '/api/account/create', { code: 'AAAA-BBBB-CCCC', username: 'alice', password: PW });
     expect(bad.statusCode).toBe(403);
     for (const [username, password] of [['a', PW], ['alice', 'short']] as const) expect((await ask(null, 'POST', '/api/account/create', { code: setup, username, password })).statusCode).toBe(400);
     owner = await make(setup.toLowerCase().replaceAll('-', ' '), 'Alice');
-    expect((await ask(owner, 'GET', '/api/account')).json()).toEqual({ setupNeeded: false, user: { id: owner.id, username: 'alice', owner: true } });
+    expect((await ask(owner, 'GET', '/api/account')).json()).toEqual({ setupNeeded: false, user: { id: owner.id, username: 'alice', owner: true }, required: false });
     const rides = (await ask(null, 'GET', '/api/rides')).json();
     expect(rides.rides).toHaveLength(1);
     expect((await ask(owner, 'GET', '/api/rides')).json()).toEqual(rides);
@@ -121,6 +122,9 @@ describe('logins', () => {
     const from = (origin: string) => ({ origin, host: 'wattska.example.org' });
     expect((await ask(guest, 'PUT', '/api/exploration', { openAll: false }, from('https://other.example.org'))).statusCode).toBe(403);
     expect((await ask(guest, 'POST', '/api/account/sign-out', undefined, from('null'))).statusCode).toBe(403);
+    // Nor without signing in: the same page could be open to anyone at home.
+    expect((await ask(null, 'POST', '/api/routes', undefined, from('https://other.example.org'))).statusCode).toBe(403);
+    expect((await ask(null, 'PUT', '/api/exploration', { openAll: false }, from('https://wattska.example.org'))).statusCode).toBe(200);
     expect((await ask(guest, 'PUT', '/api/exploration', { openAll: false }, from('https://wattska.example.org'))).statusCode).toBe(200);
     const site = (s: string) => ({ ...from('https://wattska.example.org'), host: 'behind-a-proxy:8787', 'sec-fetch-site': s });
     expect((await ask(guest, 'PUT', '/api/exploration', { openAll: false }, site('same-site'))).statusCode).toBe(403);
@@ -205,5 +209,72 @@ describe('logins', () => {
     for (let i = 0; i < 5; i++) await ask(null, 'POST', '/api/account/sign-in', { username: 'bob', password: 'not the password' });
     expect((await ask(null, 'POST', '/api/account/sign-in', { username: 'bob', password: PW })).statusCode).toBe(429);
     expect((await ask(guest, 'GET', '/api/rides')).statusCode).toBe(200);
+  });
+});
+
+describe('logins that are required', () => {
+  let d: string;
+  let shut: typeof app;
+  let code = '';
+  const routes: { method: string; url: string }[] = [];
+  beforeAll(async () => {
+    d = await mkdtemp(join(tmpdir(), 'wattska-r-'));
+    const open = await buildApp({ dataDir: d });
+    expect((await open.inject({ method: 'POST', url: '/api/rides', headers: { 'content-type': 'application/octet-stream' }, payload: fit(150, 1) })).statusCode).toBe(201);
+    // Every address there is, from the server itself, so that a new one can't be forgotten here.
+    const tree = open.printRoutes({ commonPrefix: false });
+    let path: string[] = [];
+    for (const line of tree.split('\n')) {
+      const m = /^([│ ]*)[├└]── (\S+)(?: \((.*)\))?/.exec(line);
+      if (!m) continue;
+      const depth = m[1]!.length / 4;
+      path = [...path.slice(0, depth), m[2]!];
+      for (const method of m[3]?.split(', ') ?? []) routes.push({ method, url: path.join('').replace(/:\w+/g, 'x1') });
+    }
+    await open.close();
+    shut = await buildApp({ dataDir: d, logins: { required: true, setupCode: (c) => (code = c) } });
+  });
+  afterAll(async () => {
+    await shut.close();
+    await rm(d, { recursive: true, force: true });
+  });
+  const nothingOpen = async () => {
+    for (const { method, url } of routes) {
+      const r = await shut.inject({ method: method as 'GET', url });
+      expect(`${method} ${url} ${r.statusCode}`).toBe(`${method} ${url} ${url === '/api/health' ? 200 : 401}`);
+    }
+  };
+
+  it('let nobody in without signing in, before there are accounts and after', async () => {
+    expect(routes.length).toBeGreaterThan(50);
+    expect(routes).toContainEqual({ method: 'GET', url: '/api/rides' });
+    expect(routes).toContainEqual({ method: 'GET', url: '/api/derny/stream' });
+    await nothingOpen();
+    expect((await shut.inject('/api/account')).json()).toEqual({ setupNeeded: true, user: null, required: true });
+
+    const r = await shut.inject({ method: 'POST', url: '/api/account/create', payload: { code, username: 'alice', password: PW } });
+    expect(r.statusCode).toBe(201);
+    await nothingOpen();
+    // The owner has the data that was there, at their own address only.
+    const cookie = cookieOf(r);
+    const mine = await shut.inject({ url: `/api/r/${r.json().user.id}/rides`, headers: { cookie } });
+    expect(mine.json().rides).toHaveLength(1);
+    expect((await shut.inject({ url: '/api/rides', headers: { cookie } })).statusCode).toBe(401);
+  });
+
+  it("can't be got round by spelling an address another way", async () => {
+    for (const url of ['/%61pi/rides', '/api/%72ides', '/api//rides', '//api/rides', '/api/rides/', '/API/rides', '/x/../api/rides', '/api/account/../rides', '/api/account/%2e%2e/rides', '/api/health/../rides', '/api/rides?x=/api/health', '/api/r/x/rides', '/api/r//rides', '/%61pi/r/x/rides'])
+      for (const method of ['GET', 'HEAD', 'DELETE'] as const) {
+        const r = await shut.inject({ method, url });
+        expect(`${method} ${url} ${r.statusCode}`).toMatch(/ (401|404)$/);
+        expect(r.body).not.toContain('summary');
+      }
+  });
+
+  it('are set by a word the server must know', () => {
+    const mode = (WATTSKA_LOGINS?: string) => loginsSetting({ WATTSKA_LOGINS });
+    expect([mode(), mode(''), mode('0'), mode('1'), mode('required'), mode(' Required ')]).toEqual(['off', 'off', 'off', 'optional', 'required', 'required']);
+    for (const slip of ['require', 'true', 'yes', '2']) expect(() => mode(slip)).toThrow('must be 0');
+    expect(loginsSetting({ NEUTRON_LOGINS: '1' })).toBe('optional');
   });
 });

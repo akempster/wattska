@@ -2,8 +2,9 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { homeWorld, courseRoute, DEFAULT_PROFILE, encodeFit, encodeSections, RideEngine } from '@wattska/core';
+import { homeWorld, courseRoute, DEFAULT_PROFILE, encodeFit, encodeSections, RideEngine, SOURCE_URL } from '@wattska/core';
 import { buildApp } from '../src/app.ts';
+import { sourceSetting } from '../src/setting.ts';
 import { allRoutes } from '../../../packages/core/test/fixtures.ts';
 
 let dir: string;
@@ -65,6 +66,17 @@ describe('setups', () => {
 });
 
 describe('versioning', () => {
+  it("says where its source code is: Wattska's, or that of whoever changed it", async () => {
+    const url = (WATTSKA_SOURCE_URL?: string) => sourceSetting({ WATTSKA_SOURCE_URL });
+    expect([url(), url(''), url('https://git.example.org/me/wattska')]).toEqual([SOURCE_URL, SOURCE_URL, 'https://git.example.org/me/wattska']);
+    for (const bad of ['javascript:alert(1)', 'git.example.org/me', 'ssh://git.example.org/me']) expect(() => url(bad)).toThrow('web address');
+    const d = await mkdtemp(join(tmpdir(), 'wattska-s-'));
+    const a = await buildApp({ dataDir: d, sourceUrl: url('https://git.example.org/me/wattska') });
+    expect((await a.inject('/api/health')).json().source).toBe('https://git.example.org/me/wattska');
+    await a.close();
+    await rm(d, { recursive: true, force: true });
+  });
+
   it('reports its build and stamps rides with both versions', async () => {
     const d = await mkdtemp(join(tmpdir(), 'wattska-v-'));
     const build = { version: '0.3.1-dev.2+abc1234', base: '0.3.0', commit: 'abc1234', dirty: false, builtAt: '2026-12-04T09:00:00.000Z' };

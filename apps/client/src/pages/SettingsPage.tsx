@@ -5,6 +5,7 @@ import { api } from '../api.ts';
 import { AccountCard } from '../views/Account.tsx';
 import { MaxHrOffer } from '../views/MaxHrOffer.tsx';
 import { OwnHubCard } from '../views/OwnHubCard.tsx';
+import { SourceLink } from '../views/SourceLink.tsx';
 import { QUALITY_PREFS, qualityPref, setQualityPref, type QualityPref } from '../views/chase/quality.ts';
 import { SKY_PREFS, setSkyPref, skyPref, type SkyPref } from '../views/chase/sky.ts';
 import { shell } from '@wattska/devices';
@@ -704,6 +705,7 @@ function AboutCard({ focus }: { focus: boolean }) {
         means it was built with uncommitted changes. The app and server work together when they share the same release line
         (for 0.x, the same minor version).
       </p>
+      <SourceLink />
     </section>
   );
 }
