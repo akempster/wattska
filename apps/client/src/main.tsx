@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals';
 import { render } from 'preact';
+import { useEffect } from 'preact/hooks';
 import { CareerPage } from './pages/CareerPage.tsx';
 import { DevicesPage } from './pages/DevicesPage.tsx';
 import { RideDetailPage } from './pages/RideDetailPage.tsx';
@@ -8,10 +9,11 @@ import { RidesPage } from './pages/RidesPage.tsx';
 import { SettingsPage } from './pages/SettingsPage.tsx';
 import { DernyPage } from './derny/DernyPage.tsx';
 import { WatchPage, watchingLive } from './pages/WatchPage.tsx';
-import { signInAgain } from './api.ts';
+import { signInAgain, signInFirst } from './api.ts';
 import { BUILD } from './build.ts';
 import { rider } from './rider.ts';
-import { compatibility, deviceStates, init, reloadApp, serverBuild, serverOnline, snap } from './store.ts';
+import { compatibility, deviceStates, init, reloadApp, ride, serverBuild, serverOnline, snap } from './store.ts';
+import { SignInPage } from './views/Account.tsx';
 import './styles.css';
 
 type Page = 'derny' | 'ride' | 'watch' | 'devices' | 'rides' | 'career' | 'settings';
@@ -111,10 +113,24 @@ function SignInBanner() {
   );
 }
 
+/** The derny has nobody to draw for. It usually has no window, so the script that runs it says so too. */
+function DernySignIn() {
+  useEffect(() => console.info('derny:', 'Not signed in. Stop this, run it once with --window, sign in and close the window.'), []);
+  return <SignInPage />;
+}
+
 function App() {
   const { page, sub } = route.value;
   // Not in the menu: a computer left to draw for the others is opened straight at it (scripts/derny.mjs).
-  if (page === 'derny') return <DernyPage level={sub} />;
+  if (page === 'derny') return signInFirst.value || signInAgain.value ? <DernySignIn /> : <DernyPage level={sub} />;
+  // Not over a ride that began while the server was away: it's kept on this device until someone signs in.
+  if (signInFirst.value && !ride.value)
+    return (
+      <>
+        <VersionBanner />
+        <SignInPage />
+      </>
+    );
   return (
     <>
       <Nav />

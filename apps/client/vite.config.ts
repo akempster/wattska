@@ -1,11 +1,12 @@
-import preact from '@preact/preset-vite';
+import prefresh from '@prefresh/vite';
 import { defineConfig } from 'vite';
 import { buildInfo } from '../../scripts/build-info.ts';
 
 const build = buildInfo();
 
 export default defineConfig({
-  plugins: [preact()],
+  // Swaps changed components in place while developing. JSX itself is set up in tsconfig.json.
+  plugins: [prefresh()],
   define: { __WATTSKA_BUILD__: JSON.stringify(build) },
   server: {
     host: true,

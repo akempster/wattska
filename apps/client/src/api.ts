@@ -48,7 +48,8 @@ function call(input: string, init: RequestInit = {}): Promise<Response> {
   headers.set('x-wattska-client', BUILD.version);
   return fetch(riderUrl(input), { ...init, headers }).then((r) => {
     // Refused, not taken for someone else: what's waiting stays on this device until they sign in again.
-    if (rider) signInAgain.value = r.status === 401 || (r.ok ? false : signInAgain.value);
+    const s = rider ? signInAgain : signInFirst;
+    s.value = r.status === 401 || (r.ok ? false : s.value);
     return r;
   });
 }
@@ -57,6 +58,8 @@ function call(input: string, init: RequestInit = {}): Promise<Response> {
 export const riderUrl = (path: string): string => riderPath(rider?.id ?? null, path);
 /** The sign-in has run out, or was ended elsewhere. */
 export const signInAgain = signal(false);
+/** Nobody is signed in, and the server requires it. */
+export const signInFirst = signal(false);
 
 /** Accounts themselves aren't any one rider's, so these go straight there. */
 const account = <T>(path: string, method = 'GET', body?: unknown): Promise<T> =>

@@ -12,6 +12,8 @@ export interface AccountStatus {
   /** No account yet: the code in the server's log makes the first one. */
   setupNeeded: boolean;
   user: AccountUser | null;
+  /** The server answers nobody who isn't signed in. */
+  required: boolean;
 }
 
 export interface AccountInvite {
