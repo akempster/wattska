@@ -154,7 +154,7 @@ Start with [docs/architecture.md](docs/architecture.md). Then: [protocol](docs/p
 
 ## Licence
 
-Copyright © 2026 the Wattska contributors. Wattska is free software under the [GNU Affero General Public License, version 3](LICENSE) (AGPL-3.0-only), and comes without any warranty. In short: use it, change it and share it as you like. If you pass on a changed version, or let other people use one over a network, you must offer them its source code under the same licence.
+Copyright © 2026 Alex Kempster and the Wattska contributors. Wattska is free software under the [GNU Affero General Public License, version 3](LICENSE) (AGPL-3.0-only), and comes without any warranty. In short: use it, change it and share it as you like. If you pass on a changed version, or let other people use one over a network, you must offer them its source code under the same licence.
 
 The libraries it ships with have [their own licences](apps/client/public/third-party-licences.txt). After adding or updating one, run `npm run licences`.
 

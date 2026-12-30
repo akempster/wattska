@@ -81,3 +81,18 @@ git worktree add ../trainer-<name> -b feature/<name> develop
 3. **passed:** green only if both are. This is the one for branch protection to require.
 
 `.gitea/workflows/check.yml` does the first two on a Gitea server, in plain `node:24-bookworm` containers: it needs Docker, and a runner registered for the repo's owner with the `ubuntu-latest` label. Keep the two files in step. Before deploying, check the commit's status is green.
+
+## Merging on GitHub
+
+[GitHub](https://github.com/akempster/wattska) is the main home of the code. Every feature or fix, the maintainer's included, goes into `develop` through a pull request there, with **Create a merge commit**. `main` only changes with a release.
+
+Rules on the repository enforce this for `main` and `develop`: changes come through a pull request, the **passed** check must be green, and nobody can force-push or delete the branch. The maintainer can bypass the pull request rule, because finishing a release pushes the finished `main` and `develop` straight up.
+
+**Branches that aren't ready to be seen** can live on a private server. Make that the default for `git push`, so that forgetting to say where keeps a branch private:
+
+```bash
+git remote add private <address of the private repository>
+git config remote.pushDefault private
+git push                                # goes to the private server
+git push origin feature/<name>          # goes to GitHub, for everyone to see
+```
