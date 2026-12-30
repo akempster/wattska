@@ -7,7 +7,7 @@ import { Riding } from './ride/Riding.tsx';
 import { Setup } from './ride/Start.tsx';
 import { activeSetup, holdRide, ride, rideScreen } from '../store.ts';
 
-export { DomestiqueToggle, RideScene, ViewToggle } from './ride/Riding.tsx';
+export { DernyToggle, RideScene, ViewToggle } from './ride/Riding.tsx';
 
 export function RidePage({ go }: { go: (page: string) => void }) {
   useLayoutEffect(() => {

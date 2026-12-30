@@ -25,9 +25,9 @@ The same stretch of road in each. You can switch during a ride.
 
 ![The 3D view: the road between hedges, with hills beyond](docs/images/view-3d.jpg)
 
-**HD, from a domestique:** another computer with a good graphics card draws the ride with leafy trees, grass and clouds, and sends the picture to your phone, tablet or TV. See [docs/domestique.md](docs/domestique.md).
+**HD, from a derny:** another computer with a good graphics card draws the ride with leafy trees, grass and clouds, and sends the picture to your phone, tablet or TV. See [docs/derny.md](docs/derny.md).
 
-![The same view drawn by the domestique, with leafy hedges, grass and clouds](docs/images/view-domestique.jpg)
+![The same view drawn by the derny, with leafy hedges, grass and clouds](docs/images/view-derny.jpg)
 
 ## What you need
 
@@ -112,7 +112,7 @@ Every setting is explained in [`.env.example`](.env.example).
 
 - **[More than one rider](docs/logins.md):** accounts with their own rides and progress.
 - **Watch:** open the **Watch** page on a TV or tablet to follow the ride being ridden.
-- **[Better graphics from another computer](docs/domestique.md):** a PC with a good graphics card draws the 3D and sends it to your phone or TV.
+- **[Better graphics from another computer](docs/derny.md):** a PC with a good graphics card draws the 3D and sends it to your phone or TV.
 - **[Home Assistant](docs/home-assistant.md):** the live ride as sensors, for example to run a fan by heart rate.
 - **[Nucleus](docs/nucleus.md):** share rides, weight and FTP with a separate health app.
 

@@ -1695,38 +1695,38 @@ fieldset.ghosts input.watts {
   margin: 8px 0;
 }
 /* The 3D view drawn by another computer: its video under this device's strip (or its own view, while there's no video). */
-.domestique-view > video {
+.derny-view > video {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
-.domestique-view > .chase-view,
-.domestique-view > .profile-canvas {
+.derny-view > .chase-view,
+.derny-view > .profile-canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
-.domestique-page {
+.derny-page {
   position: fixed;
   inset: 0;
   overflow: hidden;
   background: #0d1117;
 }
-.domestique-page > .draws {
+.derny-page > .draws {
   transform-origin: 0 0;
 }
-.domestique-page > .draws > .chase-view {
+.derny-page > .draws > .chase-view {
   width: 100%;
   height: 100%;
 }
-.domestique-page > .draws .chase-strip,
-.domestique-page > .draws .chase-q {
+.derny-page > .draws .chase-strip,
+.derny-page > .draws .chase-q {
   display: none;
 }
-.domestique-page > .says {
+.derny-page > .says {
   position: absolute;
   left: 12px;
   bottom: 12px;

@@ -1,4 +1,4 @@
-/** The domestique's side: sends the picture it draws to each screen that asks. */
+/** The derny's side: sends the picture it draws to each screen that asks. */
 import { signal } from '@preact/signals';
 import { drawSize, quickStart, sameShape, type Size } from './picture.ts';
 import { gathered, type Say, Wire } from './signal.ts';
@@ -31,7 +31,7 @@ export class Pull {
   /** How many screens are being sent the picture, or are waiting for it. */
   readonly screens = signal(0);
   readonly size = signal<Size>({ w: 1920, h: 1080 });
-  /** Another domestique has taken over. */
+  /** Another derny has taken over. */
   readonly relieved = signal(false);
   private readonly wire: Wire;
   private readonly followers = new Map<string, Follower>();
@@ -45,7 +45,7 @@ export class Pull {
   private last = { at: 0, bytes: 0 };
 
   constructor() {
-    this.wire = new Wire('domestique', {
+    this.wire = new Wire('derny', {
       hello: () => (this.relieved.value = false),
       signal: (from, say) => this.hear(from, say),
       // One without a picture yet has nothing else to notice it by. One with may only have lost the

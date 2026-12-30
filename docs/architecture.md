@@ -7,7 +7,7 @@
  Server (Docker)
    the app's files · the API · rides and settings as plain files in /data
         │ live ride (Server-Sent Events)              │ MQTT, optional
- Other screens: Watch page, domestique          Home Assistant
+ Other screens: Watch page, derny          Home Assistant
 ```
 
 ## The rules it's built on

@@ -15,7 +15,7 @@
     "dev": "node scripts/dev.mjs",
     "build": "npm run build -w @neutron/client",
     "start": "node apps/server/src/main.ts",
-    "domestique": "node scripts/domestique.mjs",
+    "derny": "node scripts/derny.mjs",
     "account": "node apps/server/src/accountCli.ts",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",

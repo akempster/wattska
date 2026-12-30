@@ -1,7 +1,7 @@
-// Runs the domestique: this computer draws the 3D view and sends it to screens on the home
-// network. It's the app's #domestique page in a Chrome of its own, without a window.
+// Runs the derny: this computer draws the 3D view and sends it to screens on the home
+// network. It's the app's #derny page in a Chrome of its own, without a window.
 //
-//   npm run domestique -- https://neutron.home.example.org
+//   npm run derny -- https://neutron.home.example.org
 //
 // --quality=high (or medium, low) suits a computer that can't manage the best.
 // NEUTRON_URL works in place of the argument, CHROME picks the browser, and --window shows it
@@ -17,9 +17,9 @@ let url;
 try {
   url = new URL(given);
   const level = args.find((a) => a.startsWith('--quality='))?.slice(10);
-  url.hash = level ? `domestique/${level}` : 'domestique';
+  url.hash = level ? `derny/${level}` : 'derny';
 } catch {
-  console.error('Which server? For example: npm run domestique -- https://neutron.home.example.org');
+  console.error('Which server? For example: npm run derny -- https://neutron.home.example.org');
   process.exit(1);
 }
 
@@ -31,7 +31,7 @@ if (!chrome) {
 
 const flags = [
   ...(shown ? [] : ['--headless=new', '--window-size=1280,720']),
-  `--user-data-dir=${join(process.env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'neutron-domestique')}`,
+  `--user-data-dir=${join(process.env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'neutron-derny')}`,
   '--no-first-run',
   '--no-default-browser-check',
   '--autoplay-policy=no-user-gesture-required',
@@ -74,7 +74,7 @@ function start() {
       const { method, params } = JSON.parse(m);
       if (method === 'Target.targetCreated' && params.targetInfo.type === 'page') ask('Target.attachToTarget', { targetId: params.targetInfo.targetId, flatten: true });
       else if (method === 'Target.attachedToTarget') ask('Runtime.enable', {}, params.sessionId);
-      else if (method === 'Runtime.consoleAPICalled' && params.args[0]?.value === 'domestique:') {
+      else if (method === 'Runtime.consoleAPICalled' && params.args[0]?.value === 'derny:') {
         const says = String(params.args[1]?.value);
         // The figures change every couple of seconds: once per size and number of screens is enough.
         const gist = says.replace(/ at \d+ fps, [\d.]+ Mbit\/s/, '');
