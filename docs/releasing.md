@@ -82,25 +82,17 @@ git worktree add ../trainer-<name> -b feature/<name> develop
 
 `.gitea/workflows/check.yml` does the first two on a Gitea server, in plain `node:24-bookworm` containers: it needs Docker, and a runner registered for the repo's owner with the `ubuntu-latest` label. Keep the two files in step. Before deploying, check the commit's status is green.
 
-## Gitea and GitHub
+## Merging on GitHub
 
-[GitHub](https://github.com/akempster/wattska) is the public home of the code, for issues and pull requests. The maintainer works on a private Gitea server, and `.gitea/workflows/github.yml` sends `main`, `develop` and the `v…` tags on to GitHub after each push. **Any other branch stays on Gitea.**
+[GitHub](https://github.com/akempster/wattska) is the main home of the code. Every feature or fix, the maintainer's included, goes into `develop` through a pull request there, with **Create a merge commit**. `main` only changes with a release.
 
-It only ever goes that way, so **nothing is merged on GitHub itself**: that would leave GitHub ahead, and the next push from Gitea would be refused. To take in a pull request:
+Rules on the repository enforce this for `main` and `develop`: changes come through a pull request, the **passed** check must be green, and nobody can force-push or delete the branch. The maintainer can bypass the pull request rule, because finishing a release pushes the finished `main` and `develop` straight up.
+
+**Branches that aren't ready to be seen** can live on a private server. Make that the default for `git push`, so that forgetting to say where keeps a branch private:
 
 ```bash
-git fetch https://github.com/akempster/wattska.git pull/<number>/head:pr/<number>
-git switch develop
-git merge --no-ff pr/<number>    # once it's reviewed and its checks are green
-git push origin develop
+git remote add private <address of the private repository>
+git config remote.pushDefault private
+git push                                # goes to the private server
+git push origin feature/<name>          # goes to GitHub, for everyone to see
 ```
-
-GitHub marks the pull request as merged when the commits arrive.
-
-**Setting it up**, once:
-
-1. Make a key pair for this and nothing else: `ssh-keygen -t ed25519 -N '' -C 'gitea to github' -f mirror-key`.
-2. On GitHub, under the repository's Settings → Deploy keys, add `mirror-key.pub` with **Allow write access**. The key works for that one repository.
-3. On Gitea, under the repository's Settings → Actions, add the secret `MIRROR_KEY` with the contents of `mirror-key`, and the variable `MIRROR_TO` with `git@github.com:akempster/wattska.git`.
-4. Delete both key files.
-5. If GitHub's branch rules protect `main` and `develop`, let deploy keys bypass them.
