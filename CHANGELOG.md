@@ -4,6 +4,12 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ## [Unreleased]
 
+### Added
+- **A record of the HD picture (NEU-129):** the trace saved with each ride now says, every 5 seconds, how the picture from the derny was arriving. If it breaks up, [docs/derny.md](docs/derny.md#if-the-picture-breaks-up) says how to find out why.
+
+### Fixed
+- **Jumps in HD and on the Watch page (NEU-129):** when an update from the bike was held up on the way, the rider was pulled back for a moment, then shot forward. They now ride on steadily.
+
 ## [0.5.0] - 2026-12-30
 
 Safer to run for others, and ready to be shared on GitHub. What's new, in short:

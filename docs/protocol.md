@@ -68,7 +68,7 @@ The riding client sends its ride to the server so other screens can watch it (th
 | `standUp`, `standUpScore` | Current stand-up prompt (or null) and score |
 | `look` | How the rider and bike look: plain colours and shapes (`RiderLook` in core `looks.ts`). Optional |
 
-Watchers should time frames by when they arrive, not by `snap.t` (the sender's clock can differ), and move the rider on at `speedMs` between frames (`extrapolateSnapshot`).
+The sender's clock can differ from the watcher's, so `snap.t` can't be used as it is. Nor should a frame be timed by when it arrives: one held up on the way would pull the rider back. Watchers take the quickest arrival of the last 30 s as the difference between the clocks, place every frame by that (`SenderClock`), and move the rider on at `speedMs` between frames (`extrapolateSnapshot`).
 
 ## Derny
 
