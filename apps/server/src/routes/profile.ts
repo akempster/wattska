@@ -1,20 +1,20 @@
 /** The rider profile, setups, and where the last free ride stopped. */
 import type { FastifyInstance } from 'fastify';
 import { normalisePlace, normaliseProfile, normaliseSetups, type WorldPlace } from '@neutron/core';
-import { changedFields } from '../nucleus.ts';
+import { changedFields } from '../ownhub.ts';
 import type { Store } from '../store.ts';
 import './context.ts';
 
 export function profileRoutes(app: FastifyInstance): void {
   // ------------------------------------------------------------ profile
-  app.get('/api/profile', async ({ rider: { store, nucleus } }) => {
-    await nucleus.fresh();
+  app.get('/api/profile', async ({ rider: { store, ownhub } }) => {
+    await ownhub.fresh();
     const stored = await store.readJson<unknown>('profile.json', null);
     return { profile: normaliseProfile(stored as never), isDefault: stored == null };
   });
 
   app.put('/api/profile', { bodyLimit: 64 * 1024 }, async (req) => {
-    const profile = await req.rider.nucleus.saveProfile(req.body, changedFields(req.query), !req.signedOut);
+    const profile = await req.rider.ownhub.saveProfile(req.body, changedFields(req.query), !req.signedOut);
     return { profile, isDefault: false };
   });
 

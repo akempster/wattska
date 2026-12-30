@@ -30,7 +30,7 @@ export async function saveProfile(p: RiderProfile): Promise<void> {
   saving++;
   try {
     const r = await api.putProfile(clean, SHARED_PROFILE_FIELDS.filter((f) => clean[f] !== before[f]));
-    // The server may know a newer weight from Nucleus than this device does.
+    // The server may know a newer weight from OwnHub than this device does.
     if (saving === 1 && profile.value === clean && SHARED_PROFILE_FIELDS.some((f) => r.profile[f] !== clean[f])) adopt(r.profile);
   } catch (e) {
     log(`profile not saved to server (${(e as Error).message}); kept locally`);
@@ -39,7 +39,7 @@ export async function saveProfile(p: RiderProfile): Promise<void> {
   }
 }
 
-/** The server's profile, which another device or Nucleus may have changed. Quietly does nothing offline. */
+/** The server's profile, which another device or OwnHub may have changed. Quietly does nothing offline. */
 export async function refreshProfile(): Promise<void> {
   const before = profile.value;
   try {

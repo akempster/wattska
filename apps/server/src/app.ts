@@ -7,14 +7,14 @@ import { existsSync } from 'node:fs';
 import { type BuildInfo, checkCompatibility, MIN_COUNTED_S } from '@neutron/core';
 import { registerDerny } from './derny.ts';
 import { registerLive } from './live.ts';
-import type { NucleusOptions } from './nucleus.ts';
+import type { OwnHubOptions } from './ownhub.ts';
 import { RidePublisher, type MqttOptions } from './mqtt.ts';
 import { clientVersionOf, type Ctx } from './routes/context.ts';
 import { explorationRoutes } from './routes/exploration.ts';
 import { ghostRoutes } from './routes/ghosts.ts';
 import { joiningRoutes } from './routes/joining.ts';
 import { libraryRoutes } from './routes/library.ts';
-import { nucleusRoutes } from './routes/nucleus.ts';
+import { ownhubRoutes } from './routes/ownhub.ts';
 import { profileRoutes } from './routes/profile.ts';
 import { rideRoutes } from './routes/rides.ts';
 import { testRideRoutes } from './routes/testRides.ts';
@@ -39,8 +39,8 @@ export interface AppOptions {
   logins?: { setupCode(code: string): void } | null;
   /** Publish the live ride to an MQTT broker for Home Assistant; absent = off. */
   mqtt?: MqttOptions | null;
-  /** For links to Nucleus; tests replace its fetch. */
-  nucleus?: NucleusOptions;
+  /** For links to OwnHub; tests replace its fetch. */
+  ownhub?: OwnHubOptions;
 }
 
 const VERSION_HEADER = 'x-neutron-version';
@@ -53,7 +53,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     http: { maxHeaderSize: 128 * 1024 },
     rewriteUrl: (req) => plainUrl(req.url ?? '/'),
   });
-  const riders = new Riders(opts.dataDir, opts.minCountedS ?? MIN_COUNTED_S, app.log, opts.nucleus);
+  const riders = new Riders(opts.dataDir, opts.minCountedS ?? MIN_COUNTED_S, app.log, opts.ownhub);
   app.addHook('onClose', () => riders.close());
   const { store } = await riders.get(HOME);
   const accounts = opts.logins ? new Accounts(store) : null;
@@ -130,7 +130,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   ghostRoutes(app);
   testRideRoutes(app);
   libraryRoutes(app);
-  nucleusRoutes(app);
+  ownhubRoutes(app);
 
   // ------------------------------------------------------------ client
   if (opts.clientDist && existsSync(opts.clientDist)) {

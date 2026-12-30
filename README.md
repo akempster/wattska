@@ -114,7 +114,7 @@ Every setting is explained in [`.env.example`](.env.example).
 - **Watch:** open the **Watch** page on a TV or tablet to follow the ride being ridden.
 - **[Better graphics from another computer](docs/derny.md):** a PC with a good graphics card draws the 3D and sends it to your phone or TV.
 - **[Home Assistant](docs/home-assistant.md):** the live ride as sensors, for example to run a fan by heart rate.
-- **[Nucleus](docs/nucleus.md):** share rides, weight and FTP with a separate health app.
+- **[OwnHub](docs/ownhub.md):** share rides, weight and FTP with a separate health and planning app.
 
 ## If something doesn't work
 

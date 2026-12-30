@@ -148,7 +148,7 @@ export async function prepareRide(setup: RideSetup): Promise<void> {
   finished.value = null;
   throttle.reset();
   startLoop();
-  void refreshProfile(); // today's weight, if Nucleus or another device has a newer one
+  void refreshProfile(); // today's weight, if OwnHub or another device has a newer one
 }
 let lastRideTick = 0;
 /** The same by the device's clock, which fast-forwarding doesn't speed up. */
