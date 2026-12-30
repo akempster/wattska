@@ -5,6 +5,7 @@ import {
   type HudTileId,
   type LiveGels,
   type RiderLook,
+  type LiveSegment,
   type RideNote,
   type RideSnapshot,
   type Route,
@@ -21,6 +22,7 @@ import {
   feel,
   finishRide,
   liveGels,
+  liveSegment,
   loadRoute,
   profile,
   ride,
@@ -38,6 +40,7 @@ import {
 import { WorkoutChart } from '../../views/Charts.tsx';
 import { dernyHere, setWantsDerny, wantsDerny } from '../../derny/follow.ts';
 import { DernyView, useFollow } from '../../derny/DernyView.tsx';
+import { SegmentCallout } from '../../views/Segments.tsx';
 import { ChaseView } from '../../views/ChaseView.tsx';
 import { Hud, shifting } from '../../views/Hud.tsx';
 import { ProfileView } from '../../views/ProfileView.tsx';
@@ -202,6 +205,7 @@ export function RideScene({
   look,
   gels,
   note,
+  segment,
 }: {
   view: ViewId;
   /** Show the gear in the HUD (off while the on-screen shift buttons show it). */
@@ -222,9 +226,12 @@ export function RideScene({
   gels?: LiveGels | null;
   /** The achievement or level-up to show; left out, this device's. */
   note?: RideNote | null;
+  /** The timed climb or sprint to show; left out, this device's. */
+  segment?: LiveSegment | null;
 }) {
   const g = gels !== undefined ? gels : liveGels.value;
   const n = note !== undefined ? note : rideNote.value;
+  const seg = segment !== undefined ? segment : liveSegment.value;
   const follow = useFollow();
   return (
     <>
@@ -245,7 +252,8 @@ export function RideScene({
         {s?.nav?.junction && <JunctionCallout j={s.nav.junction} d={s.distanceM} controls={controls} />}
         {s?.nav?.shop && s.nav.shop.inM > -10 && <ShopCallout shop={s.nav.shop} controls={controls} />}
         {s?.finish && <FinishCallout f={s.finish} />}
-        {s && route && <ClimbCallout route={route} d={s.distanceM} />}
+        {seg && <SegmentCallout g={seg} />}
+        {s && route && !(seg?.kind === 'climb' && seg.phase !== 'done') && <ClimbCallout route={route} d={s.distanceM} />}
         {s && s.ghosts.length > 0 && <GhostBar ghosts={s.ghosts} />}
       </div>
       {g && s?.nav && <GelCount g={g} />}

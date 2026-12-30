@@ -19,6 +19,7 @@ import { roadKey, type RoadAccess, type Unlock } from './exploration.ts';
 import { placeOnCutRoad } from './olddata.ts';
 import type { Route } from './route.ts';
 import { SHOP_NOTICE_M, SHOP_STOP_M, shopAlong, worldShops, type Shop, type ShopAhead } from './shops.ts';
+import { segmentsAlong } from './segments.ts';
 import { courseDirection, coursesAlong, exits, freeRideId, homeWorld, legEnds, legLength, legToward, legHeading, legsRoute, worldById, type Course, type Leg, type World } from './world.ts';
 
 /** Where a free ride stopped, so the next one can carry on from there. */
@@ -273,6 +274,10 @@ export class WorldNav {
       this.cached = {
         ...legsRoute(this.world, this.legs, c?.id ?? freeRideId(this.world), name, false),
         lapLinesM: this.legs.filter((l) => l.beginM === 0 && firsts.some((f) => sameLeg(f, l))).map((l) => l.startD),
+        segmentLines: segmentsAlong(this.world, this.legs).flatMap(({ seg: { name, kind }, fromD, toD }) => [
+          { d: fromD, name, kind, end: false },
+          { d: toD, name, kind, end: true },
+        ]),
       };
     }
     return this.cached;

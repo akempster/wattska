@@ -6,7 +6,7 @@ import {
   type JoinOffer,
   DEFAULT_PROFILE,
   normaliseProfile,
-  type RideEarning,
+  type RideEarning, type SegmentResult,
   RideEngine,
   type RideRecord,
   type RiderProfile,
@@ -70,6 +70,8 @@ export interface FinishedRide {
   career?: CareerDelta;
   /** Currency this ride earned (from the server). */
   earned?: RideEarning;
+  /** Times over the timed climbs and sprints (from the server). */
+  segments?: SegmentResult[];
   /** Suggested FTP after an FTP test (ramp or 20-minute). */
   ftpEstimate?: number | null;
   /** Highest heart rate held for a few seconds this ride (offered as max HR if it beats it). */

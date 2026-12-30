@@ -5,6 +5,7 @@
  */
 import type { RideNote } from './liveCareer.ts';
 import type { RiderLook } from './looks.ts';
+import type { LiveSegment } from './segments.ts';
 import type { HudTileId } from './setup.ts';
 import type { RideSnapshot } from './snapshot.ts';
 import type { StandUpPrompt } from './standup.ts';
@@ -25,6 +26,8 @@ export interface LiveFrame {
   gels?: LiveGels;
   /** The achievement or level-up showing (added in 0.2.1; optional). */
   note?: RideNote;
+  /** The timed climb or sprint coming up, under way or just done (added in 0.6; optional). */
+  segment?: LiveSegment;
 }
 
 /** Gels to spend, and the last the ride earned (`at` on the sender's clock). */

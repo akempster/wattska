@@ -7,6 +7,7 @@
  * legs (road + direction); `courseRoute` turns it into an ordinary Route with
  * ground positions, so everything that rides a Route rides a course.
  */
+import type { Segment } from './segments.ts';
 import { seededRandom } from './path.ts';
 import type { Route, RoutePoint, RouteTurn } from './route.ts';
 
@@ -76,6 +77,8 @@ export interface World {
   startCourse: string;
   /** How much a road is worth seeing, by key, set by hand: sights and character that can't be worked out from its shape. 1 if left out. */
   appeal: Readonly<Record<string, number>>;
+  /** Timed climbs and sprints (segments.ts). */
+  segments?: readonly Segment[];
 }
 
 const SPACING = 10;
@@ -442,7 +445,39 @@ function wattskaValley(): World {
     startRoads: ['willow-lane', 'beech-hill', 'old-drove'],
     startCourse: 'valley-beeches-2',
     appeal: { 'mill-lane': 0.9, 'estuary-road': 1, 'coast-road': 1.1, 'west-ramp': 1, 'east-ramp': 1, 'high-street': 0.9, 'orchard-road': 1, hairpins: 1.4, 'ridge-road': 1.2 },
+    segments: valleySegments(ring.roads),
   };
+}
+
+/** Clear of the junctions at each end, where the road bends into the next (m). */
+const CLIMB_CLEAR_M = 150;
+const SPRINT_M = 400;
+
+/** The valley's timed climbs, each a road the way it goes up, and its sprints, on the flattest, straightest part of a road and both ways. */
+function valleySegments(roads: readonly Road[]): Segment[] {
+  const lengthOf = (id: string) => roads.find((r) => r.id === id)!.lengthM;
+  const climb = (road: string, name: string, reverse = false): Segment => ({ id: `climb-${road}`, name, kind: 'climb', road, reverse, fromM: CLIMB_CLEAR_M, toM: lengthOf(road) - CLIMB_CLEAR_M });
+  const sprint = (road: string, name: string, fromM: number): Segment[] => {
+    const back = lengthOf(road) - fromM - SPRINT_M;
+    return [
+      { id: `sprint-${road}`, name, kind: 'sprint', road, reverse: false, fromM, toM: fromM + SPRINT_M },
+      { id: `sprint-${road}${REVERSED}`, name: `${name}, reversed`, kind: 'sprint', road, reverse: true, fromM: back, toM: back + SPRINT_M },
+    ];
+  };
+  return [
+    climb('hairpins', 'The hairpins'),
+    climb('west-ramp', 'The pass from the west'),
+    climb('east-ramp', 'The pass from the east', true),
+    climb('ridge-road', 'Ridge climb', true),
+    climb('orchard-road', 'Orchard climb', true),
+    climb('high-street', 'High street climb'),
+    climb('beech-hill', 'Beech hill climb', true),
+    climb('old-drove', 'Old drove climb'),
+    ...sprint('mill-lane', 'Mill lane sprint', 2550),
+    ...sprint('estuary-road', 'Estuary sprint', 1150),
+    ...sprint('coast-road', 'Coast road sprint', 5250),
+    ...sprint('willow-lane', 'Willow lane sprint', 1350),
+  ];
 }
 
 /** Where Wattska Valley's bike shops are. */
@@ -499,7 +534,7 @@ export const worldById = (id: string | null | undefined): World | null => allWor
 /** Add a world after the ones there are. Returns a function that takes it out again (for tests). */
 export function addWorld(world: World): () => void {
   const list = allWorlds() as World[];
-  const ids = (w: World) => [w.id, ...w.roads.map((x) => x.id), ...[...w.courses, ...w.tracks, ...(w.retired ?? [])].map((c) => c.id)];
+  const ids = (w: World) => [w.id, ...w.roads.map((x) => x.id), ...[...w.courses, ...w.tracks, ...(w.retired ?? [])].map((c) => c.id), ...(w.segments ?? []).map((s) => s.id)];
   const taken = new Set(list.flatMap(ids));
   const clash = ids(world).find((id) => taken.has(id));
   if (clash) throw new Error(`${world.name}: the id ${clash} is taken`);

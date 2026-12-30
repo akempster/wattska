@@ -15,6 +15,7 @@ import {
 import { rising, shadeByHeight } from './shade.ts';
 import { type TreeKind, TREE_KINDS } from './country.ts';
 import { Ground, MOOR_FROM } from './ground.ts';
+import { xorshift } from './random.ts';
 import { LIFT, ROAD_W } from './roads.ts';
 
 const TREELINE = 520;
@@ -347,12 +348,63 @@ function chequerTexture(): THREE.Texture {
   return t;
 }
 
+/** Drawn towards the camera, a little more than the road's own paint, so the tarmac doesn't hide it. */
+const ON_ROAD = { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 };
+
+/** Not to be taken for the road's own white markings. */
+const CHALK_BLUE = '#a6d3fd';
+
+/** A line across the road, between its edge lines: plain and faint, or drawn by hand in chalk. */
+function acrossRoad(chalk: boolean): THREE.Mesh {
+  const geo = new THREE.PlaneGeometry(ROAD_W - 0.8, chalk ? 0.5 : 0.18).rotateX(-Math.PI / 2).rotateY(Math.PI / 2);
+  const mat = new THREE.MeshLambertMaterial({ color: CHALK_BLUE, ...ON_ROAD, ...(chalk ? { map: chalkTexture() } : { opacity: 0.65 }) });
+  const m = new THREE.Mesh(geo, mat);
+  m.receiveShadow = true;
+  return m;
+}
+
+/** A chalk line gone over twice by hand: a wavering stroke that catches on the stones, with dust beside it. */
+function chalkTexture(): THREE.Texture {
+  const W = 2048;
+  const H = 160;
+  const cv = document.createElement('canvas');
+  cv.width = W;
+  cv.height = H;
+  const ctx = cv.getContext('2d')!;
+  const rnd = xorshift(29);
+  ctx.fillStyle = '#fff';
+  for (const [from, to, y, slant] of [
+    [20, W - 60, 76, 6],
+    [70, W - 15, 86, -9],
+  ] as const) {
+    const wave = rnd() * 6;
+    for (let x = from; x < to; x += 1.5) {
+      const mid = y + (slant * x) / W + 4 * Math.sin(x / 210 + wave) + 2 * Math.sin(x / 67 + wave * 2);
+      // Pressed harder in places, and hardly touching in others.
+      const press = 0.45 + 0.35 * Math.sin(x / 71 + wave * 3) + 0.3 * Math.sin(x / 23 + wave);
+      for (let k = 0; k < 16; k++) {
+        if (rnd() > 0.06 + 0.7 * press) continue;
+        ctx.globalAlpha = 0.3 + 0.6 * rnd();
+        ctx.fillRect(x + rnd() * 3, mid + (rnd() - 0.5) * 40, 2 + rnd() * 3, 1.5 + rnd() * 3);
+      }
+      if (rnd() < 0.5) {
+        ctx.globalAlpha = 0.05 + 0.12 * rnd();
+        ctx.fillRect(x, mid + (rnd() + rnd() - 1) * 55, 2, 2);
+      }
+    }
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 16;
+  return t;
+}
+
 /** Roadside furniture: km boards, a start/finish arch, flags at climb summits. */
 /** Posts and flags show from this far ahead (m): less than a lap of a ring road, so the next lap's don't show on this one. */
 export const POST_AHEAD_M = 1200;
 export const POST_BEHIND_M = 100;
 
-export function furniture(route: Route, path: RoutePath): THREE.Object3D {
+export function furniture(route: Route, path: RoutePath, chalk = false): THREE.Object3D {
   const group = new THREE.Group();
   const postMat = new THREE.MeshLambertMaterial({ color: '#dddddd' });
   const at = (d: number, side: number) => {
@@ -394,6 +446,21 @@ export function furniture(route: Route, path: RoutePath): THREE.Object3D {
   if (route.turnsBackAtM != null) arch(route.turnsBackAtM);
   // A ride road in a world has no finish: its end is just as far as it's planned.
   if (!route.loop && !route.world && !route.lapLinesM) arch(route.lengthM);
+  // Timed climbs and sprints: a faint line across the road and a sign beside it, at each end.
+  for (const l of route.segmentLines ?? []) {
+    const c = at(l.d, 0);
+    const line = acrossRoad(chalk);
+    line.position.set(c.x, c.y + LIFT + 0.02, c.z);
+    // Lying on the slope, or one edge would sink into the road.
+    line.rotation.set(0, -c.heading, Math.atan((elevationAt(route, l.d + 5) - elevationAt(route, Math.max(0, l.d - 5))) / 10), 'YZX');
+    const p = at(l.d, ROAD_W / 2 + 1.2);
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 3, 0.12), postMat);
+    post.position.set(p.x, p.y + 1.5, p.z);
+    const label = textSprite(l.end ? `Finish: ${l.name}` : l.name, '#ffffff', l.kind === 'climb' ? '#b3261e' : '#1a7f37');
+    label.position.set(p.x, p.y + 3.4, p.z);
+    for (const o of [line, post, label]) o.userData.atD = l.d;
+    group.add(line, post, label);
+  }
   // Summit flags.
   const flagMat = new THREE.MeshLambertMaterial({ color: '#e5534b', side: THREE.DoubleSide });
   for (const c of findClimbs(route)) {

@@ -5,6 +5,7 @@ import { api } from '../api.ts';
 import { liveGels } from './exploring.ts';
 import { myLook } from './profile.ts';
 import { rideNote } from './rewards.ts';
+import { liveSegment } from './segments.ts';
 import { activeSetup } from './setups.ts';
 import { profile, ride, standUpPrompt, standUpScore } from './state.ts';
 
@@ -32,6 +33,7 @@ export function publishLive(sn: RideSnapshot): void {
     look: myLook.value,
     ...(liveGels.value ? { gels: liveGels.value } : {}),
     ...(rideNote.value ? { note: rideNote.value } : {}),
+    ...(liveSegment.value ? { segment: liveSegment.value } : {}),
   };
   api
     .postLive(frame)

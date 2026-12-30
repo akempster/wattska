@@ -11,8 +11,10 @@ import {
   parseDifficulty,
   parseSections,
   type RideEarning,
+  segmentBoards,
+  segmentResults,
 } from '@wattska/core';
-import { analyse, bestCurve, careerRide, ftpFor, newBests, type RideIndexEntry, totals, withParts } from '../rideIndex.ts';
+import { analyse, bestCurve, careerRide, ftpFor, newBests, type RideIndexEntry, timedRide, totals, withParts } from '../rideIndex.ts';
 import { sha256 } from '../store.ts';
 import { joinOffer } from './joining.ts';
 import { answer, clientVersionOf, type Ctx, ID_RE } from './context.ts';
@@ -39,20 +41,21 @@ export function rideRoutes(app: FastifyInstance, { build }: Ctx): void {
       const sections = parseSections(q.sections);
       const difficulty = parseDifficulty(q.difficulty);
       const tzMin = q.tz && /^-?\d{1,3}$/.test(q.tz) && Math.abs(Number(q.tz)) <= 840 ? Number(q.tz) : null;
+      const routeId = typeof q.route === 'string' && ID_RE.test(q.route) ? q.route : undefined;
       const entry: RideIndexEntry = {
         id,
         file,
         sha256: hash,
         uploadedAt: new Date().toISOString(),
         name: typeof q.name === 'string' ? q.name.slice(0, 120) : undefined,
-        routeId: typeof q.route === 'string' && ID_RE.test(q.route) ? q.route : undefined,
+        routeId,
         ...(sections.length ? { sections } : {}),
         ...(difficulty.length ? { difficulty } : {}),
         ...(tzMin != null ? { tzMin } : {}),
         // The app says so for a ride done signed out but sent after signing in. Without accounts it means nothing.
         ...(req.signedOut || (req.signedIn && q.signedOut === '1') ? { signedOut: true as const } : {}),
         summary,
-        ...analyse(bytes, ftpFor(await profileFtp(), rides), difficulty),
+        ...analyse(bytes, ftpFor(await profileFtp(), rides), { routeId, sections, difficulty }),
         clientVersion: clientVersionOf(req.headers),
         serverVersion: build.version,
       };
@@ -66,7 +69,8 @@ export function rideRoutes(app: FastifyInstance, { build }: Ctx): void {
       const career = careerDelta(before, computeCareer(rides.filter(counts).map(careerRide)), entry.id);
       const { since } = await readExploration();
       const earned: RideEarning | undefined = earnings(worlds, rides.filter(counts).map(earningRide), since).find((e) => e.id === entry.id);
-      return answer(reply, 201, { ride: entry, duplicate: false, pbs, career, ...(earned ? { earned } : {}), joins: joinOffer(rides, entry, since) });
+      const segments = counts(entry) ? segmentResults(worlds, entry.segments ?? [], counted.map(timedRide)) : [];
+      return answer(reply, 201, { ride: entry, duplicate: false, pbs, career, segments, ...(earned ? { earned } : {}), joins: joinOffer(rides, entry, since) });
     });
   });
 
@@ -86,6 +90,9 @@ export function rideRoutes(app: FastifyInstance, { build }: Ctx): void {
     const rides = await countedRides();
     return { rides: rides.map(careerRide), ftpW: ftpFor(await profileFtp(), rides), minCountedS };
   });
+
+  /** Your best times over each timed climb and sprint. */
+  app.get('/api/segments', async (req) => ({ segments: segmentBoards(req.rider.ex.worlds, (await req.rider.ix.countedRides()).map(timedRide)) }));
 
   app.get('/api/rides/:id/fit', async (req, reply) => {
     const { id } = req.params as { id: string };

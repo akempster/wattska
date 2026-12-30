@@ -28,6 +28,7 @@ import { refreshProfile } from './profile.ts';
 import { publishLive } from './live.ts';
 import { log } from './log.ts';
 import { rewardsOnRide, startRewards } from './rewards.ts';
+import { segmentsOnRide, startSegments } from './segments.ts';
 import { saveRecord } from './saving.ts';
 import { activeSetup, feel, standUpSettings } from './setups.ts';
 import { finished, lastCommand, live, profile, ride, snap, standUpPrompt, standUpScore, trainer } from './state.ts';
@@ -143,6 +144,7 @@ export async function prepareRide(setup: RideSetup): Promise<void> {
   resetClock();
   ride.value = eng;
   startRewards(() => ride.value === eng);
+  startSegments(() => ride.value === eng);
   boughtSoFar = 0;
   unlockedRoad.value = null;
   finished.value = null;
@@ -209,6 +211,7 @@ export function tickRide(): void {
   if (warp.value > 1) sn.warp = warp.value;
   snap.value = sn;
   rewardsOnRide(eng, sn, real, earner && !eng.test ? creditGels : null);
+  segmentsOnRide(eng, now, real);
   publishLive(sn);
   pollGamepads();
   if (coach) {
