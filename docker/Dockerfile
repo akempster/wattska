@@ -15,13 +15,14 @@ RUN node scripts/build-info.ts --write && npm run build && npm prune --omit=dev 
 FROM node:24-slim
 ARG NEUTRON_VERSION=unknown
 LABEL org.opencontainers.image.title="neutron" \
-      org.opencontainers.image.version="${NEUTRON_VERSION}"
+      org.opencontainers.image.version="${NEUTRON_VERSION}" \
+      org.opencontainers.image.licenses="AGPL-3.0-only"
 WORKDIR /app
 ENV NODE_ENV=production \
     NEUTRON_DATA_DIR=/data \
     NEUTRON_CLIENT_DIST=/app/apps/client/dist \
     PORT=8787
-COPY --from=build /app/package.json /app/build-info.json ./
+COPY --from=build /app/package.json /app/build-info.json /app/LICENSE ./
 COPY --from=build /app/scripts ./scripts
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/packages ./packages
