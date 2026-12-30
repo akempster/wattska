@@ -6,6 +6,13 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ## [0.5.0] - 2026-12-30
 
+Safer to run for others, and ready to be shared on GitHub. What's new, in short:
+- a server can **require signing in**, and new ones do from the start;
+- **other websites** can no longer change anything on your server;
+- the app **links to its source code**, and there's a guide for anyone who wants to help.
+
+After updating the server, choose **Reload app** when the app offers it. Nothing in your settings has to change, unless `WATTSKA_LOGINS` is something other than `0`, `1` or `required`.
+
 ### Added
 - **Require signing in (NEU-123):** with `WATTSKA_LOGINS=required`, nobody can see or change anything on the server without an account. New set-ups start with it; yours stays as it is until you change it. See [docs/logins.md](docs/logins.md).
 - **A link to the source code (NEU-115):** on Settings → *About this version* and the sign-in page. If you've changed the code and others use your server, set `WATTSKA_SOURCE_URL` to where yours is.
