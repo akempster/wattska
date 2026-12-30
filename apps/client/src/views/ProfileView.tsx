@@ -232,6 +232,7 @@ function render(
   const signs: Box[] = [];
   drawDistancePosts(ctx, route, from, to, xOfM, roadY, signs);
   drawLapAndFinish(ctx, route, from, to, xOfM, roadY, top, signs);
+  drawSegmentLines(ctx, route, from, to, xOfM, roadY, signs);
   for (const c of summits) drawFlag(ctx, xOfM(c.m), roadY(c.m), c.label, w, signs);
 
   // Ghosts behind the rider in drawing order.
@@ -392,6 +393,25 @@ function chequer(ctx: CanvasRenderingContext2D, x: number, y: number, wd: number
       ctx.fillStyle = (r + c) % 2 ? '#0d1117' : '#f0f6fc';
       ctx.fillRect(x + c * sq, y + r * sq, Math.min(sq, wd - c * sq), Math.min(sq, ht - r * sq));
     }
+}
+
+/** Where a timed climb or sprint starts and finishes. */
+function drawSegmentLines(ctx: CanvasRenderingContext2D, route: Route, from: number, to: number, xOfM: (m: number) => number, roadY: (m: number) => number, signs: Box[]) {
+  ctx.font = 'bold 11px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  for (const l of route.segmentLines ?? []) {
+    if (l.d < from || l.d > to) continue;
+    const x = xOfM(l.d);
+    const y = roadY(l.d);
+    const label = l.end ? 'Finish' : l.name;
+    const half = ctx.measureText(label).width / 2 + 5;
+    ctx.fillStyle = l.kind === 'climb' ? '#e5534b' : '#3fb950';
+    ctx.fillRect(x - 1.5, y - 62, 3, 62);
+    ctx.fillRect(x - half, y - 78, half * 2, 16);
+    ctx.fillStyle = '#0d1117';
+    ctx.fillText(label, x, y - 66);
+    signs.push({ x0: x - half, y0: y - 78, x1: x + half, y1: y });
+  }
 }
 
 function drawLapAndFinish(

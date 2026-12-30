@@ -36,6 +36,8 @@ export interface Route {
    * (each time the course's first leg begins). A plain loop's line is at 0.
    */
   lapLinesM?: number[];
+  /** A ride road in a world: the lines of its timed climbs and sprints, in order. */
+  segmentLines?: { d: number; name: string; kind: 'climb' | 'sprint'; end: boolean }[];
   /** Out and back along one road (endlessRoute): where it ends and the rider turns round, half way along `lengthM`. */
   turnsBackAtM?: number;
   /** A ride road in a world: where the rider turned round and went back the way they came, in order. */

@@ -1,9 +1,10 @@
 import { useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
-import { CURRENCY, fmtDuration, fmtKm, type Career, type RecordEntry, type Totals } from '@wattska/core';
+import { CURRENCY, fmtDuration, fmtKm, type Career, type RecordEntry, type SegmentBoard, type Totals } from '@wattska/core';
 import { api } from '../api.ts';
 import { liveGels as gels } from '../store.ts';
 import { AchievementBadge, LevelBar, recordValue } from '../views/Career.tsx';
+import { SegmentBoards } from '../views/Segments.tsx';
 
 function TotalsRow({ t, title }: { t: Totals; title: string }) {
   return (
@@ -74,12 +75,17 @@ function Records({ c }: { c: Career }) {
 
 export function CareerPage() {
   const career = useSignal<Career | null>(null);
+  const segments = useSignal<SegmentBoard[]>([]);
   const error = useSignal<string | null>(null);
   useEffect(() => {
     api
       .career()
       .then((c) => (career.value = c))
       .catch((e: Error) => (error.value = e.message));
+    api
+      .segments()
+      .then((s) => (segments.value = s.segments))
+      .catch(() => {});
   }, []);
   const c = career.value;
   if (error.value) return <div class="page"><p class="pill error">Could not load your career: {error.value}</p></div>;
@@ -116,6 +122,13 @@ export function CareerPage() {
         <p class="hint">Distances and speeds are virtual (from your power and the route), so compare them with your own rides.</p>
         <Records c={c} />
       </section>
+      {segments.value.length > 0 && (
+        <section class="card">
+          <h3>Timed climbs and sprints</h3>
+          <p class="hint">Marked on the road with a line at each end. The clock starts as you cross the first and keeps going if you stop. Tap one for your ten best times.</p>
+          <SegmentBoards list={segments.value} />
+        </section>
+      )}
       <section class="card">
         <h3>
           Achievements · {got.length} of {c.achievements.length}

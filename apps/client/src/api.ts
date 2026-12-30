@@ -1,7 +1,7 @@
 import { riderPath, type AccountList, type AccountStatus, type AccountUser } from '@wattska/core';
 import { signal } from '@preact/signals';
 import { rider } from './rider.ts';
-import type { GhostTrack, LiveFrame, RideRecord, TestRideSummary, BuildInfo, Career, CareerDelta, CareerSoFar, FitDetail, FitSummary, JoinOffer, RiderProfile, Route, RouteSummary, Setup, Workout, WorkoutSummary, ExplorationView, RideEarning, WorldPlace, OwnHubStatus } from '@wattska/core';
+import type { GhostTrack, LiveFrame, RideRecord, TestRideSummary, BuildInfo, Career, CareerDelta, CareerSoFar, FitDetail, FitSummary, JoinOffer, RiderProfile, Route, RouteSummary, SegmentBoard, SegmentResult, Setup, Workout, WorkoutSummary, ExplorationView, RideEarning, WorldPlace, OwnHubStatus } from '@wattska/core';
 import { BUILD } from './build.ts';
 import type { Trace } from '@wattska/devices';
 
@@ -142,7 +142,7 @@ export const api = {
       headers: { 'content-type': 'application/octet-stream' },
       body: fit as Uint8Array<ArrayBuffer>,
       signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
-    }).then((r) => json<{ ride: RideIndexEntry; duplicate: boolean; pbs: PersonalBest[]; career?: CareerDelta; earned?: RideEarning; joins?: JoinOffer | null }>(r)),
+    }).then((r) => json<{ ride: RideIndexEntry; duplicate: boolean; pbs: PersonalBest[]; career?: CareerDelta; earned?: RideEarning; joins?: JoinOffer | null; segments?: SegmentResult[] }>(r)),
   exploration: () => call('/api/exploration', { cache: 'no-store' }).then((r) => json<ExplorationView>(r)),
   setOpenAll: (openAll: boolean) =>
     call('/api/exploration', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ openAll }) }).then((r) => json<ExplorationView>(r)),
@@ -159,6 +159,7 @@ export const api = {
   ghosts: (routeId: string) =>
     call(`/api/ghosts?route=${encodeURIComponent(routeId)}`).then((r) => json<{ ghosts: GhostOffer[] }>(r)),
   careerRides: () => call('/api/career/rides', { cache: 'no-store' }).then((r) => json<CareerSoFar>(r)),
+  segments: () => call('/api/segments', { cache: 'no-store' }).then((r) => json<{ segments: SegmentBoard[] }>(r)),
   career: () => call('/api/career').then((r) => json<Career>(r)),
   rideDetail: (id: string) =>
     call(`/api/rides/${encodeURIComponent(id)}/detail`).then((r) =>

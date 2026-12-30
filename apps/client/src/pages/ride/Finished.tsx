@@ -8,6 +8,7 @@ import { AchievementBadge, LevelBar, recordValue } from '../../views/Career.tsx'
 import { HrZones } from '../../views/HrZones.tsx';
 import { JoinRides } from '../../views/JoinRides.tsx';
 import { MaxHrOffer } from '../../views/MaxHrOffer.tsx';
+import { SegmentResults } from '../../views/Segments.tsx';
 import { TestRideMarkers } from '../../views/TestRide.tsx';
 
 const DUR_LABEL = (s: number) => (s < 60 ? `${s} s` : s < 3600 ? `${s / 60} min` : `${s / 3600} h`);
@@ -84,6 +85,7 @@ export function Finished() {
           </ul>
         </div>
       )}
+      <SegmentResults list={f.segments ?? []} />
       {test && <TestRideMarkers key={f.record.id} r={f.record} app={BUILD.version} />}
       {f.serverId && f.joins && (
         <JoinRides

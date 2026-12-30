@@ -394,6 +394,31 @@ export function furniture(route: Route, path: RoutePath): THREE.Object3D {
   if (route.turnsBackAtM != null) arch(route.turnsBackAtM);
   // A ride road in a world has no finish: its end is just as far as it's planned.
   if (!route.loop && !route.world && !route.lapLinesM) arch(route.lengthM);
+  // Timed climbs and sprints: a line across the road and a sign beside it, at each end.
+  // Over the road's own paint, which is drawn towards the camera so the tarmac doesn't hide it.
+  const PAINT = { polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 };
+  // The squares run across the road, not along it.
+  const chequers = () => {
+    const t = chequerTexture();
+    t.center.set(0.5, 0.5);
+    t.rotation = Math.PI / 2;
+    return t;
+  };
+  for (const l of route.segmentLines ?? []) {
+    const colour = l.kind === 'climb' ? '#e5534b' : '#3fb950';
+    const c = at(l.d, 0);
+    const line = new THREE.Mesh(new THREE.BoxGeometry(1, 0.02, ROAD_W), new THREE.MeshLambertMaterial({ ...(l.end ? { map: chequers() } : { color: colour }), ...PAINT }));
+    line.position.set(c.x, c.y + LIFT + 0.02, c.z);
+    // Lying on the slope, or one edge would sink into the road.
+    line.rotation.set(0, -c.heading, Math.atan((elevationAt(route, l.d + 5) - elevationAt(route, Math.max(0, l.d - 5))) / 10), 'YZX');
+    const p = at(l.d, ROAD_W / 2 + 1.2);
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 3, 0.12), postMat);
+    post.position.set(p.x, p.y + 1.5, p.z);
+    const label = textSprite(l.end ? `Finish: ${l.name}` : l.name, '#ffffff', l.kind === 'climb' ? '#b3261e' : '#1a7f37');
+    label.position.set(p.x, p.y + 3.4, p.z);
+    for (const o of [line, post, label]) o.userData.atD = l.d;
+    group.add(line, post, label);
+  }
   // Summit flags.
   const flagMat = new THREE.MeshLambertMaterial({ color: '#e5534b', side: THREE.DoubleSide });
   for (const c of findClimbs(route)) {
