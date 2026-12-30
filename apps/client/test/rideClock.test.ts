@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PROFILE, RideEngine } from '@neutron/core';
+import { DEFAULT_PROFILE, RideEngine } from '@wattska/core';
 import { RideClock } from '../src/rideClock.ts';
 import { allRoutes } from '../../../packages/core/test/fixtures.ts';
 

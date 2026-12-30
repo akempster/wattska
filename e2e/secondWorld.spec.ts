@@ -15,7 +15,7 @@ const at = (file: string) => `/@fs${resolve(file)}`;
  */
 test('a second world: picked, mapped, ridden in 3D and saved', async ({ page }) => {
   const remove = addWorld(tinyWorld());
-  const dir = await mkdtemp(join(tmpdir(), 'neutron-e2e-'));
+  const dir = await mkdtemp(join(tmpdir(), 'wattska-e2e-'));
   const app = await buildApp({ dataDir: dir, minCountedS: 5 });
   try {
     await app.inject({ method: 'PUT', url: '/api/setups', payload: { setups: [{ ...DEFAULT_SETUP, view: 'chase' }] } });

@@ -4,7 +4,7 @@ import { allRoutes } from './fixtures.ts';
 
 const world = homeWorld();
 
-describe('Neutron Valley', () => {
+describe('Wattska Valley', () => {
   it('has roads that start and end on their nodes', () => {
     for (const r of world.roads) {
       const a = world.nodes.find((n) => n.id === r.from)!;

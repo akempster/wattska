@@ -2,7 +2,7 @@
 
 ## Version numbers
 
-Neutron uses [semantic versioning](https://semver.org). There is one version for the whole app, in the root `package.json`; the workspace packages carry the same number. Releases are git tags `vX.Y.Z`.
+Wattska uses [semantic versioning](https://semver.org). There is one version for the whole app, in the root `package.json`; the workspace packages carry the same number. Releases are git tags `vX.Y.Z`.
 
 Every build works out its full version from git when it is built:
 
@@ -14,9 +14,9 @@ Every build works out its full version from git when it is built:
 | No git available | `0.2.0+unknown` | Built without `npm run docker:build`; the commit isn't known |
 
 The version and build time show in:
-- the app: Settings → *About this version* (or tap the Neutron logo), with **Copy details for a bug report**;
-- the server: `GET /api/health`, the `x-neutron-version` response header, and the first log line;
-- every FIT file: the creator's product name (`Neutron 0.2.0+3f9c2ab`) and software version (`0.20`);
+- the app: Settings → *About this version* (or tap the Wattska logo), with **Copy details for a bug report**;
+- the server: `GET /api/health`, the `x-wattska-version` response header, and the first log line;
+- every FIT file: the creator's product name (`Wattska 0.2.0+3f9c2ab`) and software version (`0.20`);
 - traces (`app`) and the ride index (`clientVersion`, `serverVersion`).
 
 When reporting a bug, include the copied details, or at least the app and server versions.
@@ -27,7 +27,7 @@ The app and the server work together when they are on the same release line:
 - in `0.x`, the same **minor** version (0.2.0 and 0.2.7 are compatible; 0.2.x and 0.3.x are not);
 - from `1.0`, the same **major** version.
 
-Pre-release and build metadata don't affect compatibility. When the lines differ, the app shows a banner. If the server is newer, it offers **Reload app** to fetch the new version; if the app is newer, the server needs updating. The app sends its version on every request (`x-neutron-client`) and the server logs incompatible clients.
+Pre-release and build metadata don't affect compatibility. When the lines differ, the app shows a banner. If the server is newer, it offers **Reload app** to fetch the new version; if the app is newer, the server needs updating. The app sends its version on every request (`x-wattska-client`) and the server logs incompatible clients.
 
 So, when choosing the next version:
 - **patch** (0.2.0 → 0.2.1): fixes and additions that keep the HTTP API, the `RideSnapshot` protocol and stored data compatible;

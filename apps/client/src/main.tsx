@@ -6,7 +6,7 @@ import { RideDetailPage } from './pages/RideDetailPage.tsx';
 import { RidePage } from './pages/RidePage.tsx';
 import { RidesPage } from './pages/RidesPage.tsx';
 import { SettingsPage } from './pages/SettingsPage.tsx';
-import { DomestiquePage } from './domestique/DomestiquePage.tsx';
+import { DernyPage } from './derny/DernyPage.tsx';
 import { WatchPage, watchingLive } from './pages/WatchPage.tsx';
 import { signInAgain } from './api.ts';
 import { BUILD } from './build.ts';
@@ -14,7 +14,7 @@ import { rider } from './rider.ts';
 import { compatibility, deviceStates, init, reloadApp, serverBuild, serverOnline, snap } from './store.ts';
 import './styles.css';
 
-type Page = 'domestique' | 'ride' | 'watch' | 'devices' | 'rides' | 'career' | 'settings';
+type Page = 'derny' | 'ride' | 'watch' | 'devices' | 'rides' | 'career' | 'settings';
 const PAGES: Page[] = ['ride', 'watch', 'devices', 'rides', 'career', 'settings'];
 
 interface RouteState {
@@ -25,7 +25,7 @@ interface RouteState {
 
 const fromHash = (): RouteState => {
   const [head, ...rest] = location.hash.slice(1).split('/');
-  const page = (PAGES.includes(head as Page) || head === 'domestique' ? head : 'ride') as Page;
+  const page = (PAGES.includes(head as Page) || head === 'derny' ? head : 'ride') as Page;
   const sub = rest.length ? decodeURIComponent(rest.join('/')) : null;
   return { page, sub };
 };
@@ -45,8 +45,8 @@ function Nav() {
   const t = deviceStates.value.trainer;
   return (
     <nav>
-      <a class="brand" href="#settings/about" title={`Neutron ${BUILD.version}`}>
-        Neutron
+      <a class="brand" href="#settings/about" title={`Wattska ${BUILD.version}`}>
+        Wattska
       </a>
       {PAGES.map((p) => (
         <a key={p} href={`#${p}`} class={route.value.page === p ? 'on' : ''}>
@@ -113,8 +113,8 @@ function SignInBanner() {
 
 function App() {
   const { page, sub } = route.value;
-  // Not in the menu: a computer left to draw for the others is opened straight at it (scripts/domestique.mjs).
-  if (page === 'domestique') return <DomestiquePage level={sub} />;
+  // Not in the menu: a computer left to draw for the others is opened straight at it (scripts/derny.mjs).
+  if (page === 'derny') return <DernyPage level={sub} />;
   return (
     <>
       <Nav />

@@ -1,13 +1,15 @@
 /** Shared by the route files. */
 import type { FastifyReply } from 'fastify';
-import { type BuildInfo, parseSemver } from '@neutron/core';
+import { type BuildInfo, parseSemver } from '@wattska/core';
 import type { Rider } from '../riders.ts';
 
-export const CLIENT_HEADER = 'x-neutron-client';
+export const CLIENT_HEADER = 'x-wattska-client';
+/** From an app loaded before the new name, which may still have rides to send. */
+const OLD_CLIENT_HEADER = 'x-neutron-client';
 
 /** Read the client's version header, if it is a well-formed semver string. */
 export function clientVersionOf(headers: Record<string, unknown>): string | undefined {
-  const v = headers[CLIENT_HEADER];
+  const v = headers[CLIENT_HEADER] ?? headers[OLD_CLIENT_HEADER];
   return typeof v === 'string' && v.length <= 80 && parseSemver(v) ? v : undefined;
 }
 

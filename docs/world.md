@@ -1,4 +1,4 @@
-# The connected world: Neutron Valley
+# The connected world: Wattska Valley
 
 The valley's roads, junctions and courses, how a ride finds its way through them, bike shops, and exploring
 (unlocking roads with Gels, and the mist). First built for NEU-4 (junctions), 11 Dec 2026 (steps 1–5 below). Lanes and the racing line: `packages/core/src/lanes.ts`.
@@ -6,7 +6,7 @@ World and courses: `world.ts`; junction navigation and sections: `nav.ts`.
 
 ## What it is
 
-One road network, **Neutron Valley**, where courses share roads and branch at junctions. You ride a course,
+One road network, **Wattska Valley**, where courses share roads and branch at junctions. You ride a course,
 and at any junction Left/Right (or straight on) takes you somewhere else mid-ride. The 3D view shows the
 whole valley, with side roads branching off and signposts at junctions.
 
@@ -43,7 +43,7 @@ Course  { id, name, loop, legs: { road, reverse }[] }
 
 ### More than one world
 
-Neutron Valley is the only world so far, but nothing outside `neutronValley()` and the scenery assumes so (NEU-33).
+Wattska Valley is the only world so far, but nothing outside `wattskaValley()` and the scenery assumes so (NEU-33).
 
 - `allWorlds()` lists them, `homeWorld()` is where a new rider starts. Everything else finds its world from what it
   has: `worldById` (a route's, place's, shop's or snapshot's `world`), `worldOfRoute` or `worldOfRoad`.
@@ -89,7 +89,7 @@ needs a decision first:
 Then regenerate the record:
 
 ```bash
-NEUTRON_UPDATE_VALLEY=1 npx vitest run packages/core/test/valleyShape.test.ts
+WATTSKA_UPDATE_VALLEY=1 npx vitest run packages/core/test/valleyShape.test.ts
 ```
 
 ## Old data
@@ -278,7 +278,7 @@ Most roads start locked, and riding earns a currency that opens them (core `expl
 
 ## Steps
 
-1. World model, the Neutron Valley map, course → `Route`, tests.
+1. World model, the Wattska Valley map, course → `Route`, tests.
 2. 3D view builds the world; `routePath` takes route geometry.
 3. Engine: the growing ride road, junction choices, snapshot `nav`; junction callout and controls.
 4. Sections in ride records; ghosts and bests per course section.

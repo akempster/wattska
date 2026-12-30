@@ -3,7 +3,7 @@
  * cadence traffic in the same trace). Used to reproduce real-hardware
  * behaviour in development without the hardware.
  */
-import type { TrainerCommand } from '@neutron/core';
+import type { TrainerCommand } from '@wattska/core';
 import { chKey, type Trace } from './trace.ts';
 import { CscDecoder, fromHex, parseHeartRate, parseIndoorBikeData } from './protocol.ts';
 import { Emitter, type ConnState, type DeviceEvents, type Trainer, type TrainerCapabilities } from './types.ts';

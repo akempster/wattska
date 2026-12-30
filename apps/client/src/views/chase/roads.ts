@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import { Country } from './country.ts';
-import { exits, junctionCurves, type Leg, type Route, type RoutePath, type World } from '@neutron/core';
+import { exits, junctionCurves, type Leg, type Route, type RoutePath, type World } from '@wattska/core';
 import type { Grain } from './grain.ts';
 
 export const ROAD_W = 6;

@@ -1,6 +1,6 @@
 /** Connecting trainers, sensors and remotes, and feeding their data to the ride. */
 import { signal } from '@preact/signals';
-import { actionFor, inputId, type TrainerCommand } from '@neutron/core';
+import { actionFor, inputId, type TrainerCommand } from '@wattska/core';
 import {
   BleCadence,
   BleFtmsTrainer,
@@ -13,7 +13,7 @@ import {
   TacxFecTrainer,
   type Trace,
   ZwiftController,
-} from '@neutron/devices';
+} from '@wattska/devices';
 import { rideNow } from './clock.ts';
 import { controlAction, describeAction } from './controls.ts';
 import { forget, remember } from './known.ts';

@@ -1,7 +1,8 @@
 {
-  "name": "@neutron/devices",
-  "version": "0.3.0",
+  "name": "@wattska/devices",
+  "version": "0.4.0",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
@@ -9,7 +10,7 @@
   "dependencies": {
     "@capacitor-community/bluetooth-le": "^8.4.0",
     "@capacitor/core": "^8.6.3",
-    "@neutron/core": "*"
+    "@wattska/core": "*"
   },
   "devDependencies": {
     "@types/web-bluetooth": "^0.0.21"

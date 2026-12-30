@@ -5,7 +5,7 @@
  */
 import { signal, useSignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
-import { atShop, DEFAULT_JERSEY_COLOUR, lookItem, LOOKS, riderLook, type LookItem, type LookSlot, type RiderLook, type RideSnapshot } from '@neutron/core';
+import { atShop, DEFAULT_JERSEY_COLOUR, lookItem, LOOKS, riderLook, type LookItem, type LookSlot, type RiderLook, type RideSnapshot } from '@wattska/core';
 import { careerLevel, leaveShop, log, profile, profileIsDefault, refreshLevel, rideLevel, saveProfile } from '../store.ts';
 import type { Turntable as TurntableScene } from './chase/turntable.ts';
 

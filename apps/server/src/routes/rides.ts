@@ -11,7 +11,7 @@ import {
   parseDifficulty,
   parseSections,
   type RideEarning,
-} from '@neutron/core';
+} from '@wattska/core';
 import { analyse, bestCurve, careerRide, ftpFor, newBests, type RideIndexEntry, totals, withParts } from '../rideIndex.ts';
 import { sha256 } from '../store.ts';
 import { joinOffer } from './joining.ts';
@@ -19,7 +19,7 @@ import { answer, clientVersionOf, type Ctx, ID_RE } from './context.ts';
 
 export function rideRoutes(app: FastifyInstance, { build }: Ctx): void {
   app.post('/api/rides', async (req, reply) => {
-    const { store, nucleus, ix: { profileFtp, loadRides, counts }, ex: { worlds, readExploration, earningRide } } = req.rider;
+    const { store, ownhub, ix: { profileFtp, loadRides, counts }, ex: { worlds, readExploration, earningRide } } = req.rider;
     const body = req.body as Buffer;
     if (!Buffer.isBuffer(body) || body.length < 14) return reply.code(400).send({ error: 'expected a FIT file body' });
     const bytes = new Uint8Array(body);
@@ -62,7 +62,7 @@ export function rideRoutes(app: FastifyInstance, { build }: Ctx): void {
       rides.unshift(entry);
       rides.sort((a, b) => (b.summary.startTime ?? '').localeCompare(a.summary.startTime ?? ''));
       await store.writeJson('rides.json', rides);
-      nucleus.poke();
+      ownhub.poke();
       const career = careerDelta(before, computeCareer(rides.filter(counts).map(careerRide)), entry.id);
       const { since } = await readExploration();
       const earned: RideEarning | undefined = earnings(worlds, rides.filter(counts).map(earningRide), since).find((e) => e.id === entry.id);
@@ -93,7 +93,7 @@ export function rideRoutes(app: FastifyInstance, { build }: Ctx): void {
     if (!ride) return reply.code(404).send({ error: 'not found' });
     return reply
       .header('content-type', 'application/vnd.ant.fit')
-      .header('content-disposition', `attachment; filename="neutron-${ride.id}.fit"`)
+      .header('content-disposition', `attachment; filename="wattska-${ride.id}.fit"`)
       .send(await req.rider.store.read(ride.file));
   });
 

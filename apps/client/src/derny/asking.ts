@@ -8,7 +8,7 @@ export const ASK_AT_MOST_MS = 24_000;
 const RUNNING_MS = 3000;
 
 /**
- * When a screen should ask the domestique for its picture. Asking starts the setting up over again,
+ * When a screen should ask the derny for its picture. Asking starts the setting up over again,
  * so a computer too slow to finish within one wait would never get there: an offer or a first frame
  * gets the full time to lead to more, and each ask that came to nothing is given twice as long as the last.
  */

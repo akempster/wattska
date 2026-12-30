@@ -1,6 +1,8 @@
 /** Who this device is signed in as, and which of its storage is theirs. Fixed until the app reloads: signing in or out reloads it. */
-import type { AccountUser } from '@neutron/core';
+import type { AccountUser } from '@wattska/core';
 
+// Everything stored on a device is still called `neutron`, the app's old name: rides waiting to be
+// sent are in there, and nobody sees the names.
 const KEY = 'neutron.rider';
 
 function read(): AccountUser | null {

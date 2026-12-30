@@ -5,7 +5,7 @@ import {
   type Setup,
   type StandUpSettings,
   type TrainerFeel,
-} from '@neutron/core';
+} from '@wattska/core';
 import { api } from '../api.ts';
 import { riderKey } from '../rider.ts';
 import { log } from './log.ts';

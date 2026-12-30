@@ -2,7 +2,7 @@
 import { useSignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
-import { type AccountList, type AccountStatus, type AccountUser, MIN_PASSWORD, passwordProblem, usernameProblem } from '@neutron/core';
+import { type AccountList, type AccountStatus, type AccountUser, MIN_PASSWORD, passwordProblem, usernameProblem } from '@wattska/core';
 import { accountApi, signInAgain } from '../api.ts';
 import { becomeRider, rider } from '../rider.ts';
 import { recovery, ride } from '../store.ts';

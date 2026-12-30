@@ -1,5 +1,5 @@
 /** Saving finished rides: to this device first, then the server (sending.ts). */
-import { clockS, decodeFit, encodeFit, ftpTestEstimate, peakHr, type RideRecord, testHeldBack } from '@neutron/core';
+import { clockS, decodeFit, encodeFit, ftpTestEstimate, peakHr, type RideRecord, testHeldBack } from '@wattska/core';
 import { BUILD } from '../build.ts';
 import { kv } from '../idb.ts';
 import { keepPlace, syncPlace, worldPlace } from './freeRide.ts';

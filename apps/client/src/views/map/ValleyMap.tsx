@@ -1,6 +1,6 @@
 import type { ReadonlySignal } from '@preact/signals';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { homeWorld, CURRENCY, ExploredGrid, fmtCurrency, isFreeRide, isRoadOpen, lockableRoads, roadById, roadPrice, pathPose, riddenIn, routePath, worldById, WorldNav, worldOfRoad, worldOfRoute, type RideSnapshot, type Route, type World, type WorldPlace } from '@neutron/core';
+import { homeWorld, CURRENCY, ExploredGrid, fmtCurrency, isFreeRide, isRoadOpen, lockableRoads, roadById, roadPrice, pathPose, riddenIn, routePath, worldById, WorldNav, worldOfRoad, worldOfRoute, type RideSnapshot, type Route, type World, type WorldPlace } from '@wattska/core';
 import { buyRoads, exploration, gelBalance, mapOpen, refreshExploration, snap } from '../../store.ts';
 import { DistanceFollower } from '../follow.ts';
 import { aheadLine, drawMap, fitWorld, followRider, legsLine, mapWorld, MistLayer, riddenPath, type MapLayers, type MapView, type Tag } from './draw.ts';

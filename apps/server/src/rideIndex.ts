@@ -16,7 +16,7 @@ import {
   rideFacts,
   type RouteSummary,
   syntheticRoutes,
-} from '@neutron/core';
+} from '@wattska/core';
 import type { Store } from './store.ts';
 
 export interface RideIndexEntry {
@@ -43,7 +43,7 @@ export interface RideIndexEntry {
   /** App version that recorded the ride, and server version that stored it. */
   clientVersion?: string;
   serverVersion?: string;
-  /** Done signed out while there were accounts, so perhaps not by the owner: Nucleus doesn't get it. */
+  /** Done signed out while there were accounts, so perhaps not by the owner: OwnHub doesn't get it. */
   signedOut?: true;
   /** The two rides this one was joined from, as they were (routes/joining.ts). Their files are kept. */
   joined?: RideIndexEntry[];

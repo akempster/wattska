@@ -1,14 +1,15 @@
 /**
  * Home Assistant over MQTT (docs/home-assistant.md): publishes the live ride as
  * sensors that appear by themselves through MQTT discovery. Off unless
- * NEUTRON_MQTT_URL is set. It only publishes; nothing is subscribed to.
+ * WATTSKA_MQTT_URL is set. It only publishes; nothing is subscribed to.
  *
  * The server tells it about the frames the riding client posts (live.ts). A broker
  * that is away never holds the app up: the client reconnects in the background and
  * publishes the state of the moment when it is back.
  */
 import mqtt, { type MqttClient } from 'mqtt';
-import type { LiveFrame, RideSnapshot } from '@neutron/core';
+import type { LiveFrame, RideSnapshot } from '@wattska/core';
+import { setting } from './setting.ts';
 
 export interface MqttOptions {
   /** mqtt://host:1883, or mqtts:// for TLS. */
@@ -17,7 +18,7 @@ export interface MqttOptions {
   password?: string;
   /** Home Assistant's discovery prefix. */
   discoveryPrefix?: string;
-  /** Root of neutron's own topics; also its id in Home Assistant, so two servers need different ones. */
+  /** Root of wattska's own topics; also its id in Home Assistant, so two servers need different ones. */
   topic?: string;
   /** Publish test rides (simulator, replay) too: for trying out automations. */
   testRides?: boolean;
@@ -99,8 +100,8 @@ export function discovery(topic: string, version: string): object {
   });
   const measured = { state_class: 'measurement' };
   return {
-    device: { identifiers: [topic], name: 'Neutron', model: 'Indoor trainer', sw_version: version },
-    origin: { name: 'neutron', sw_version: version },
+    device: { identifiers: [topic], name: 'Wattska', model: 'Indoor trainer', sw_version: version },
+    origin: { name: 'wattska', sw_version: version },
     state_topic: `${topic}/ride`,
     availability_topic: `${topic}/status`,
     components: {
@@ -141,7 +142,7 @@ export class RidePublisher {
 
   constructor(o: MqttOptions, version: string, log: Log) {
     this.log = log;
-    this.topic = o.topic || 'neutron';
+    this.topic = o.topic || 'wattska';
     if (!/^[a-zA-Z0-9_-]+$/.test(this.topic)) throw new Error('the MQTT topic may only have letters, digits, _ and -');
     this.testRides = !!o.testRides;
     this.intervalMs = o.intervalMs ?? INTERVAL_MS;
@@ -238,14 +239,15 @@ export class RidePublisher {
 
 /** Settings from the environment, or null when MQTT isn't set up. */
 export function mqttFromEnv(env: Record<string, string | undefined>): MqttOptions | null {
-  const url = env.NEUTRON_MQTT_URL?.trim();
+  const url = setting('MQTT_URL', env)?.trim();
   if (!url) return null;
   return {
     url,
-    username: env.NEUTRON_MQTT_USER,
-    password: env.NEUTRON_MQTT_PASSWORD,
-    discoveryPrefix: env.NEUTRON_MQTT_DISCOVERY_PREFIX,
-    topic: env.NEUTRON_MQTT_TOPIC,
-    testRides: env.NEUTRON_MQTT_TEST_RIDES === '1',
+    username: setting('MQTT_USER', env),
+    password: setting('MQTT_PASSWORD', env),
+    discoveryPrefix: setting('MQTT_DISCOVERY_PREFIX', env),
+    // Set up when this was Neutron: Home Assistant knows its sensors by that id, and automations use them.
+    topic: setting('MQTT_TOPIC', env) ?? (env.WATTSKA_MQTT_URL ? undefined : 'neutron'),
+    testRides: setting('MQTT_TEST_RIDES', env) === '1',
   };
 }

@@ -1,14 +1,15 @@
 {
-  "name": "@neutron/server",
-  "version": "0.3.0",
+  "name": "@wattska/server",
+  "version": "0.4.0",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
     "start": "node src/main.ts"
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",
-    "@neutron/core": "*",
+    "@wattska/core": "*",
     "fastify": "^5.8.0",
     "mqtt": "^5.17.0"
   },

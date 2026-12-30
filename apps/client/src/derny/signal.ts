@@ -1,4 +1,4 @@
-/** What a screen and the domestique say to each other, through the server, to set the video up. */
+/** What a screen and the derny say to each other, through the server, to set the video up. */
 import { riderUrl } from '../api.ts';
 import type { Size } from './picture.ts';
 
@@ -16,11 +16,11 @@ export type Say =
 export interface Handlers {
   hello(): void;
   signal(from: string, say: Say): void;
-  /** For a screen: whether there's a domestique to ask. */
+  /** For a screen: whether there's a derny to ask. */
   here?(here: boolean): void;
-  /** For the domestique: a screen has left. */
+  /** For the derny: a screen has left. */
   gone?(from: string): void;
-  /** For the domestique: another has taken over. */
+  /** For the derny: another has taken over. */
   relieved?(): void;
 }
 
@@ -29,15 +29,15 @@ export class Wire {
   private readonly es: EventSource;
   private id: string | null = null;
 
-  constructor(role: 'screen' | 'domestique', on: Handlers) {
-    this.es = new EventSource(riderUrl(`/api/domestique/stream?role=${role}`));
+  constructor(role: 'screen' | 'derny', on: Handlers) {
+    this.es = new EventSource(riderUrl(`/api/derny/stream?role=${role}`));
     const hear = <T>(name: string, f: (data: T) => void) => this.es.addEventListener(name, (e) => f(JSON.parse((e as MessageEvent<string>).data) as T));
     hear<{ id: string }>('hello', (d) => {
       this.id = d.id;
       on.hello();
     });
     hear<{ from: string; data: Say }>('signal', (d) => on.signal(d.from, d.data));
-    hear<{ here: boolean }>('domestique', (d) => on.here?.(d.here));
+    hear<{ here: boolean }>('derny', (d) => on.here?.(d.here));
     hear<{ from: string }>('gone', (d) => on.gone?.(d.from));
     hear('relieved', () => on.relieved?.());
   }
@@ -45,7 +45,7 @@ export class Wire {
   /** Best effort: whoever is waiting asks again. */
   say(say: Say, to?: string): void {
     if (!this.id) return;
-    void fetch(riderUrl('/api/domestique/signal'), {
+    void fetch(riderUrl('/api/derny/signal'), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ from: this.id, to, data: say }),

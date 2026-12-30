@@ -7,7 +7,7 @@
  * explored grid, so every material that takes fog takes mist too.
  */
 import * as THREE from 'three';
-import type { ExploredGrid, World } from '@neutron/core';
+import type { ExploredGrid, World } from '@wattska/core';
 import { shadowUniforms } from './shadows.ts';
 
 /** Mist is thin closer than this (m) and full from here on. */

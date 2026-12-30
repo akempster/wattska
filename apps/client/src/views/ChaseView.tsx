@@ -1,12 +1,12 @@
 import type { ReadonlySignal } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { DEFAULT_LANE, ExploredGrid, type GhostState, LANES, type RiderLook, type Route, type RideSnapshot, worldById } from '@neutron/core';
+import { DEFAULT_LANE, ExploredGrid, type GhostState, LANES, type RiderLook, type Route, type RideSnapshot, worldById } from '@wattska/core';
 import { exploration, log, rideGels, myLook, reloadApp, ride, setViewDescriber, snap, standUpPrompt } from '../store.ts';
 import { drawStrip, markerDistances, ProfileView } from './ProfileView.tsx';
 import type { ChaseScene } from './chase/scene.ts';
 import { describeLevel, qualityPref, type QualityPref } from './chase/quality.ts';
 import { describePhone, heatName, readPhone } from './chase/phone.ts';
-import { tracer } from '@neutron/devices';
+import { tracer } from '@wattska/devices';
 import { GhostSmoother } from './ghostSmoothing.ts';
 import { DistanceFollower } from './follow.ts';
 

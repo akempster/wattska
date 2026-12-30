@@ -10,7 +10,7 @@ import {
   summariseWorkout,
   type Workout,
   type WorkoutSummary,
-} from '@neutron/core';
+} from '@wattska/core';
 import { sha256 } from '../store.ts';
 import type { Store } from '../store.ts';
 import { answer, ID_RE } from './context.ts';

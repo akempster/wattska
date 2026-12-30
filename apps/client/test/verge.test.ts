@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { homeWorld } from '@neutron/core';
+import { homeWorld } from '@wattska/core';
 import { grainData } from '../src/views/chase/grain.ts';
 import { ROAD_W, worldLines } from '../src/views/chase/roads.ts';
 import { VergePlan, vergeLevel } from '../src/views/chase/verge.ts';

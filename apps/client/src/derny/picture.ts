@@ -1,4 +1,4 @@
-/** What the domestique draws for a screen, and how the video starts. Nothing here needs a browser. */
+/** What the derny draws for a screen, and how the video starts. Nothing here needs a browser. */
 
 export interface Size {
   /** In the screen's own pixels. */

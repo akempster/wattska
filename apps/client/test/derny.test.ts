@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ASK_AGAIN_MS, ASK_AT_MOST_MS, Asking, LOST_MS } from '../src/domestique/asking.ts';
-import { drawSize, quickStart, sameShape } from '../src/domestique/picture.ts';
+import { ASK_AGAIN_MS, ASK_AT_MOST_MS, Asking, LOST_MS } from '../src/derny/asking.ts';
+import { drawSize, quickStart, sameShape } from '../src/derny/picture.ts';
 
-describe('what the domestique draws', () => {
+describe('what the derny draws', () => {
   it("is the screen's shape and size, up to 1080p's worth of pixels", () => {
     expect(drawSize({ w: 1280, h: 576 })).toEqual({ w: 1280, h: 576 });
     const big = drawSize({ w: 3840, h: 2160 });
@@ -36,7 +36,7 @@ describe('what the domestique draws', () => {
   });
 });
 
-describe('asking the domestique for its picture', () => {
+describe('asking the derny for its picture', () => {
   /** Ask whenever it's due, checking twice a second as the screen does, against a computer that takes `offerMs` to offer and `frameMs` more to a first frame. */
   const follow = (offerMs: number, frameMs: number, untilMs: number) => {
     const a = new Asking();

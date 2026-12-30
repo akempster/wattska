@@ -19,8 +19,8 @@ import {
   turnedRound,
   type Workout,
   worldShops,
-} from '@neutron/core';
-import { bluetoothAvailable } from '@neutron/devices';
+} from '@wattska/core';
+import { bluetoothAvailable } from '@wattska/devices';
 import { useSignal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '../../api.ts';

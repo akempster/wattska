@@ -1,9 +1,9 @@
-import { riderPath, type AccountList, type AccountStatus, type AccountUser } from '@neutron/core';
+import { riderPath, type AccountList, type AccountStatus, type AccountUser } from '@wattska/core';
 import { signal } from '@preact/signals';
 import { rider } from './rider.ts';
-import type { GhostTrack, LiveFrame, RideRecord, TestRideSummary, BuildInfo, Career, CareerDelta, CareerSoFar, FitDetail, FitSummary, JoinOffer, RiderProfile, Route, RouteSummary, Setup, Workout, WorkoutSummary, ExplorationView, RideEarning, WorldPlace, NucleusStatus } from '@neutron/core';
+import type { GhostTrack, LiveFrame, RideRecord, TestRideSummary, BuildInfo, Career, CareerDelta, CareerSoFar, FitDetail, FitSummary, JoinOffer, RiderProfile, Route, RouteSummary, Setup, Workout, WorkoutSummary, ExplorationView, RideEarning, WorldPlace, OwnHubStatus } from '@wattska/core';
 import { BUILD } from './build.ts';
-import type { Trace } from '@neutron/devices';
+import type { Trace } from '@wattska/devices';
 
 export interface RideIndexEntry {
   id: string;
@@ -45,7 +45,7 @@ export interface Bests {
 /** fetch() that tells the server which app build is calling, for its logs and the ride index. */
 function call(input: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
-  headers.set('x-neutron-client', BUILD.version);
+  headers.set('x-wattska-client', BUILD.version);
   return fetch(riderUrl(input), { ...init, headers }).then((r) => {
     // Refused, not taken for someone else: what's waiting stays on this device until they sign in again.
     if (rider) signInAgain.value = r.status === 401 || (r.ok ? false : signInAgain.value);
@@ -104,18 +104,18 @@ export const api = {
       if (!r.ok) throw new Error(`${r.status}`);
     }),
   endLive: (rideId: string) => call(`/api/live?ride=${encodeURIComponent(rideId)}`, { method: 'DELETE', keepalive: true }).then(() => undefined),
-  health: () => fetch('/api/health', { cache: 'no-store', headers: { 'x-neutron-client': BUILD.version } }).then((r) => json<{ ok: boolean; version: string; build?: BuildInfo }>(r)),
+  health: () => fetch('/api/health', { cache: 'no-store', headers: { 'x-wattska-client': BUILD.version } }).then((r) => json<{ ok: boolean; version: string; build?: BuildInfo }>(r)),
   getProfile: () => call('/api/profile').then((r) => json<{ profile: RiderProfile; isDefault: boolean }>(r)),
-  /** `changed`: which fields shared with Nucleus the rider changed (docs/nucleus.md). */
+  /** `changed`: which fields shared with OwnHub the rider changed (docs/ownhub.md). */
   putProfile: (p: RiderProfile, changed: readonly string[]) =>
     call(`/api/profile?changed=${changed.join(',')}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(p) }).then(
       (r) => json<{ profile: RiderProfile }>(r),
     ),
-  nucleus: () => call('/api/nucleus', { cache: 'no-store' }).then((r) => json<NucleusStatus>(r)),
-  linkNucleus: (url: string, token: string) =>
-    call('/api/nucleus', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url, token }) }).then((r) => json<NucleusStatus>(r)),
-  unlinkNucleus: () => call('/api/nucleus', { method: 'DELETE' }).then((r) => json<NucleusStatus>(r)),
-  syncNucleus: () => call('/api/nucleus/sync', { method: 'POST' }).then((r) => json<NucleusStatus>(r)),
+  ownhub: () => call('/api/ownhub', { cache: 'no-store' }).then((r) => json<OwnHubStatus>(r)),
+  linkOwnHub: (url: string, token: string) =>
+    call('/api/ownhub', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url, token }) }).then((r) => json<OwnHubStatus>(r)),
+  unlinkOwnHub: () => call('/api/ownhub', { method: 'DELETE' }).then((r) => json<OwnHubStatus>(r)),
+  syncOwnHub: () => call('/api/ownhub/sync', { method: 'POST' }).then((r) => json<OwnHubStatus>(r)),
   getSetups: () => call('/api/setups').then((r) => json<{ setups: Setup[]; isDefault: boolean }>(r)),
   putSetups: (setups: Setup[]) =>
     call('/api/setups', {

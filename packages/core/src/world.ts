@@ -351,14 +351,14 @@ function shopLane(nodes: WorldNode[], roads: Road[], spec: { id: string; name: s
   return { node, road: { id: `${spec.id}-lane`, name: spec.name, from: hub.id, to: node.id, pts, lengthM: n * SPACING, shop: spec.id } };
 }
 
-// --------------------------------------------------------- the Neutron Valley
+// --------------------------------------------------------- the Wattska Valley
 
 /**
  * A wheel, about 10 km across: the village in the middle, a ring of roads round the valley
  * (river, coast, foothills and a high pass), and four spokes back to the
  * village. Every course starts and finishes under the village arch.
  */
-function neutronValley(): World {
+function wattskaValley(): World {
   const nodes: WorldNode[] = [
     { id: 'village', x: 0, z: 0, ele: 40, name: 'Village' },
     { id: 'mill', x: 3000, z: 800, ele: 28, name: 'Mill bridge' },
@@ -430,8 +430,9 @@ function neutronValley(): World {
   const round: Course = { id: 'village-ring', name: 'Ring road', legs: ring.roads.filter((r) => r.ringOf === 'village').map((r) => leg(r.id)) };
   // Every course can be ridden the other way round too, as a course of its own (a climb one way is a descent the other).
   return {
+    // From when the app was Neutron. Rides, unlocked roads and the place to carry on from are filed under it.
     id: 'neutron-valley',
-    name: 'Neutron Valley',
+    name: 'Wattska Valley',
     nodes: ring.nodes,
     roads: ring.roads,
     courses,
@@ -444,7 +445,7 @@ function neutronValley(): World {
   };
 }
 
-/** Where Neutron Valley's bike shops are. */
+/** Where Wattska Valley's bike shops are. */
 const VALLEY_SHOPS: { id: string; name: string; at: string; heading?: number }[] = [
   { id: 'village-cycles', name: 'Village Cycles', at: 'village' },
   { id: 'harbour-wheels', name: 'Harbour Wheels', at: 'harbour' },
@@ -486,7 +487,7 @@ export const reversed = (c: Course): Course => ({
 let worlds: World[] | null = null;
 /** Every world, the home one first. Ids of roads and courses are never shared between them. */
 export function allWorlds(): readonly World[] {
-  return (worlds ??= [neutronValley()]);
+  return (worlds ??= [wattskaValley()]);
 }
 
 /** Where a new rider starts, and what to fall back on when nothing says which world. */

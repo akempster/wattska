@@ -1,5 +1,5 @@
 /** Remote controls: keys, Bluetooth remotes and gamepads, mapped to ride actions. */
-import { actionFor, type ControlAction as CoreControlAction, inputId, keyCode } from '@neutron/core';
+import { actionFor, type ControlAction as CoreControlAction, inputId, keyCode } from '@wattska/core';
 import { dropMarker, rideNow } from './clock.ts';
 import { log } from './log.ts';
 import { saveFeel } from './profile.ts';

@@ -11,7 +11,7 @@
  * the ground at y = 0. Ghosts use the same model, see-through in one colour.
  */
 import * as THREE from 'three';
-import { riderLook, type RiderLook } from '@neutron/core';
+import { riderLook, type RiderLook } from '@wattska/core';
 
 export interface Cyclist {
   group: THREE.Group;

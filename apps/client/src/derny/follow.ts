@@ -1,20 +1,20 @@
-/** A screen's side: asks the domestique for its picture, and keeps asking if it stops coming. */
+/** A screen's side: asks the derny for its picture, and keeps asking if it stops coming. */
 import { signal } from '@preact/signals';
 import { Asking } from './asking.ts';
 import type { Size } from './picture.ts';
 import { gathered, type Say, Wire } from './signal.ts';
 
-const KEY = 'neutron.domestique';
-/** Whether this device wants the domestique's picture for its 3D view (kept on the device). */
-export const wantsDomestique = signal(localStorage.getItem(KEY) === 'on');
-export function setWantsDomestique(on: boolean): void {
-  wantsDomestique.value = on;
+const KEY = 'neutron.derny';
+/** Whether this device wants the derny's picture for its 3D view (kept on the device). */
+export const wantsDerny = signal(localStorage.getItem(KEY) === 'on');
+export function setWantsDerny(on: boolean): void {
+  wantsDerny.value = on;
   if (on) localStorage.setItem(KEY, 'on');
   else localStorage.removeItem(KEY);
 }
 
 /** Whether there's one to ask. Known while a screen is following (`Follow`). */
-export const domestiqueHere = signal(false);
+export const dernyHere = signal(false);
 
 export class Follow {
   /** The picture, once it's coming. */
@@ -30,7 +30,7 @@ export class Follow {
     this.wire = new Wire('screen', {
       hello: () => {},
       here: (h) => {
-        domestiqueHere.value = h;
+        dernyHere.value = h;
         if (h) {
           this.asking.askNow(); // it may be a new one: no need to wait
           this.check();
@@ -65,7 +65,7 @@ export class Follow {
 
   private check(): void {
     const now = performance.now();
-    if (!this.wanted || !domestiqueHere.peek() || !this.asking.due(now)) return;
+    if (!this.wanted || !dernyHere.peek() || !this.asking.due(now)) return;
     this.asking.asked(now);
     this.wire.say({ ask: this.wanted(), n: ++this.n });
   }
@@ -104,6 +104,6 @@ export class Follow {
     this.wanted = null;
     this.letGo();
     this.wire.close();
-    domestiqueHere.value = false;
+    dernyHere.value = false;
   }
 }

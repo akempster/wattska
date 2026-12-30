@@ -6,7 +6,7 @@ const build = buildInfo();
 
 export default defineConfig({
   plugins: [preact()],
-  define: { __NEUTRON_BUILD__: JSON.stringify(build) },
+  define: { __WATTSKA_BUILD__: JSON.stringify(build) },
   server: {
     host: true,
     port: Number(process.env.CLIENT_PORT ?? 5173),

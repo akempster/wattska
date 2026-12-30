@@ -4,7 +4,7 @@ import { type AddressInfo, connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { DEFAULT_PROFILE, encodeFit, RideEngine, type RideRecord } from '@neutron/core';
+import { DEFAULT_PROFILE, encodeFit, RideEngine, type RideRecord } from '@wattska/core';
 import { buildApp } from '../src/app.ts';
 import { allRoutes } from '../../../packages/core/test/fixtures.ts';
 
@@ -30,7 +30,7 @@ describe('changes sent at the same moment', () => {
   let dir: string;
   let app: FastifyInstance;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), 'neutron-once-'));
+    dir = await mkdtemp(join(tmpdir(), 'wattska-once-'));
     app = await buildApp({ dataDir: dir });
   });
   afterEach(async () => {

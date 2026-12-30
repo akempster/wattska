@@ -4,30 +4,30 @@
 #   docker compose up -d                         # app only, http://<host>:8787
 #   docker compose --profile tls up -d --build   # app + Caddy HTTPS
 services:
-  neutron:
+  wattska:
     build:
       context: .
       dockerfile: docker/Dockerfile
       args:
-        NEUTRON_VERSION: "${NEUTRON_VERSION:-unknown}"
-    image: neutron:local
+        WATTSKA_VERSION: "${WATTSKA_VERSION:-unknown}"
+    image: wattska:local
     restart: unless-stopped
-    user: "${NEUTRON_UID:-1000}:${NEUTRON_GID:-1000}"
+    user: "${WATTSKA_UID:-1000}:${WATTSKA_GID:-1000}"
     environment:
-      NEUTRON_LOG: "${NEUTRON_LOG:-1}"
+      WATTSKA_LOG: "${WATTSKA_LOG:-1}"
       # Accounts for more than one rider (docs/logins.md): 1 = on. Using it without signing in still works.
-      NEUTRON_LOGINS: "${NEUTRON_LOGINS:-0}"
+      WATTSKA_LOGINS: "${WATTSKA_LOGINS:-0}"
       # Home Assistant sensors over MQTT; off while the URL is empty (docs/home-assistant.md).
-      NEUTRON_MQTT_URL: "${NEUTRON_MQTT_URL:-}"
-      NEUTRON_MQTT_USER: "${NEUTRON_MQTT_USER:-}"
-      NEUTRON_MQTT_PASSWORD: "${NEUTRON_MQTT_PASSWORD:-}"
-      NEUTRON_MQTT_DISCOVERY_PREFIX: "${NEUTRON_MQTT_DISCOVERY_PREFIX:-homeassistant}"
-      NEUTRON_MQTT_TOPIC: "${NEUTRON_MQTT_TOPIC:-neutron}"
-      NEUTRON_MQTT_TEST_RIDES: "${NEUTRON_MQTT_TEST_RIDES:-0}"
+      WATTSKA_MQTT_URL: "${WATTSKA_MQTT_URL:-}"
+      WATTSKA_MQTT_USER: "${WATTSKA_MQTT_USER:-}"
+      WATTSKA_MQTT_PASSWORD: "${WATTSKA_MQTT_PASSWORD:-}"
+      WATTSKA_MQTT_DISCOVERY_PREFIX: "${WATTSKA_MQTT_DISCOVERY_PREFIX:-homeassistant}"
+      WATTSKA_MQTT_TOPIC: "${WATTSKA_MQTT_TOPIC:-wattska}"
+      WATTSKA_MQTT_TEST_RIDES: "${WATTSKA_MQTT_TEST_RIDES:-0}"
     volumes:
-      - "${NEUTRON_DATA:-./data}:/data"
+      - "${WATTSKA_DATA:-./data}:/data"
     ports:
-      - "${NEUTRON_PORT:-8787}:8787"
+      - "${WATTSKA_PORT:-8787}:8787"
 
   caddy:
     build:
@@ -35,21 +35,21 @@ services:
       dockerfile: caddy.Dockerfile
       args:
         CADDY_DNS_PROVIDER: "${CADDY_DNS_PROVIDER:-}"
-    image: "neutron-caddy:${CADDY_DNS_PROVIDER:-internal}"
+    image: "wattska-caddy:${CADDY_DNS_PROVIDER:-internal}"
     profiles: ["tls"]
     restart: unless-stopped
-    depends_on: [neutron]
+    depends_on: [wattska]
     environment:
-      NEUTRON_HOST: "${NEUTRON_HOST:-localhost}"
-      NEUTRON_TLS: "${NEUTRON_TLS:-internal}"
+      WATTSKA_HOST: "${WATTSKA_HOST:-localhost}"
+      WATTSKA_TLS: "${WATTSKA_TLS:-internal}"
       CADDY_DNS_PROVIDER: "${CADDY_DNS_PROVIDER:-}"
       CADDY_DNS_TOKEN: "${CADDY_DNS_TOKEN:-}"
       ACME_CA: "${ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}"
     ports:
-      - "${NEUTRON_HTTPS_PORT:-443}:443"
+      - "${WATTSKA_HTTPS_PORT:-443}:443"
     volumes:
       - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
-      # Certificates, keys and (for NEUTRON_TLS=internal) the root CA. A folder
+      # Certificates, keys and (for WATTSKA_TLS=internal) the root CA. A folder
       # path here keeps them on the host, e.g. for backups.
       - "${CADDY_DATA:-caddy_data}:/data"
 

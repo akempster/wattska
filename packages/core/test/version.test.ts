@@ -76,6 +76,6 @@ describe('FIT creator info', () => {
     }
     const s = decodeFit(encodeFit(eng.finish(now), { software: '0.1.0+abc1234' }));
     expect(s.ok).toBe(true);
-    expect(s.software).toBe('Neutron 0.1.0+abc1234');
+    expect(s.software).toBe('Wattska 0.1.0+abc1234');
   });
 });

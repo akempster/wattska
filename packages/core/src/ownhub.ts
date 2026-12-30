@@ -1,5 +1,5 @@
-/** The state of the link to Nucleus, as the server reports it (docs/nucleus.md). */
-export type NucleusStatus =
+/** The state of the link to OwnHub, as the server reports it (docs/ownhub.md). */
+export type OwnHubStatus =
   /** `signIn`: only the owner may see or change it, so sign in first. */
   | { linked: false; signIn?: true }
   | {
@@ -10,7 +10,7 @@ export type NucleusStatus =
       syncing: boolean;
       /** Rides and values still to send. */
       waiting: number;
-      /** Rides Nucleus has. */
+      /** Rides OwnHub has. */
       sent: number;
       /** Rides and values it turned down for good. */
       refused?: number;
@@ -20,5 +20,5 @@ export type NucleusStatus =
       error?: string;
     };
 
-/** Profile fields shared with Nucleus: a device says which of them the rider changed. */
+/** Profile fields shared with OwnHub: a device says which of them the rider changed. */
 export const SHARED_PROFILE_FIELDS = ['riderMassKg', 'ftpW', 'maxHrBpm'] as const;

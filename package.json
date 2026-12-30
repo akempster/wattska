@@ -1,7 +1,8 @@
 {
-  "name": "neutron",
-  "version": "0.3.0",
+  "name": "wattska",
+  "version": "0.4.0",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "workspaces": [
     "packages/*",
@@ -12,15 +13,16 @@
   },
   "scripts": {
     "dev": "node scripts/dev.mjs",
-    "build": "npm run build -w @neutron/client",
+    "build": "npm run build -w @wattska/client",
     "start": "node apps/server/src/main.ts",
-    "domestique": "node scripts/domestique.mjs",
+    "derny": "node scripts/derny.mjs",
     "account": "node apps/server/src/accountCli.ts",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "e2e": "playwright test",
     "build-info": "node scripts/build-info.ts",
     "docker:build": "node scripts/docker-build.ts",
+    "licences": "node scripts/licences.ts",
     "release": "node scripts/release.ts"
   },
   "devDependencies": {

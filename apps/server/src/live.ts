@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { ServerResponse } from 'node:http';
-import { isLiveFrame, type LiveFrame } from '@neutron/core';
+import { isLiveFrame, type LiveFrame } from '@wattska/core';
 import { HOME } from './riders.ts';
 import './routes/context.ts';
 

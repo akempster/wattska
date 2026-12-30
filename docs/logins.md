@@ -1,13 +1,13 @@
 # Logins
 
 Optional, and off by default. Without them the server has one rider, and anyone who can reach it is that rider.
-With them, each person can have their own account, and using Neutron without signing in still works exactly as before.
+With them, each person can have their own account, and using Wattska without signing in still works exactly as before.
 
 ## Switching them on
 
-1. Set `NEUTRON_LOGINS=1` in `.env` and recreate the app.
-2. Find the code for the first account in the log: `docker compose logs neutron`. There's a new one at each start until it's used.
-   Or make one with `docker compose exec neutron node apps/server/src/accountCli.ts setup`.
+1. Set `WATTSKA_LOGINS=1` in `.env` and recreate the app.
+2. Find the code for the first account in the log: `docker compose logs wattska`. There's a new one at each start until it's used.
+   Or make one with `docker compose exec wattska node apps/server/src/accountCli.ts setup`.
 3. In the app, open **Settings, Account** and create the account with it. This is the **owner**.
 4. To add someone, open **Riders and invites** and make an invite code. They enter it under **I have an invite**. It works once, within 7 days.
 
@@ -43,12 +43,12 @@ Only the home rider's live ride (the owner, or no one signed in) goes to Home As
 The owner can make a code for anyone else under **Riders and invites**. For the owner's own:
 
 ```bash
-docker compose exec neutron node apps/server/src/accountCli.ts reset <username>
+docker compose exec wattska node apps/server/src/accountCli.ts reset <username>
 ```
 
 Enter the code under **Forgotten your password?**
 
 ## Switching them off
 
-Clear `NEUTRON_LOGINS` and recreate the app. The owner's data is untouched and other riders' folders stay where they are.
+Clear `WATTSKA_LOGINS` and recreate the app. The owner's data is untouched and other riders' folders stay where they are.
 Devices still signed in keep their new rides until logins are back; to use one without, sign out under **Settings, Account**.

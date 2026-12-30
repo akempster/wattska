@@ -8,8 +8,8 @@ Contents: [What runs where](#what-runs-where) · [First deploy](#first-deploy) �
 
 | Piece | What it is | Where its state lives |
 |---|---|---|
-| `neutron` | The app and API, port 8787 (plain HTTP) | `NEUTRON_DATA` on the host, mounted at `/data` |
-| `caddy` (profile `tls`) | HTTPS on port 443, forwarding to `neutron` | `CADDY_DATA`: certificates, and the CA key for option (b) |
+| `wattska` | The app and API, port 8787 (plain HTTP) | `WATTSKA_DATA` on the host, mounted at `/data` |
+| `caddy` (profile `tls`) | HTTPS on port 443, forwarding to `wattska` | `CADDY_DATA`: certificates, and the CA key for option (b) |
 | `.env` | Settings for both, git-ignored | Copy of [`.env.example`](../.env.example) |
 
 The hostname, the certificate method and any API token are settings in `.env`. Nothing site-specific is in the repository.
@@ -18,43 +18,43 @@ The hostname, the certificate method and any API token are settings in `.env`. N
 
 You need Docker with Compose v2 on the server. Building also needs Node 24 and git, either on the server or on another machine.
 
-1. **Choose a hostname** such as `neutron.home.example.org` and make it resolve to the server **on your LAN**. For example, add a host override or alias in your router's DNS (dnsmasq, Unbound, Pi-hole). It needs no public DNS record.
-2. **Choose the certificate method**, (a) or (b) below, and **a data folder** that is in your backups, e.g. `/srv/neutron/data`. Create it, owned by the user the app runs as (`NEUTRON_UID`, default 1000):
+1. **Choose a hostname** such as `wattska.home.example.org` and make it resolve to the server **on your LAN**. For example, add a host override or alias in your router's DNS (dnsmasq, Unbound, Pi-hole). It needs no public DNS record.
+2. **Choose the certificate method**, (a) or (b) below, and **a data folder** that is in your backups, e.g. `/srv/wattska/data`. Create it, owned by the user the app runs as (`WATTSKA_UID`, default 1000):
    ```bash
-   mkdir -p /srv/neutron/data
+   mkdir -p /srv/wattska/data
    ```
 3. **Settings:**
    ```bash
    cp .env.example .env
    chmod 600 .env
    ```
-   Set at least `NEUTRON_DATA`, `NEUTRON_HOST` and `NEUTRON_TLS`. For option (a), also set `CADDY_DNS_PROVIDER` and `CADDY_DNS_TOKEN`. To keep plain HTTP off the LAN, set `NEUTRON_PORT=127.0.0.1:8787`.
+   Set at least `WATTSKA_DATA`, `WATTSKA_HOST` and `WATTSKA_TLS`. For option (a), also set `CADDY_DNS_PROVIDER` and `CADDY_DNS_TOKEN`. To keep plain HTTP off the LAN, set `WATTSKA_PORT=127.0.0.1:8787`.
 4. **Build the image:**
    ```bash
    npm ci
    npm run docker:build
    ```
-   This tags the image `neutron:local` and with its version, e.g. `neutron:0.2.0-3f9c2ab`. It needs git because it reads the version and commit before the build (`.git` isn't sent to Docker). A plain `docker compose build` works too, but the version then shows as `<version>+unknown`. See [releasing.md](releasing.md).
+   This tags the image `wattska:local` and with its version, e.g. `wattska:0.2.0-3f9c2ab`. It needs git because it reads the version and commit before the build (`.git` isn't sent to Docker). A plain `docker compose build` works too, but the version then shows as `<version>+unknown`. See [releasing.md](releasing.md).
 
    **No Node on the server?** Build on another machine, then copy both tags across:
    ```bash
-   docker save neutron:local neutron:0.2.0-3f9c2ab | ssh server docker load
+   docker save wattska:local wattska:0.2.0-3f9c2ab | ssh server docker load
    ```
 5. **Start it:**
    ```bash
    docker compose --profile tls up -d --build
    ```
-   `--build` builds the Caddy image, with your DNS provider's module for option (a). `neutron` isn't rebuilt because `neutron:local` already exists.
+   `--build` builds the Caddy image, with your DNS provider's module for option (a). `wattska` isn't rebuilt because `wattska:local` already exists.
 6. **Check it:** follow the Caddy log until the certificate is issued, then [check the version](#check-the-version):
    ```bash
    docker compose logs -f caddy
    ```
-7. On each phone or laptop, open `https://<NEUTRON_HOST>`. For option (b), first [install the root certificate](#b-caddys-internal-ca). In Chrome, use ⋮ → *Add to home screen* to install the app.
+7. On each phone or laptop, open `https://<WATTSKA_HOST>`. For option (b), first [install the root certificate](#b-caddys-internal-ca). In Chrome, use ⋮ → *Add to home screen* to install the app.
 8. If you used a Chrome flag or `adb reverse` while testing (see [hardware-checklist.md](hardware-checklist.md)), you can now turn it off: open `chrome://flags/#unsafely-treat-insecure-origin-as-secure`, set it to *Disabled* and relaunch Chrome.
 
 ## HTTPS
 
-Set `NEUTRON_TLS` to `dns` for option (a) or `internal` for option (b). Both use the same `docker/Caddyfile`.
+Set `WATTSKA_TLS` to `dns` for option (a) or `internal` for option (b). Both use the same `docker/Caddyfile`.
 
 ### (a) ACME DNS-01: a publicly trusted certificate
 
@@ -63,7 +63,7 @@ Caddy gets a Let's Encrypt certificate by creating a temporary TXT record throug
 1. Find your DNS host's module at [github.com/caddy-dns](https://github.com/caddy-dns) (for example `cloudflare` or `ionos`) and create an API token that can edit TXT records. If the provider can scope a token to one zone, do so. Some (IONOS, for one) can't, so the token can change every zone on the account: keep `.env` at mode 600, and use a token you can revoke on its own.
 2. In `.env`:
    ```bash
-   NEUTRON_TLS=dns
+   WATTSKA_TLS=dns
    CADDY_DNS_PROVIDER=cloudflare
    CADDY_DNS_TOKEN=<token>
    # First run only, to stay clear of Let's Encrypt's rate limits:
@@ -82,41 +82,41 @@ Caddy acts as its own certificate authority. No DNS provider or internet access 
 
 Keep `CADDY_DATA` (or the `caddy_data` volume) in your backups. If the CA key is lost, Caddy makes a new root and every client has to install it again.
 
-**Get the root certificate.** Either download `https://<NEUTRON_HOST>/neutron-ca.crt`, accepting the browser warning this once, or copy it out on the server:
+**Get the root certificate.** Either download `https://<WATTSKA_HOST>/wattska-ca.crt`, accepting the browser warning this once, or copy it out on the server:
 ```bash
-docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./neutron-ca.crt
-openssl x509 -in neutron-ca.crt -noout -subject -fingerprint -sha256
+docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./wattska-ca.crt
+openssl x509 -in wattska-ca.crt -noout -subject -fingerprint -sha256
 ```
 Check that the fingerprint matches what the client shows before you trust it.
 
 **Android (Pixel, Android 14 or later):**
-1. Get `neutron-ca.crt` onto the phone: download it as above, or send it to yourself.
+1. Get `wattska-ca.crt` onto the phone: download it as above, or send it to yourself.
 2. Settings → Security & privacy → More security & privacy → Encryption & credentials → Install a certificate → **CA certificate** → Install anyway → pick the file. On older versions: Settings → Security → Encryption & credentials.
 3. Check it's under Trusted credentials → User. Chrome trusts it after a restart. Android then shows "network may be monitored"; that's normal for user CAs. Most other Android apps ignore user CAs, which is fine for Chrome.
 
 **Linux laptop.** Chrome and Chromium use their own NSS store:
 ```bash
 sudo apt install libnss3-tools    # for certutil
-certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n "Neutron Caddy CA" -i neutron-ca.crt
+certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n "Wattska Caddy CA" -i wattska-ca.crt
 ```
 Restart Chrome. For curl and other system tools, also run:
 ```bash
-sudo cp neutron-ca.crt /usr/local/share/ca-certificates/neutron-ca.crt && sudo update-ca-certificates
+sudo cp wattska-ca.crt /usr/local/share/ca-certificates/wattska-ca.crt && sudo update-ca-certificates
 ```
 Firefox has its own store: Settings → Privacy & Security → Certificates → View Certificates → Authorities → Import.
 
 **Windows:** double-click the file → Install Certificate → Local Machine → *Place all certificates in the following store* → Trusted Root Certification Authorities.
 
-To remove it later: on Android, Trusted credentials → User → the certificate → Remove. On Linux, `certutil -d sql:$HOME/.pki/nssdb -D -n "Neutron Caddy CA"`.
+To remove it later: on Android, Trusted credentials → User → the certificate → Remove. On Linux, `certutil -d sql:$HOME/.pki/nssdb -D -n "Wattska Caddy CA"`.
 
 ## Check the version
 
 ```bash
-curl -s https://<NEUTRON_HOST>/api/health
+curl -s https://<WATTSKA_HOST>/api/health
 ```
-This returns `{"ok":true,"version":"0.2.0+3f9c2ab",...}`. For option (b), add `--cacert neutron-ca.crt` if the root isn't in the system store. The version is also:
-- in the server's first log line (`docker compose logs neutron | head`);
-- in the image label: `docker image inspect neutron:local --format '{{ index .Config.Labels "org.opencontainers.image.version" }}'`;
+This returns `{"ok":true,"version":"0.2.0+3f9c2ab",...}`. For option (b), add `--cacert wattska-ca.crt` if the root isn't in the system store. The version is also:
+- in the server's first log line (`docker compose logs wattska | head`);
+- in the image label: `docker image inspect wattska:local --format '{{ index .Config.Labels "org.opencontainers.image.version" }}'`;
 - in the app: Settings → *About this version*.
 
 The app shows a banner if it and the server are on incompatible versions.
@@ -125,7 +125,7 @@ The app shows a banner if it and the server are on incompatible versions.
 
 ```bash
 git pull                     # on main: the latest release. Or a particular one: git checkout v0.2.0
-cp -a "$NEUTRON_DATA" "$NEUTRON_DATA.pre-update-$(date +%F)"   # quick safety copy (optional)
+cp -a "$WATTSKA_DATA" "$WATTSKA_DATA.pre-update-$(date +%F)"   # quick safety copy (optional)
 npm ci
 npm run docker:build
 docker compose --profile tls up -d
@@ -136,24 +136,24 @@ Pending changes are under *Unreleased* in [CHANGELOG.md](../CHANGELOG.md). Read 
 
 ## Data and backups
 
-Everything the app stores is in `NEUTRON_DATA` on the host: `profile.json`, `setups.json`, `world-state.json` (where your free ride stopped), `exploration.json` (which roads you've unlocked), `rides.json` with the FIT files under `fit/`, `routes/`, `workouts/`, `traces/` and a `trash/` folder for deleted items. The container holds no state: you can delete and recreate it at any time.
+Everything the app stores is in `WATTSKA_DATA` on the host: `profile.json`, `setups.json`, `world-state.json` (where your free ride stopped), `exploration.json` (which roads you've unlocked), `rides.json` with the FIT files under `fit/`, `routes/`, `workouts/`, `traces/` and a `trash/` folder for deleted items. The container holds no state: you can delete and recreate it at any time.
 
 Back up:
-- `NEUTRON_DATA`: rides, routes, setups, profile.
+- `WATTSKA_DATA`: rides, routes, setups, profile.
 - `CADDY_DATA`: needed for option (b), so clients don't have to reinstall the root. Optional for (a).
 - `.env`: settings. It may hold an API token, so treat the backup as secret.
 
-The app writes each file atomically, so copying the folder while it runs is fine. To restore: stop the app (`docker compose stop neutron`), put the folder back with the same owner (`NEUTRON_UID`), and start it again.
+The app writes each file atomically, so copying the folder while it runs is fine. To restore: stop the app (`docker compose stop wattska`), put the folder back with the same owner (`WATTSKA_UID`), and start it again.
 
 ## Rollback
 
 Every build keeps its version tag, so you can go back to an earlier image:
 ```bash
-docker images neutron                        # find the previous tag
-docker tag neutron:0.1.1-dev.12-a74f9c0 neutron:local
-docker compose up -d neutron
+docker images wattska                        # find the previous tag
+docker tag wattska:0.1.1-dev.12-a74f9c0 wattska:local
+docker compose up -d wattska
 ```
-Within one release line (e.g. 0.2.x) the stored data stays compatible both ways. Going back across a minor version (0.3 → 0.2) may not read data that the newer version wrote. Restore the `pre-update` copy of `NEUTRON_DATA` in that case. Old tags pile up; remove ones you don't need with `docker image rm neutron:<tag>`.
+Within one release line (e.g. 0.2.x) the stored data stays compatible both ways. Going back across a minor version (0.3 → 0.2) may not read data that the newer version wrote. Restore the `pre-update` copy of `WATTSKA_DATA` in that case. Old tags pile up; remove ones you don't need with `docker image rm wattska:<tag>`.
 
 ## Behind an existing reverse proxy
 
@@ -172,9 +172,9 @@ details.
 - **Nothing to deploy for it.** The app loads the client from this server, so client changes reach it with a normal
   [update](#updates). Only native changes need a new APK.
 - **Build** on a PC with JDK 21 and the Android SDK, in a checkout of that repo: `npm install`, then `npm run apk`.
-  For a server other than the default, set `NEUTRON_SHELL_URL=https://<NEUTRON_HOST>` when building, or change it in
+  For a server other than the default, set `WATTSKA_SHELL_URL=https://<WATTSKA_HOST>` when building, or change it in
   the app later.
-- **Install:** `adb install -r build/neutron-<version>-debug.apk` with USB debugging on, or copy the APK to the phone
+- **Install:** `adb install -r build/wattska-<version>-debug.apk` with USB debugging on, or copy the APK to the phone
   and open it. Allow *Nearby devices* when the app first asks.
 - **Change the server:** long-press the app icon → *Change server*. The same dialog appears with *Retry* if the server
   can't be reached.
@@ -184,7 +184,7 @@ details.
 
 Optional: accounts for more than one rider. See [logins.md](logins.md).
 
-Optional: share rides, weight and FTP with Nucleus. See [nucleus.md](nucleus.md).
+Optional: share rides, weight and FTP with OwnHub. See [ownhub.md](ownhub.md).
 
 Optional: the live ride as Home Assistant sensors over MQTT. See [home-assistant.md](home-assistant.md).
 
@@ -198,4 +198,4 @@ Optional: the live ride as Home Assistant sensors over MQTT. See [home-assistant
 | Caddy log: `no such host` or timeouts during DNS-01 | The token can't edit the zone, or the provider is slow: check the token, then restart `caddy`. |
 | Bluetooth pairing isn't available in the app | The page isn't a secure context: use the `https://` address, not `http://…:8787`. |
 | On Android, the trainer connects but never sends data (Chrome or Brave) | Chromium's Bluetooth on Android 17 can't enable the Neo's FE-C notifications. Use the [Android app](#android-app). |
-| `permission denied` writing to `/data` | `NEUTRON_DATA` isn't owned by `NEUTRON_UID`/`NEUTRON_GID`. |
+| `permission denied` writing to `/data` | `WATTSKA_DATA` isn't owned by `WATTSKA_UID`/`WATTSKA_GID`. |

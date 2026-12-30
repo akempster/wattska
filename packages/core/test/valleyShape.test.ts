@@ -1,5 +1,5 @@
 /**
- * Neutron Valley's shape, pinned down (NEU-35).
+ * Wattska Valley's shape, pinned down (NEU-35).
  *
  * Saved rides are matched to the valley by road id and distance along it: bests and ghosts,
  * ridden stretches, first times round a course and unlocked roads all rely on a road keeping its
@@ -9,7 +9,7 @@
  * This compares every road, junction and course with `valley-shape.json`. If a change is meant to
  * reshape something, see docs/world.md ("Changing the valley") first, then regenerate it with
  *
- *   NEUTRON_UPDATE_VALLEY=1 npx vitest run packages/core/test/valleyShape.test.ts
+ *   WATTSKA_UPDATE_VALLEY=1 npx vitest run packages/core/test/valleyShape.test.ts
  */
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -61,10 +61,10 @@ function differences(want: Shape, got: Shape): string[] {
   return out;
 }
 
-describe("Neutron Valley's shape", () => {
+describe("Wattska Valley's shape", () => {
   it('is exactly as recorded: every road, junction and course', () => {
     const got = shape(homeWorld());
-    if (process.env.NEUTRON_UPDATE_VALLEY) writeFileSync(FILE, JSON.stringify(got, null, 2) + '\n');
+    if (process.env.WATTSKA_UPDATE_VALLEY) writeFileSync(FILE, JSON.stringify(got, null, 2) + '\n');
     const want = JSON.parse(readFileSync(FILE, 'utf8')) as Shape;
     const diff = differences(want, got);
     expect(diff, `The valley changed shape. Saved rides may no longer line up; see docs/world.md, "Changing the valley".\n${diff.join('\n')}`).toEqual([]);

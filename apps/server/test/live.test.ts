@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { DEFAULT_PROFILE, RideEngine, type LiveFrame } from '@neutron/core';
+import { DEFAULT_PROFILE, RideEngine, type LiveFrame } from '@wattska/core';
 import { buildApp } from '../src/app.ts';
 import { allRoutes } from '../../../packages/core/test/fixtures.ts';
 
@@ -11,7 +11,7 @@ let app: Awaited<ReturnType<typeof buildApp>>;
 let base: string;
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'neutron-live-'));
+  dir = await mkdtemp(join(tmpdir(), 'wattska-live-'));
   app = await buildApp({ dataDir: dir });
   base = await app.listen({ port: 0, host: '127.0.0.1' });
 });

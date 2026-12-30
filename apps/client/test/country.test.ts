@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { homeWorld, worldScenery } from '@neutron/core';
+import { homeWorld, worldScenery } from '@wattska/core';
 import { Country, type TreeKind } from '../src/views/chase/country.ts';
 
 const world = homeWorld();

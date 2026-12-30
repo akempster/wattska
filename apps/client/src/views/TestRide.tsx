@@ -1,5 +1,5 @@
 import { useSignal } from '@preact/signals';
-import { fmtDuration, fmtKm, type RideMarker, type RideRecord, type RideSnapshot } from '@neutron/core';
+import { fmtDuration, fmtKm, type RideMarker, type RideRecord, type RideSnapshot } from '@wattska/core';
 import { dropMarker, onSimulator, saveMarkerNotes, seekRide, setWarp, warp, WARPS } from '../store.ts';
 
 /** Jump buttons, in metres. */

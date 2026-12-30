@@ -4,6 +4,30 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-30
+
+New names and a licence, ready for sharing the app more widely. What's new, in short:
+- **Neutron is now Wattska**, with everything you've done carried over;
+- it's **free software**, under the GNU AGPL;
+- the computer that draws HD is called the **derny**, and the health app you can link to is **OwnHub**.
+
+After updating the server, choose **Reload app** when the app offers it, and see the notes on each new name below.
+
+### Added
+- **A licence (NEU-115):** the app is now under the [GNU Affero General Public License, version 3](LICENSE). The licences of the libraries it uses come with the app, at `/third-party-licences.txt`.
+
+### Changed
+- **Neutron is now Wattska (NEU-122):** the app has a new name, and Neutron Valley is now Wattska Valley. Rides, settings, unlocked roads and sign-ins all carry on, and rides you've already done keep the names they were saved with. If you run a server:
+  - its settings now start with `WATTSKA_`. The server still understands the `NEUTRON_` ones, but `compose.yaml` doesn't, so before you update, stop the old app with `docker compose down` and rename them: `sed -i 's/^NEUTRON_/WATTSKA_/' .env`;
+  - if you use Home Assistant, also add `WATTSKA_MQTT_TOPIC=neutron` to keep the sensors you have. Without it you get a new device with new sensors;
+  - the Docker service and image are now called `wattska`. With your own compose file, change the image name;
+  - Caddy's own root certificate is now served at `/wattska-ca.crt`. It's the same certificate, so there's nothing to install again.
+- **Nucleus is now OwnHub (NEU-122):** the separate health and planning app has a new name, so its page is **Settings → OwnHub**. A link you already have carries on, and works whichever name the other app has.
+- **The domestique is now the derny (NEU-122):** the computer that draws HD for other screens has a shorter name, after the motorbike that paces riders on the track. Other cycling apps are already called Domestique. If you use it:
+  - start it with `npm run derny`, and change `scripts/domestique.mjs` to `scripts/derny.mjs` if it starts with the computer;
+  - choose **HD** again on each screen;
+  - if you signed in on it, sign in again with `--window`. The old browser profile, `~/.cache/neutron-domestique`, can be deleted.
+
 ## [0.3.0] - 2026-12-29
 
 Riding feels closer to the road, and looks it. What's new, in short:
@@ -18,12 +42,12 @@ Riding feels closer to the road, and looks it. What's new, in short:
 The app and the server need to be on the same version line: after updating the server, choose **Reload app** when the app offers it.
 
 ### Added
-- **HD: a computer draws the 3D for your phone, tablet or TV:** run `npm run domestique` on a computer with a big graphics card and an **HD** button appears on the ride and Watch screens. The computer follows the ride, draws it and sends the picture over the home network; the numbers and buttons stay the screen's own. It only draws while a screen is asking. If it goes away, the screen goes back to drawing its own 3D within seconds. See [docs/domestique.md](docs/domestique.md).
+- **HD: a computer draws the 3D for your phone, tablet or TV:** run `npm run domestique` on a computer with a big graphics card and an **HD** button appears on the ride and Watch screens. The computer follows the ride, draws it and sends the picture over the home network; the numbers and buttons stay the screen's own. It only draws while a screen is asking. If it goes away, the screen goes back to drawing its own 3D within seconds. See [docs/derny.md](docs/derny.md).
 - **Grand Tour 3D quality:** a level above Ultra, made for that computer: leafy trees and hedges, some turning to autumn, grass across the fields, dry-stone walls, windows, doors and roof tiles, clouds, wet roads in the rain, soft shade where things meet, and ghosts that glow. Auto never picks it, touch screens don't offer it, and its code is only downloaded when it's used. Low to Ultra look and run as before.
 - **3D shadows (NEU-46):** the sun's shadows are crisp where they start and softer further out, as real ones are. At Ultra, trees, hedges, animals and buildings up the road cast shadows too, out to 250 m; before, there were none past about 45 m. It takes less work to draw than before.
 - **3D water (NEU-48):** the sea, the river and the tarn reflect the sky, ripple with the wind and glint in the sun, and waves break along the beaches. The colours follow the time of day and the weather. At every quality level.
 - **3D verges and road surface (NEU-49):** grass tufts, wildflowers and grit grow along the road near the camera and sway in the wind, with heather and rough grass up on the moor. The tarmac has a fine grain and the fields a soft mottle, so speed shows in the ground going by. At High and Ultra only, with more of it at Ultra.
-- **Link to Nucleus (NEU-58):** optional, in **Settings → Nucleus**. Finished rides are sent to Nucleus, a separate health and fitness app you host yourself, and weight, FTP and max heart rate stay the same in both. If Nucleus is away, rides wait and go later. With logins on, each rider has their own link, and rides done signed out aren't sent. See [docs/nucleus.md](docs/nucleus.md).
+- **Link to Nucleus (NEU-58):** optional, in **Settings → Nucleus**. Finished rides are sent to Nucleus, a separate health and fitness app you host yourself, and weight, FTP and max heart rate stay the same in both. If Nucleus is away, rides wait and go later. With logins on, each rider has their own link, and rides done signed out aren't sent. See [docs/ownhub.md](docs/ownhub.md).
 - **Optional logins (NEU-20):** each rider can have an account with their own rides, career, Gels and settings. Off unless `NEUTRON_LOGINS=1`, and using Neutron without signing in works as before. The first account has the data already there; others join by invite. See [docs/logins.md](docs/logins.md).
 - **Achievements for full trainer difficulty (NEU-54):** four, for riding the hills at their real steepness: climb the whole way to the pass, go all the way round a course, go round every course in Neutron Valley, and climb 1,000 m in total. They need 100% for the whole climb or lap, in Route mode with the trainer following the hills. A trainer that drops out for under 100 m doesn't spoil it. Rides from before difficulty was saved can't count.
 - **3D ambient shading (NEU-47):** hedges, walls, trees, houses and animals get darker towards the ground, and the grass darkens softly under and around them, so they sit in the landscape instead of looking pasted on. It's worked out when the world is built rather than every frame, shows at every quality level, and works under cloud and beyond the reach of the sun's shadows.

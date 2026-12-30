@@ -9,7 +9,7 @@ import {
   knownDevice,
   TacxFecTrainer,
   ZwiftController,
-} from '@neutron/devices';
+} from '@wattska/devices';
 import { attach } from './devices.ts';
 import { log } from './log.ts';
 import { loadLocal, saveLocal } from './persist.ts';

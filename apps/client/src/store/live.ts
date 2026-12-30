@@ -1,6 +1,6 @@
 /** The live relay, for other screens watching the ride. */
 import { effect } from '@preact/signals';
-import { LIVE_SEND_MS, type LiveFrame, type RideSnapshot } from '@neutron/core';
+import { LIVE_SEND_MS, type LiveFrame, type RideSnapshot } from '@wattska/core';
 import { api } from '../api.ts';
 import { liveGels } from './exploring.ts';
 import { myLook } from './profile.ts';

@@ -1,7 +1,7 @@
 # HTTPS front for Web Bluetooth, which needs a secure context.
 # Settings come from .env (see .env.example and docs/deploy.md):
-#   NEUTRON_HOST        hostname the clients use, e.g. neutron.home.example.org
-#   NEUTRON_TLS         internal: certificate from Caddy's own CA (install its root on each client)
+#   WATTSKA_HOST        hostname the clients use, e.g. wattska.home.example.org
+#   WATTSKA_TLS         internal: certificate from Caddy's own CA (install its root on each client)
 #                       dns:      publicly trusted certificate through ACME DNS-01
 #   CADDY_DNS_PROVIDER  for dns: the caddy-dns module built into the image, e.g. cloudflare, ionos
 #   CADDY_DNS_TOKEN     for dns: that provider's API token, read when Caddy runs
@@ -22,10 +22,10 @@
 }
 
 # (b) Caddy's internal CA. Its root certificate is also served at
-# /neutron-ca.crt, to make installing it on a phone easier.
+# /wattska-ca.crt, to make installing it on a phone easier.
 (tls_internal) {
 	tls internal
-	handle /neutron-ca.crt {
+	handle /wattska-ca.crt {
 		root * /data/caddy/pki/authorities/local
 		rewrite * /root.crt
 		header Content-Type application/x-x509-ca-cert
@@ -33,8 +33,8 @@
 	}
 }
 
-{$NEUTRON_HOST:localhost} {
-	import tls_{$NEUTRON_TLS:internal}
+{$WATTSKA_HOST:localhost} {
+	import tls_{$WATTSKA_TLS:internal}
 	encode gzip
-	reverse_proxy neutron:8787
+	reverse_proxy wattska:8787
 }

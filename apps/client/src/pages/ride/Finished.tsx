@@ -1,5 +1,5 @@
 /** The finish screen: the ride saved, bests, career gains and what to do next. */
-import { type CareerDelta, fmtCurrency, fmtDuration, fmtKm, testHeldBack, unlockedBetween } from '@neutron/core';
+import { type CareerDelta, fmtCurrency, fmtDuration, fmtKm, testHeldBack, unlockedBetween } from '@wattska/core';
 import { useSignal } from '@preact/signals';
 import { downloadBytes, type PersonalBest } from '../../api.ts';
 import { BUILD } from '../../build.ts';
@@ -32,7 +32,7 @@ export function Finished() {
   const savedFtp = useSignal(false);
   if (!f) return null;
   const s = f.record.stats;
-  const name = `neutron-${new Date(f.record.startedAt).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.fit`;
+  const name = `wattska-${new Date(f.record.startedAt).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.fit`;
   const powerPbs = (f.pbs ?? []).filter((p) => p.kind === 'power');
   // With the career summary below, distance/time/climb/work bests show there as records.
   const otherPbs = f.career ? [] : (f.pbs ?? []).filter((p) => p.kind !== 'power');

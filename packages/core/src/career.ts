@@ -326,7 +326,7 @@ export const ACHIEVEMENTS: AchievementRule[] = [
   {
     id: 'full-courses',
     name: 'As steep as it gets',
-    description: 'Go round every course in Neutron Valley at 100% difficulty, either way round',
+    description: 'Go round every course in Wattska Valley at 100% difficulty, either way round',
     tier: 'gold',
     progress: (t) => ({ value: t.fullCourses.size, target: homeCourses().length }),
     test: (t) => t.fullCourses.size >= homeCourses().length,

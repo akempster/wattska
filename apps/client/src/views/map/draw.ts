@@ -6,7 +6,7 @@
  * Everything is drawn in metres (x east, z south) under one transform, so
  * shapes are built once and reused at any scale and rotation.
  */
-import { COAST_STEP, pathPose, roadById, worldWater, type Leg, type Ridden, type Route, type RoutePath, type World, type ExploredGrid, worldShops } from '@neutron/core';
+import { COAST_STEP, pathPose, roadById, worldWater, type Leg, type Ridden, type Route, type RoutePath, type World, type ExploredGrid, worldShops } from '@wattska/core';
 
 export interface Pt {
   x: number;

@@ -1,5 +1,5 @@
 import { useSignal } from '@preact/signals';
-import { fmtDuration, fmtKm, type JoinOffer } from '@neutron/core';
+import { fmtDuration, fmtKm, type JoinOffer } from '@wattska/core';
 import { joinRide } from '../store.ts';
 
 /** "You rode for 2:34 just before this": make the two one ride. */

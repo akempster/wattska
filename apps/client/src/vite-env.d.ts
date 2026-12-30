@@ -1,3 +1,3 @@
 /// <reference types="vite/client" />
 
-declare const __NEUTRON_BUILD__: import('@neutron/core').BuildInfo;
+declare const __WATTSKA_BUILD__: import('@wattska/core').BuildInfo;

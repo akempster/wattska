@@ -1,6 +1,6 @@
-# Neutron
+# Wattska
 
-A self-hosted indoor-cycling game. Put your bike on a smart trainer, open Neutron in a browser, and ride a 3D valley where the trainer gets harder on the climbs. It runs on your own computer or home server, with no subscription and no cloud, and your rides stay with you.
+A self-hosted indoor-cycling game. Put your bike on a smart trainer, open Wattska in a browser, and ride a 3D valley where the trainer gets harder on the climbs. It runs on your own computer or home server, with no subscription and no cloud, and your rides stay with you.
 
 ![Coming up to a junction in the beech woods, with a choice of roads](docs/images/ride.jpg)
 
@@ -9,7 +9,7 @@ A self-hosted indoor-cycling game. Put your bike on a smart trainer, open Neutro
 - **Racing yourself:** ghosts of your best and last rides, personal bests, a power curve, levels and achievements.
 - **Your data:** every ride is a standard FIT file that you can upload to Strava or Garmin Connect.
 
-Neutron is young and has mostly been ridden by one person, on one trainer. See [ROADMAP.md](ROADMAP.md) for where it's going.
+Wattska is young and has mostly been ridden by one person, on one trainer. See [ROADMAP.md](ROADMAP.md) for where it's going.
 
 **Contents:** [Three ways to see the ride](#three-ways-to-see-the-ride) · [What you need](#what-you-need) · [Try it](#try-it-without-a-trainer) · [Set it up](#set-it-up) · [Your first ride](#your-first-ride) · [Common settings](#common-settings) · [Optional extras](#optional-extras) · [Problems](#if-something-doesnt-work) · [Development](#development)
 
@@ -25,9 +25,9 @@ The same stretch of road in each. You can switch during a ride.
 
 ![The 3D view: the road between hedges, with hills beyond](docs/images/view-3d.jpg)
 
-**HD, from a domestique:** another computer with a good graphics card draws the ride with leafy trees, grass and clouds, and sends the picture to your phone, tablet or TV. See [docs/domestique.md](docs/domestique.md).
+**HD, from a derny:** another computer with a good graphics card draws the ride with leafy trees, grass and clouds, and sends the picture to your phone, tablet or TV. See [docs/derny.md](docs/derny.md).
 
-![The same view drawn by the domestique, with leafy hedges, grass and clouds](docs/images/view-domestique.jpg)
+![The same view drawn by the derny, with leafy hedges, grass and clouds](docs/images/view-derny.jpg)
 
 ## What you need
 
@@ -53,14 +53,14 @@ Open http://localhost:5173, choose **Use simulator** on the **Ride** page, then 
 
 Browsers only allow Bluetooth on a secure page, so the ride device needs an `https://` address. The setup includes a web server (Caddy) that takes care of it.
 
-1. **Pick a name** for the server, such as `neutron.home.example.org`, and point it at the server in your router's DNS.
+1. **Pick a name** for the server, such as `wattska.home.example.org`, and point it at the server in your router's DNS.
 2. **Make your settings file and a data folder:**
    ```bash
    cp .env.example .env
    chmod 600 .env
    mkdir -p data
    ```
-   In `.env`, set `NEUTRON_HOST` to the name you picked.
+   In `.env`, set `WATTSKA_HOST` to the name you picked.
 3. **Build and start it:**
    ```bash
    npm ci
@@ -100,11 +100,11 @@ Updates, backups, going back a version and using your own reverse proxy are in [
 
 | Setting | What it does |
 |---|---|
-| `NEUTRON_HOST` | The name people use to open it |
-| `NEUTRON_DATA` | Where rides and settings are kept. **Back this folder up** |
-| `NEUTRON_TLS` | `internal` for its own certificate, `dns` for a public one |
-| `NEUTRON_PORT` | The plain HTTP port. `127.0.0.1:8787` keeps it off the network |
-| `NEUTRON_LOGINS` | `1` to let each rider have an account |
+| `WATTSKA_HOST` | The name people use to open it |
+| `WATTSKA_DATA` | Where rides and settings are kept. **Back this folder up** |
+| `WATTSKA_TLS` | `internal` for its own certificate, `dns` for a public one |
+| `WATTSKA_PORT` | The plain HTTP port. `127.0.0.1:8787` keeps it off the network |
+| `WATTSKA_LOGINS` | `1` to let each rider have an account |
 
 Every setting is explained in [`.env.example`](.env.example).
 
@@ -112,9 +112,9 @@ Every setting is explained in [`.env.example`](.env.example).
 
 - **[More than one rider](docs/logins.md):** accounts with their own rides and progress.
 - **Watch:** open the **Watch** page on a TV or tablet to follow the ride being ridden.
-- **[Better graphics from another computer](docs/domestique.md):** a PC with a good graphics card draws the 3D and sends it to your phone or TV.
+- **[Better graphics from another computer](docs/derny.md):** a PC with a good graphics card draws the 3D and sends it to your phone or TV.
 - **[Home Assistant](docs/home-assistant.md):** the live ride as sensors, for example to run a fan by heart rate.
-- **[Nucleus](docs/nucleus.md):** share rides, weight and FTP with a separate health app.
+- **[OwnHub](docs/ownhub.md):** share rides, weight and FTP with a separate health and planning app.
 
 ## If something doesn't work
 
@@ -150,4 +150,10 @@ Start with [docs/architecture.md](docs/architecture.md). Then: [protocol](docs/p
 
 **Nothing personal goes in this repository:** no rider data, host names, addresses, tokens, device ids or real ride and trace files. Settings live in `.env` and data in the data folder, both ignored by git. Test data is made up.
 
-Neutron isn't connected with or endorsed by Garmin, Tacx, Zwift or Strava. Their names are used only to say what it works with.
+## Licence
+
+Copyright © 2026 the Wattska contributors. Wattska is free software under the [GNU Affero General Public License, version 3](LICENSE) (AGPL-3.0-only), and comes without any warranty. In short: use it, change it and share it as you like. If you pass on a changed version, or let other people use one over a network, you must offer them its source code under the same licence.
+
+The libraries it ships with have [their own licences](apps/client/public/third-party-licences.txt). After adding or updating one, run `npm run licences`.
+
+Wattska isn't connected with or endorsed by Garmin, Tacx, Zwift or Strava. Their names are used only to say what it works with.

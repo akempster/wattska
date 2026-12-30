@@ -1,4 +1,4 @@
-/** Saving small things on this device: localStorage under `neutron.*` (what belongs to the rider goes through riderKey). */
+/** Saving small things on this device: localStorage under `neutron.*`, the app's old name (what belongs to the rider goes through riderKey). */
 import { riderKey } from '../rider.ts';
 
 

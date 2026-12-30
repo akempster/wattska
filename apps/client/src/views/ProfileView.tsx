@@ -10,7 +10,7 @@
  */
 import type { ReadonlySignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
-import { climbAhead, DEFAULT_JERSEY_COLOUR, elevationAt, findClimbs, type Climb, type GhostState, type Route, type RideSnapshot, riderLook, type RiderLook } from '@neutron/core';
+import { climbAhead, DEFAULT_JERSEY_COLOUR, elevationAt, findClimbs, type Climb, type GhostState, type Route, type RideSnapshot, riderLook, type RiderLook } from '@wattska/core';
 import { myLook, ride, snap, standUpPrompt } from '../store.ts';
 import { GhostSmoother } from './ghostSmoothing.ts';
 import { DistanceFollower } from './follow.ts';

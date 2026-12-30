@@ -1,6 +1,6 @@
 /** Joining a ride to the one just before it, and splitting them again (core join.ts). */
 import type { FastifyInstance } from 'fastify';
-import { decodeFit, joinAlong, joinFits, joinGapMs, type JoinOffer } from '@neutron/core';
+import { decodeFit, joinAlong, joinFits, joinGapMs, type JoinOffer } from '@wattska/core';
 import { analyse, ftpFor, type RideIndexEntry } from '../rideIndex.ts';
 import { sha256 } from '../store.ts';
 import { answer, type Ctx } from './context.ts';
@@ -67,7 +67,7 @@ export function joiningRoutes(app: FastifyInstance, { build }: Ctx): void {
       };
       await store.writeAtomic(file, bytes);
       await store.writeJson('rides.json', [...rides.filter((r) => r !== a && r !== b), ride].sort(newestFirst));
-      req.rider.nucleus.poke();
+      req.rider.ownhub.poke();
       return answer(reply, 201, { ride });
     }),
   );
@@ -84,7 +84,7 @@ export function joiningRoutes(app: FastifyInstance, { build }: Ctx): void {
       // Worked out again, in case the rules have moved on since they were joined.
       const parts = await Promise.all(ride.joined.map(async (r) => ({ ...r, ...analyse(new Uint8Array(await store.read(r.file)), ftp, r.difficulty) })));
       await store.writeJson('rides.json', [...rides.filter((r) => r !== ride), ...parts].sort(newestFirst));
-      req.rider.nucleus.poke();
+      req.rider.ownhub.poke();
       await store.moveToTrash(ride.file);
       return { rides: parts };
     }),

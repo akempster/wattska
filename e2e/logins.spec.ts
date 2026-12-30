@@ -23,7 +23,7 @@ test('riders on one device keep to their own data, and one whose sign-in ran out
   const homeRides = async () => (await (await request.get('/api/rides')).json()).rides.length as number;
   const before = await homeRides();
   // The first account needs the code in the server's log, which this test can't see: the command line gives it one too.
-  const code = execFileSync('node', ['apps/server/src/accountCli.ts', 'setup'], { env: { ...process.env, NEUTRON_DATA_DIR: process.env.E2E_SLOT ? `.e2e-data/slot-${process.env.E2E_SLOT}` : '.e2e-data' } }).toString().match(/\w{4}-\w{4}-\w{4}/)![0];
+  const code = execFileSync('node', ['apps/server/src/accountCli.ts', 'setup'], { env: { ...process.env, WATTSKA_DATA_DIR: process.env.E2E_SLOT ? `.e2e-data/slot-${process.env.E2E_SLOT}` : '.e2e-data' } }).toString().match(/\w{4}-\w{4}-\w{4}/)![0];
 
   await page.goto('/#settings/account');
   await account(page).getByLabel('Code from the server log').fill(code);
