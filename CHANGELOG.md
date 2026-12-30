@@ -4,6 +4,16 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ## [Unreleased]
 
+### Added
+- **Require signing in (NEU-123):** with `WATTSKA_LOGINS=required`, nobody can see or change anything on the server without an account. New set-ups start with it; yours stays as it is until you change it. See [docs/logins.md](docs/logins.md).
+
+### Changed
+- **The server won't start if it doesn't understand `WATTSKA_LOGINS`:** it must be `0`, `1` or `required`. Before, anything but `1` quietly meant off.
+
+### Security
+- **Other websites can't change anything:** a page on another site, open in the same browser, could send some changes to a server used without signing in, such as adding a route. They are now refused for everyone, as they already were for signed-in riders. Behind your own reverse proxy over plain HTTP, it must pass on the original `Host`.
+- **Libraries with known faults (NEU-130):** updated minimatch, in the server, and some build tools. The minimatch one couldn't be reached from outside.
+
 ## [0.4.0] - 2026-12-30
 
 New names and a licence, ready for sharing the app more widely. What's new, in short:

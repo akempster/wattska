@@ -22,7 +22,7 @@ function setCookie(req: FastifyRequest, reply: FastifyReply, token: string | nul
   reply.header('set-cookie', `${COOKIE}=${token ?? ''}; Path=/api; Max-Age=${token ? COOKIE_S : 0}; HttpOnly; SameSite=Strict${https ? '; Secure' : ''}`);
 }
 
-/** Another site's page (even on a neighbouring subdomain, which SameSite lets through) can't act for a signed-in rider. */
+/** Another site's page (even on a neighbouring subdomain, which SameSite lets through) can't change anything here, signed in or not. */
 function fromElsewhere(req: FastifyRequest): boolean {
   if (req.method === 'GET' || req.method === 'HEAD') return false;
   // The browser's own word for it, where it gives one (over HTTPS): no proxy gets in the way of that.
@@ -33,17 +33,26 @@ function fromElsewhere(req: FastifyRequest): boolean {
   return !URL.canParse(origin) || new URL(origin).host !== host;
 }
 
-/** Give each request its rider. Without a rider in the address it's the home rider, whoever is signed in. */
-export function chooseRider(app: FastifyInstance, riders: Riders, accounts: Accounts | null): void {
+/** What a server that requires signing in still answers for everyone: whether it's up, and how to sign in (those routes check for themselves). */
+const isOpen = (route: string) => route === '/api/health' || route === '/api/account' || route.startsWith('/api/account/');
+
+/**
+ * Give each request its rider. Without a rider in the address it's the home rider, whoever is signed in,
+ * or nobody where signing in is `required`.
+ */
+export function chooseRider(app: FastifyInstance, riders: Riders, accounts: Accounts | null, required: boolean): void {
   app.addHook('onRequest', async (req, reply) => {
+    if (fromElsewhere(req)) return reply.code(403).send({ error: 'request from another site refused' });
     const id = RIDER_URL.exec(req.originalUrl)?.[1];
     if (!id) {
+      // The route it goes to, not the address as sent, which can be spelled more than one way.
+      const route = req.routeOptions.url;
+      if (required && route?.startsWith('/api/') && !isOpen(route)) return reply.code(401).send({ error: 'sign in first' });
       req.rider = await riders.get(HOME);
       req.signedOut = !!accounts && !(await accounts.setupNeeded());
       return;
     }
     if (!accounts) return reply.code(404).send({ error: 'logins are not switched on' });
-    if (fromElsewhere(req)) return reply.code(403).send({ error: 'request from another site refused' });
     const token = tokenOf(req);
     const s = await accounts.sessionUser(token);
     if (s?.user.id !== id) return reply.code(401).send({ error: 'sign in again' });
@@ -75,17 +84,14 @@ class Failures {
 const text = { type: 'string', maxLength: 1024 } as const;
 const body = (...keys: string[]) => ({ schema: { body: { type: 'object', required: keys, properties: Object.fromEntries(keys.map((k) => [k, text])) } }, bodyLimit: 8 * 1024 });
 
-export function accountRoutes(app: FastifyInstance, accounts: Accounts, riders: Riders): void {
+export function accountRoutes(app: FastifyInstance, accounts: Accounts, riders: Riders, required: boolean): void {
   void app.register(async (a) => {
     // Everyone behind the reverse proxy has the same address, so the wider limit is for the whole server.
     const perName = new Failures(5);
     const overall = new Failures(50);
     const busy = (reply: FastifyReply) => reply.code(429).send({ error: 'too many wrong attempts: try again in 15 minutes' });
 
-    a.addHook('onRequest', async (req, reply) => {
-      reply.header('cache-control', 'no-store');
-      if (fromElsewhere(req)) return reply.code(403).send({ error: 'request from another site refused' });
-    });
+    a.addHook('onRequest', async (_req, reply) => void reply.header('cache-control', 'no-store'));
     a.setErrorHandler((e: Error & { validation?: unknown }, req, reply) => {
       if (e instanceof AccountError) {
         if (e.status === 403) overall.add('');
@@ -101,7 +107,7 @@ export function accountRoutes(app: FastifyInstance, accounts: Accounts, riders: 
     };
     const me = async (req: FastifyRequest) => (await accounts.sessionUser(tokenOf(req)))?.user ?? null;
 
-    a.get('/api/account', async (req): Promise<AccountStatus> => ({ setupNeeded: await accounts.setupNeeded(), user: await me(req) }));
+    a.get('/api/account', async (req): Promise<AccountStatus> => ({ setupNeeded: await accounts.setupNeeded(), user: await me(req), required }));
 
     a.post('/api/account/create', body('code', 'username', 'password'), async (req, reply) => {
       if (overall.full('')) return busy(reply);

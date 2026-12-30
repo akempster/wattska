@@ -34,9 +34,9 @@ export interface AppOptions {
   minCountedS?: number;
   /**
    * Optional logins (docs/logins.md); absent = off. While there are no accounts yet, it's told the code
-   * that makes the first one.
+   * that makes the first one. `required`: nobody gets anything without signing in.
    */
-  logins?: { setupCode(code: string): void } | null;
+  logins?: { required?: boolean; setupCode(code: string): void } | null;
   /** Publish the live ride to an MQTT broker for Home Assistant; absent = off. */
   mqtt?: MqttOptions | null;
   /** For links to OwnHub; tests replace its fetch. */
@@ -83,9 +83,9 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     }
   });
 
-  chooseRider(app, riders, accounts);
+  chooseRider(app, riders, accounts, !!opts.logins?.required);
   if (accounts) {
-    accountRoutes(app, accounts, riders);
+    accountRoutes(app, accounts, riders, !!opts.logins!.required);
     const code = await accounts.newSetupCode();
     if (code) opts.logins!.setupCode(code);
     await riders.openLinked((await accounts.list()).riders.filter((r) => r.blocked).map((r) => r.id));

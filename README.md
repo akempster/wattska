@@ -68,11 +68,11 @@ Browsers only allow Bluetooth on a secure page, so the ride device needs an `htt
    docker compose --profile tls up -d --build
    ```
 4. **Trust the certificate.** By default the server makes its own, which you install once on each phone or laptop. If you own a domain, it can get a normal one instead, with nothing to install. [docs/deploy.md](docs/deploy.md#https) covers both.
-5. **Open** `https://<your name>` on the device you ride with. In Chrome, use ⋮ → **Add to home screen** to install it as an app.
+5. **Open** `https://<your name>` on the device you ride with, and make your account with the code that `docker compose logs wattska` shows. In Chrome, use ⋮ → **Add to home screen** to install it as an app.
 
 Updates, backups, going back a version and using your own reverse proxy are in [docs/deploy.md](docs/deploy.md).
 
-> **Keep it on your home network.** There is no sign-in by default, so anyone who can reach the server can see and change your rides. Use a VPN to reach it from elsewhere. [Logins](docs/logins.md) keep riders' data apart, but don't yet make it safe to open to the internet.
+> **Keep it on your home network,** and use a VPN to reach it from elsewhere. With the settings above, nobody gets in without signing in. That protects your rides from others on your network, but it hasn't been tested against the open internet. If you change `WATTSKA_LOGINS`, anyone who can reach the server may be able to see and change your rides: see [Logins](docs/logins.md).
 
 ## Your first ride
 
@@ -104,7 +104,7 @@ Updates, backups, going back a version and using your own reverse proxy are in [
 | `WATTSKA_DATA` | Where rides and settings are kept. **Back this folder up** |
 | `WATTSKA_TLS` | `internal` for its own certificate, `dns` for a public one |
 | `WATTSKA_PORT` | The plain HTTP port. `127.0.0.1:8787` keeps it off the network |
-| `WATTSKA_LOGINS` | `1` to let each rider have an account |
+| `WATTSKA_LOGINS` | `required`: nobody gets in without signing in. `1`: accounts are optional. `0`: none |
 
 Every setting is explained in [`.env.example`](.env.example).
 

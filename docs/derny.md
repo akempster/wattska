@@ -28,7 +28,7 @@ The corner shows the size and frame rate, for example `HD 1920×1080 · 60 fps`.
 | `WATTSKA_URL` | The server's address, in place of the argument |
 | `CHROME` | The browser to use |
 
-**With [logins](logins.md) on**, it draws for the home rider unless it's signed in. To draw for someone else, run it once with `--window`, sign in, and close it. It keeps its own Chrome profile in `~/.cache/wattska-derny`.
+**With [logins](logins.md) on**, it draws for the home rider unless it's signed in. To draw for someone else, or where signing in is required, run it once with `--window`, sign in, and close it. It keeps its own Chrome profile in `~/.cache/wattska-derny`.
 
 **To start it with the computer** (Linux, systemd), save this as `~/.config/systemd/user/wattska-derny.service`, then run `systemctl --user enable --now wattska-derny`:
 
