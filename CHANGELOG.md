@@ -4,6 +4,15 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-30
+
+New names and a licence, ready for sharing the app more widely. What's new, in short:
+- **Neutron is now Wattska**, with everything you've done carried over;
+- it's **free software**, under the GNU AGPL;
+- the computer that draws HD is called the **derny**, and the health app you can link to is **OwnHub**.
+
+After updating the server, choose **Reload app** when the app offers it, and see the notes on each new name below.
+
 ### Added
 - **A licence (NEU-115):** the app is now under the [GNU Affero General Public License, version 3](LICENSE). The licences of the libraries it uses come with the app, at `/third-party-licences.txt`.
 
