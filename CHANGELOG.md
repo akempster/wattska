@@ -4,6 +4,10 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-31
+
+The Android app now has its own place on GitHub, and the instructions point to it. Nothing else has changed, so there's no need to update your server for this.
+
 ### Changed
 - **The Android app has a home of its own (NEU-121):** its [code and downloads](https://github.com/akempster/wattska-android) are on GitHub. It asks for your server's address when you first open it. It also has a new id, so it installs beside the old Neutron or Wattska app instead of updating it. Before you remove the old app, open it once and check that your rides are on the **Rides** page. Then pair your trainer and sensors again in the new one.
 
