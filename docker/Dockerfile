@@ -2,7 +2,7 @@
 #
 # Everything is built on the machine's own kind of processor. The last stage only copies files, and none
 # of the server's libraries are compiled, so an image for another kind (a Raspberry Pi's) needs no emulator.
-FROM --platform=$BUILDPLATFORM node:24-slim AS source
+FROM --platform=$BUILDPLATFORM node:26-slim AS source
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/core/package.json packages/core/
@@ -21,7 +21,7 @@ RUN node scripts/build-info.ts --write && npm run build
 FROM source AS libraries
 RUN npm ci --omit=dev --workspace=@wattska/server --no-audit --no-fund
 
-FROM node:24-slim
+FROM node:26-slim
 ARG WATTSKA_VERSION=unknown
 ARG WATTSKA_REVISION=
 LABEL org.opencontainers.image.title="Wattska" \
