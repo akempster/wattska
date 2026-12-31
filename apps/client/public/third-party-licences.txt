@@ -461,7 +461,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-@preact/signals 2.11.4
+@preact/signals 2.12.0
 Licence: MIT
 ================================================================================
 
@@ -488,7 +488,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-@preact/signals-core 1.14.5
+@preact/signals-core 1.15.0
 Licence: MIT
 ================================================================================
 
@@ -1444,7 +1444,7 @@ The complete list of contributors can be found at:
 - https://github.com/garycourt/uri-js/graphs/contributors
 
 ================================================================================
-fastify 5.12.8
+fastify 5.12.10
 Licence: MIT
 ================================================================================
 
@@ -2103,7 +2103,7 @@ will be liable to anyone for any damages related to this
 software or this license, under any kind of legal claim.***
 
 ================================================================================
-mqtt 5.17.0
+mqtt 5.18.1
 Licence: MIT
 ================================================================================
 
