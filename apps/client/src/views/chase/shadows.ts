@@ -35,8 +35,13 @@ const blank = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
 blank.compareFunction = THREE.LessEqualCompare;
 blank.needsUpdate = true;
 
+const noTexels = new THREE.DataTexture(new Uint8Array(4).fill(255), 1, 1);
+noTexels.needsUpdate = true;
+
 export const shadowUniforms = {
   uNearDepth: { value: blank },
+  /** The same depths as colours, to read how far off something is: a map made for comparing can't be read for that. */
+  uNearPacked: { value: noTexels as THREE.Texture },
   /** Metres to the near map's units: across, and in depth. */
   uNearScale: { value: new THREE.Vector2(1, 1) },
   uFarDepth: { value: blank },
@@ -68,20 +73,24 @@ swap(
 );
 swap(
   'shadowmap_pars_fragment',
-  '\tvec2 cubeToUV( vec3 v, float texelSizeY ) {',
+  '\t#if defined( SHADOWMAP_TYPE_PCF )\n\t\tfloat interleavedGradientNoise(',
   `	#if NUM_DIR_LIGHT_SHADOWS > 0
 		uniform highp sampler2DShadow uNearDepth;
+		uniform highp sampler2D uNearPacked;
 		uniform highp sampler2DShadow uFarDepth;
 		uniform vec2 uNearScale;
 		uniform float uFarTexel;
 		uniform float uFarOn;
 		varying highp vec4 vFarShadow;
 
+		// The other half of three.js's packDepthToRGBA.
+		const highp vec4 UNPACK = vec4( vec3( 1.0, 1.0 / 256.0, 1.0 / 65536.0 ) * ( 255.0 / 256.0 ), 1.0 / 16777216.0 );
+
 		// Points spread evenly over a disc.
 		const vec2 LOOK[ 4 ] = vec2[ 4 ]( vec2( 0.354, 0.000 ), vec2( -0.452, 0.414 ), vec2( 0.069, -0.788 ), vec2( 0.569, 0.742 ) );
 		const vec2 DISC[ 6 ] = vec2[ 6 ]( vec2( 0.289, 0.000 ), vec2( -0.369, 0.338 ), vec2( 0.056, -0.643 ), vec2( 0.465, 0.606 ), vec2( -0.853, -0.151 ), vec2( 0.808, -0.514 ) );
 
-		float nearShadow( sampler2D depths, vec3 p, float texel ) {
+		float nearShadow( vec3 p, float texel ) {
 			// Further off, soft edges are too fine to see.
 			if ( vFarShadow.w > ${SOFT_VIEW.toFixed(1)} ) return texture( uNearDepth, p );
 			float widest = ${SOFTEST.toFixed(3)} * uNearScale.x * ( 1.0 - smoothstep( ${(SOFT_VIEW * 0.5).toFixed(1)}, ${SOFT_VIEW.toFixed(1)}, vFarShadow.w ) );
@@ -89,7 +98,7 @@ swap(
 			float sum = 0.0;
 			float n = 0.0;
 			for ( int i = 0; i < 4; i ++ ) {
-				float d = unpackRGBAToDepth( texture2D( depths, p.xy + LOOK[ i ] * widest ) );
+				float d = dot( texture2D( uNearPacked, p.xy + LOOK[ i ] * widest ), UNPACK );
 				if ( d < p.z ) {
 					sum += d;
 					n += 1.0;
@@ -106,7 +115,7 @@ swap(
 			return lit / 6.0;
 		}
 
-		float sunShadow( sampler2D depths, vec2 size, float intensity, float bias, vec4 coord ) {
+		float sunShadow( vec2 size, float intensity, float bias, vec4 coord ) {
 			vec3 p = coord.xyz / coord.w;
 			p.z += bias;
 			vec2 e = abs( p.xy - 0.5 ) * 2.0;
@@ -124,15 +133,24 @@ swap(
 					lit = mix( 1.0, lit, there );
 				}
 			}
-			if ( near > 0.0 ) lit = mix( lit, nearShadow( depths, p, 1.0 / size.x ), near );
+			if ( near > 0.0 ) lit = mix( lit, nearShadow( p, 1.0 / size.x ), near );
 			return mix( 1.0, lit, intensity );
 		}
 	#endif
 
-	vec2 cubeToUV( vec3 v, float texelSizeY ) {`,
+	#if defined( SHADOWMAP_TYPE_PCF )
+		float interleavedGradientNoise(`,
 );
-swap('lights_fragment_begin', 'getShadow( directionalShadowMap[ i ]', 'sunShadow( directionalShadowMap[ i ]');
+swap('lights_fragment_begin', 'getShadow( directionalShadowMap[ i ], ', 'sunShadow( ');
 swap('lights_fragment_begin', 'directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, ', 'directionalLightShadow.shadowBias, ');
+
+// three.js draws a shadow map's colours as plain greys, too coarse to measure with: pack the whole depth into them.
+{
+  const grey = 'gl_FragColor = vec4( vec3( 1.0 - fragCoordZ ), opacity );';
+  const depth = THREE.ShaderLib.depth;
+  if (!depth.fragmentShader.includes(grey)) throw new Error("three.js's depth shader has changed: see shadows.ts");
+  depth.fragmentShader = depth.fragmentShader.replace(grey, 'gl_FragColor = packDepthToRGBA( fragCoordZ );');
+}
 
 /** A shadow map that can also be read with the GPU's own compare-and-blend. */
 function depthTarget(size: number, format: THREE.PixelFormat): THREE.WebGLRenderTarget {
@@ -146,7 +164,10 @@ function depthTarget(size: number, format: THREE.PixelFormat): THREE.WebGLRender
 export function nearMap(sun: THREE.DirectionalLight, size: number, halfM: number): void {
   const s = sun.shadow;
   // Another 3D view may have put its own map there since.
-  if (s.map && shadowUniforms.uNearDepth.value === s.map.depthTexture) shadowUniforms.uNearDepth.value = blank;
+  if (s.map && shadowUniforms.uNearDepth.value === s.map.depthTexture) {
+    shadowUniforms.uNearDepth.value = blank;
+    shadowUniforms.uNearPacked.value = noTexels;
+  }
   s.map?.depthTexture?.dispose();
   s.map?.dispose();
   s.map = null;
@@ -155,6 +176,7 @@ export function nearMap(sun: THREE.DirectionalLight, size: number, halfM: number
   s.map = depthTarget(size, THREE.RGBAFormat);
   s.camera.updateProjectionMatrix();
   shadowUniforms.uNearDepth.value = s.map.depthTexture!;
+  shadowUniforms.uNearPacked.value = s.map.texture;
   shadowUniforms.uNearScale.value.set(1 / (2 * halfM), 1 / (s.camera.far - s.camera.near));
 }
 

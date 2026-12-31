@@ -80,7 +80,7 @@ export function foliage(map: THREE.Texture, o: { from?: number; fadeIn?: number;
 	}`,
       )
       // The tint is the leaves', not the bark's.
-      .replace('#include <color_fragment>', `diffuseColor.rgb *= vMapUv.y < ${BARK_V.toFixed(3)} ? dot( vColor, vec3( 0.33 ) ) * vec3( 1.1, 0.98, 0.84 ) : vColor;`)
+      .replace('#include <color_fragment>', `diffuseColor.rgb *= vMapUv.y < ${BARK_V.toFixed(3)} ? dot( vColor.rgb, vec3( 0.33 ) ) * vec3( 1.1, 0.98, 0.84 ) : vColor.rgb;`)
       // Lit as the crown is, whichever side of the card shows.
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize( vNormal );\n\tvec3 nonPerturbedNormal = normal;')
       .replace(
