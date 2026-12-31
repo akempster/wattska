@@ -5,8 +5,10 @@ import { buildInfo } from '../../scripts/build-info.ts';
 const build = buildInfo();
 
 export default defineConfig({
-  // Swaps changed components in place while developing. JSX itself is set up in tsconfig.json.
+  // Swaps changed components in place while developing.
   plugins: [prefresh()],
+  // As in tsconfig.json, which Prefresh doesn't read: without it, the app fails while developing ("h is not defined").
+  oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
   define: { __WATTSKA_BUILD__: JSON.stringify(build) },
   server: {
     host: true,

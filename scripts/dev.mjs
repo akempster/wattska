@@ -73,7 +73,9 @@ start(
   ['--watch-path=apps/server/src', '--watch-path=packages', 'apps/server/src/main.ts'],
   { env: { WATTSKA_LOG: '0', ...process.env, PORT: String(apiPort) } },
 );
-start('web app (Vite)', 'npx', ['vite', '--strictPort', '--clearScreen', 'false'], {
+// Vite allows one dev server per project unless told otherwise. The e2e tests run several, each on its own
+// ports, and the check above already stops two on the same one.
+start('web app (Vite)', 'npx', ['vite', '--strictPort', '--clearScreen', 'false', '--bypass-lock'], {
   cwd: 'apps/client',
   env: { ...process.env, CLIENT_PORT: String(webPort), API_PORT: String(apiPort) },
 });
