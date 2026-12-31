@@ -24,6 +24,9 @@ After updating the server, choose **Reload app** when the app offers it, and upd
 ### Fixed
 - **Jumps in HD and on the Watch page (NEU-129):** when an update from the bike was held up on the way, the rider was pulled back for a moment, then shot forward. They now ride on steadily.
 
+### Security
+- **A library with a known fault:** updated ws, which the MQTT library uses for brokers reached over WebSockets. An ordinary `mqtt://` or `mqtts://` address never used it.
+
 ## [0.5.0] - 2026-12-30
 
 Safer to run for others, and ready to be shared on GitHub. What's new, in short:
