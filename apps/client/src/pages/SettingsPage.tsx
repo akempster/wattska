@@ -367,7 +367,7 @@ function SetupsCard({ focus }: { focus: boolean }) {
       </div>
       <label>
         Name
-        <input value={s.name} onChange={(e) => save({ name: (e.target as HTMLInputElement).value })} />
+        <TypedInput value={s.name} onText={(t) => t.trim() && save({ name: t })} />
       </label>
       <label>
         View

@@ -5,6 +5,7 @@ test.beforeEach(({ request }) => request.put('/api/exploration', { data: { openA
 
 /** A new setup is saved on the server, chosen on the Ride page and changes the ride screen. */
 test('setups: copy, trim the HUD, ride with it', async ({ page, request }) => {
+  const { setups: before } = await (await request.get('/api/setups')).json();
   await page.goto('/#settings/setups');
   await page.getByRole('button', { name: '+ New (copy)' }).click();
   const name = page.getByLabel('Name', { exact: true });
@@ -26,6 +27,7 @@ test('setups: copy, trim the HUD, ride with it', async ({ page, request }) => {
   await page.getByRole('button', { name: 'Go to start line' }).click();
   await expect(page.locator('.hud .tile')).toHaveCount(5);
   await page.getByRole('button', { name: 'Back' }).click();
+  await request.put('/api/setups', { data: { setups: before } });
 });
 
 test('setups: an edit made while an earlier one is still being saved is kept', async ({ page, request }) => {
@@ -54,5 +56,34 @@ test('setups: an edit made while an earlier one is still being saved is kept', a
   await expect.poll(names).toContain('Second');
   await page.reload();
   await expect(name).toHaveValue('Second');
+  await request.put('/api/setups', { data: { setups: before } });
+});
+
+test('setups: a name being typed is kept when an earlier edit finishes saving', async ({ page, request }) => {
+  const { setups: before } = await (await request.get('/api/setups')).json();
+  await page.goto('/#settings/setups');
+  await expect(page.locator('#setups')).toBeVisible();
+  await page.waitForTimeout(1500); // the app's own start-up sync
+  let answer = () => {};
+  const held = new Promise<void>((ok) => (answer = ok));
+  let sent = false;
+  await page.route('**/api/setups', async (r) => {
+    if (r.request().method() !== 'PUT' || sent) return r.fallback();
+    sent = true;
+    const res = await r.fetch();
+    await held;
+    return r.fulfill({ response: res });
+  });
+  await page.getByRole('button', { name: '+ New (copy)' }).click();
+  await expect.poll(() => sent).toBe(true);
+  const name = page.getByLabel('Name', { exact: true });
+  await name.fill('Half typed');
+  answer();
+  await expect(page.locator('#setups').getByText('Saved.', { exact: true })).toBeVisible();
+  await expect(name).toHaveValue('Half typed');
+  await name.blur();
+  await expect
+    .poll(async () => ((await (await request.get('/api/setups')).json()).setups as { name: string }[]).map((s) => s.name))
+    .toContain('Half typed');
   await request.put('/api/setups', { data: { setups: before } });
 });
