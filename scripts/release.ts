@@ -1,11 +1,11 @@
 /**
- * Cut a release, in two steps with the checks in between. See docs/releasing.md.
+ * Cut a release, in two steps with a pull request into main in between. See docs/releasing.md.
  *
  *   npm run release -- patch|minor|major   on develop: starts release/X.Y.Z; on hotfix/...: gets it ready there
  *   npm run release -- 0.4.0               the same, with the version spelled out
- *   npm run release -- finish              on release/... or hotfix/...: merges into main, tags it, and merges back into develop
+ *   npm run release -- finish              on release/... or hotfix/..., once it's merged into main on GitHub: tags that
  *
- * Getting ready bumps the version everywhere, dates the changelog and commits. It never pushes.
+ * Getting ready bumps the version everywhere, dates the changelog and commits. It never pushes or merges.
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -72,7 +72,9 @@ if (next !== current) {
 sh('git', 'add', 'CHANGELOG.md', 'package-lock.json', ...PACKAGES);
 sh('git', 'commit', '-m', `Get v${next} ready`);
 const here = sh('git', 'rev-parse', '--abbrev-ref', 'HEAD');
-console.log(`${here} is ready. Push it, and once its checks pass, finish it:\n  git push -u origin ${here}\n  npm run release -- finish`);
+console.log(
+  `${here} is ready. Push it, open a pull request from it into main, and once that's merged (with a merge commit), finish it:\n  git push -u origin ${here}\n  npm run release -- finish`,
+);
 
 function finish(version: string): void {
   if (!preparing) fail('finish a release on its release/... or hotfix/... branch');
@@ -82,30 +84,15 @@ function finish(version: string): void {
   if (!section) fail(`CHANGELOG.md has no section for ${version}; get the release ready first`);
   const notes = section!.split(/\n## /)[0]!.replace(/^.*\n/, '').trim();
 
-  // Both branches must hold what the server has, or the push would be refused with the tag already made.
   sh('git', 'fetch', '--quiet', '--tags', 'origin');
-  for (const b of ['main', 'develop']) if (sh('git', 'rev-list', '--count', `${b}..origin/${b}`) !== '0') fail(`${b} is behind origin/${b}; update it first`);
+  if (sh('git', 'tag', '--list', tag)) fail(`tag ${tag} already exists on origin`);
+  if (sh('git', 'rev-list', '--count', `origin/main..${branch}`) !== '0') fail(`${branch} isn't all in main yet: merge its pull request first, with a merge commit (a squash or a rebase leaves main without these commits)`);
+  const merged = (JSON.parse(sh('git', 'show', 'origin/main:package.json')) as { version: string }).version;
+  if (merged !== version) fail(`main is at ${merged}, not ${version}`);
 
-  sh('git', 'switch', '--quiet', 'main');
-  merge(branch, `Release ${tag}`, branch);
   // The changelog's headings start with #, which git would drop as comments.
-  sh('git', 'tag', '-a', tag, '--cleanup=whitespace', '-m', `Wattska ${version}\n\n${notes}`);
-  sh('git', 'switch', '--quiet', 'develop');
-  const push = `git push origin main develop ${tag}`;
-  try {
-    sh('git', 'merge', '--no-ff', '-m', `Merge ${tag} back into develop`, 'main');
-  } catch {
-    fail(`${tag} is tagged on main, but merging it back into develop needs a hand. Settle the conflicts, commit, then:\n  ${push}`);
-  }
-  console.log(`Tagged ${tag} on main, and develop has it too. Push with:\n  ${push}\nThen delete the branch:\n  git branch -d ${branch} && git push origin --delete ${branch}`);
-}
-
-function merge(from: string, message: string, back: string): void {
-  try {
-    sh('git', 'merge', '--no-ff', '-m', message, from);
-  } catch {
-    sh('git', 'merge', '--abort');
-    sh('git', 'switch', '--quiet', back);
-    fail(`main has changes that ${from} hasn't. Merge main into it, let the checks pass, and finish again`);
-  }
+  sh('git', 'tag', '-a', tag, '--cleanup=whitespace', '-m', `Wattska ${version}\n\n${notes}`, 'origin/main');
+  console.log(
+    `Tagged ${tag} on main. Push the tag:\n  git push origin ${tag}\nThen open a pull request from main into develop, so that later builds count from ${tag}, and delete the branch:\n  git switch develop && git branch -D ${branch} && git push origin --delete ${branch}`,
+  );
 }

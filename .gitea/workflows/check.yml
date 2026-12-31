@@ -1,12 +1,12 @@
-# Checks on every push to main, develop, and release and hotfix branches, and on pull requests (NEU-36): typecheck, unit tests and the client build, then the
-# end-to-end tests in a real browser. Runs in Gitea Actions, in plain Node containers, so it
-# needs nothing installed on the runner but Docker.
+# For a private Gitea server: checks several branches put together (integration), before they're tried
+# at home and opened as pull requests (docs/releasing.md). Typecheck, unit tests and the client build, then the
+# end-to-end tests in a real browser, in plain Node containers, so it needs nothing installed on the
+# runner but Docker. GitHub checks main, develop and pull requests: .github/workflows/check.yml.
 name: Check
 
 on:
   push:
-    branches: [main, develop, 'release/**', 'hotfix/**']
-  pull_request:
+    branches: [integration]
   workflow_dispatch:
 
 jobs:
