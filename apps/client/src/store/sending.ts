@@ -6,6 +6,7 @@ import { refreshExploration, rideGels } from './exploring.ts';
 import { ghostOffers } from './library.ts';
 import { log } from './log.ts';
 import { refreshCareer } from './rewards.ts';
+import { refreshSegments } from './segments.ts';
 import { CRASH_COPY, RIDE, UNFINISHED } from './rideKeys.ts';
 import { checkServer } from './server.ts';
 import { finished, ride } from './state.ts';
@@ -127,11 +128,12 @@ async function upload(id: string, fit: Uint8Array, details: Details): Promise<vo
     await kv.change({}, ['upload', ...DETAILS].map((k) => `pending-${k}:${id}`));
     if (routeId && ghostOffers.value?.routeId === routeId) ghostOffers.value = null; // a new best or last ride
     if (finished.value?.record.id === id)
-      finished.value = { ...finished.value, upload: 'ok', serverId: res.ride.id, pbs: res.pbs, career: res.career, earned: res.earned, joins: res.joins };
+      finished.value = { ...finished.value, upload: 'ok', serverId: res.ride.id, pbs: res.pbs, career: res.career, earned: res.earned, joins: res.joins, segments: res.segments };
     // The server has this ride's Gels now.
     if (!ride.value) rideGels.value = { earned: 0, award: null };
     void refreshExploration();
     void refreshCareer();
+    void refreshSegments();
     log(`ride ${id} uploaded${res.duplicate ? ' (already on server)' : ''}`);
   } catch (e) {
     if (finished.value?.record.id === id)

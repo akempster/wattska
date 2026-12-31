@@ -75,6 +75,7 @@ export function WatchPage() {
         look={look}
         gels={f.gels ?? null}
         note={f.note ?? null}
+        segment={f.segment ?? null}
         workout={workout}
         standUp={f.standUp}
         standUpScore={f.standUpScore}

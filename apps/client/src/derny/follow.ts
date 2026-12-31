@@ -1,6 +1,7 @@
 /** A screen's side: asks the derny for its picture, and keeps asking if it stops coming. */
 import { signal } from '@preact/signals';
 import { Asking } from './asking.ts';
+import { type Arrived, arrived } from './health.ts';
 import type { Size } from './picture.ts';
 import { gathered, type Say, Wire } from './signal.ts';
 
@@ -61,6 +62,14 @@ export class Follow {
   /** Frames are arriving. */
   get coming(): boolean {
     return this.asking.coming(performance.now());
+  }
+
+  /** Totals for the video that's coming, and which video that is. Null if there's none. */
+  async health(): Promise<{ of: object; got: Arrived } | null> {
+    const pc = this.pc;
+    if (!pc) return null;
+    const got = arrived((await pc.getStats()).values() as Iterable<Record<string, unknown>>);
+    return got && { of: pc, got };
   }
 
   private check(): void {

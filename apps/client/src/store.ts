@@ -95,6 +95,7 @@ export {
   careerLevel,
   refreshLevel,
 } from './store/exploring.ts';
+export { liveSegment } from './store/segments.ts';
 export { warp, WARPS, onSimulator, setWarp, seekRide, setViewDescriber, dropMarker } from './store/clock.ts';
 export { saveMarkerNotes, saveRecovered, discardRecovered } from './store/saving.ts';
 export { type ControlAction, controlAction, setRacingLine, keyAction, pollGamepads } from './store/controls.ts';

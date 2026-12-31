@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { Barriers } from './barriers.ts';
 import { Mist } from './mist.ts';
 import {
-  DEFAULT_JERSEY_COLOUR,
+  riderLook,
   elevationAt,
   gradeAt,
   type ExploredGrid,
@@ -339,7 +339,7 @@ export class ChaseScene {
     this.skyCheckedAt = performance.now();
 
     const roadLen = lines.reduce((a, l) => a + l.x.length * 10, 0);
-    this.furniture = furniture(route, this.path);
+    this.furniture = furniture(route, this.path, !!this.fine);
     this.fine?.labels(this.furniture);
     // Wild trees keep out of the orchards' rows (fruit trees, a 25 m grid of where they stand).
     const fruit = new Set<string>();
@@ -518,7 +518,7 @@ export class ChaseScene {
     this.scene.traverse((o) => {
       if (o.castShadow && o.parent !== this.treeShadows?.group && o.parent !== this.fine?.woods?.group) o.layers.enable(FAR_LAYER);
     });
-    this.rider = makeCyclist(opts.look ?? { jersey: DEFAULT_JERSEY_COLOUR });
+    this.rider = this.cyclist(opts.look ?? riderLook({}));
     this.scene.add(this.rider.group);
     this.applyQuality(this.quality.level);
   }
@@ -533,10 +533,14 @@ export class ChaseScene {
     this.barriers?.show(roads);
   }
 
+  private cyclist(look: RiderLook): Cyclist {
+    return this.fine?.rider(look) ?? makeCyclist(look);
+  }
+
   /** New clothes or bike parts, from a bike shop. */
   setLook(look: RiderLook): void {
     const old = this.rider;
-    this.rider = makeCyclist(look);
+    this.rider = this.cyclist(look);
     this.scene.add(this.rider.group);
     this.scene.remove(old.group);
     old.dispose();
@@ -586,7 +590,7 @@ export class ChaseScene {
     this.path = routePath(route);
     this.scene.remove(this.furniture);
     disposeTree(this.furniture);
-    this.furniture = furniture(route, this.path);
+    this.furniture = furniture(route, this.path, !!this.fine);
     this.fine?.labels(this.furniture);
     this.scene.add(this.furniture);
   }

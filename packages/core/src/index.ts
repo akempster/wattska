@@ -35,4 +35,5 @@ export * from './looks.ts';
 export * from './ownhub.ts';
 export * from './exploration.ts';
 export * from './fullDifficulty.ts';
+export * from './segments.ts';
 export * from './hr.ts';

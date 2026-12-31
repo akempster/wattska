@@ -1,6 +1,7 @@
 /** The ride index: what is stored about each ride, and what is worked out from it. */
 import type { FastifyBaseLogger } from 'fastify';
 import {
+  allWorlds,
   type CareerRide,
   type CourseSection,
   type DifficultyStep,
@@ -15,7 +16,11 @@ import {
   type RideFacts,
   rideFacts,
   type RouteSummary,
+  segmentEfforts,
+  type SegmentEffort,
+  SEGMENTS_V,
   syntheticRoutes,
+  type TimedRide,
 } from '@wattska/core';
 import type { Store } from './store.ts';
 
@@ -40,6 +45,9 @@ export interface RideIndexEntry {
   curveV?: number;
   /** Max speed and fastest efforts, worked out once from the samples (see core career.ts). */
   facts?: RideFacts;
+  /** Times over the timed climbs and sprints (core segments.ts), and which version of them. */
+  segments?: SegmentEffort[];
+  segmentsV?: number;
   /** App version that recorded the ride, and server version that stored it. */
   clientVersion?: string;
   serverVersion?: string;
@@ -98,10 +106,12 @@ export function newBests(prev: RideIndexEntry[], ride: RideIndexEntry): Personal
   return out;
 }
 
-/** Power curve and career facts from a ride's samples (one decode). */
-export function analyse(bytes: Uint8Array, ftpW: number | null, difficulty?: DifficultyStep[]): { curve: Record<string, number>; curveV: number; facts: RideFacts } {
+type Analysed = Required<Pick<RideIndexEntry, 'curve' | 'curveV' | 'facts' | 'segments' | 'segmentsV'>>;
+
+/** Power curve, career facts and timed segments from a ride's samples (one decode). */
+export function analyse(bytes: Uint8Array, ftpW: number | null, ride: Pick<RideIndexEntry, 'routeId' | 'sections' | 'difficulty'>): Analysed {
   const d = decodeFitDetail(bytes);
-  return { curve: powerCurve(d.power.map((w) => w ?? 0), CURVE_DURATIONS, d.t), curveV: CURVE_VERSION, facts: rideFacts(d, ftpW, difficulty) };
+  return { curve: powerCurve(d.power.map((w) => w ?? 0), CURVE_DURATIONS, d.t), curveV: CURVE_VERSION, facts: rideFacts(d, ftpW, ride.difficulty), segments: segmentEfforts(allWorlds(), ride, d), segmentsV: SEGMENTS_V };
 }
 
 /**
@@ -113,6 +123,8 @@ export function ftpFor(profileFtp: number | undefined, rides: RideIndexEntry[]):
   const best20 = Math.max(0, ...rides.map((r) => r.curve?.['1200'] ?? 0));
   return best20 > 0 ? Math.round(best20 * 0.95) : null;
 }
+
+export const timedRide = (r: RideIndexEntry): TimedRide => ({ id: r.id, date: r.summary.startTime, efforts: r.segments ?? [] });
 
 export function careerRide(r: RideIndexEntry): CareerRide {
   const t = totals(r);
@@ -151,13 +163,16 @@ export function openRideIndex(store: Store, minCountedS: number, log: FastifyBas
     for (const r of rides) {
       const factsOk = r.facts && r.facts.v >= FACTS_VERSION && (r.facts.ftpW || !ftp) && (!r.difficulty || r.facts.fullAscentM != null);
       const curveOk = r.curve && (r.curveV ?? 1) >= CURVE_VERSION;
-      if (factsOk && curveOk) continue;
+      const segmentsOk = r.segmentsV === SEGMENTS_V;
+      if (factsOk && curveOk && segmentsOk) continue;
       try {
         // Hard minutes keep to the FTP the ride was scored with, not today's.
-        const a = analyse(new Uint8Array(await store.read(r.file)), r.facts?.ftpW ?? ftp, r.difficulty);
+        const a = analyse(new Uint8Array(await store.read(r.file)), r.facts?.ftpW ?? ftp, r);
         if (!factsOk) r.facts = a.facts;
         r.curve = a.curve;
         r.curveV = a.curveV;
+        r.segments = a.segments;
+        r.segmentsV = a.segmentsV;
         changed = true;
       } catch (e) {
         log.warn({ ride: r.id, err: (e as Error).message }, 'could not work out ride facts');

@@ -1201,6 +1201,40 @@ fieldset.ghosts input.watts {
   display: block;
   height: 100%;
 }
+.segment-callout .hint {
+  color: var(--muted);
+  font-size: 13px;
+}
+.segment-callout .time,
+.segment-callout .gap {
+  font-variant-numeric: tabular-nums;
+}
+.segment-callout .gap.up {
+  color: #3fb950;
+}
+.segment-callout .gap.down {
+  color: #f0883e;
+}
+.segment-callout.done {
+  border: 1px solid #f0b42980;
+}
+.segment-boards details {
+  border-top: 1px solid #ffffff1a;
+}
+.segment-boards summary {
+  padding: 8px 0;
+  cursor: pointer;
+}
+.segment-boards .best {
+  float: right;
+  font-variant-numeric: tabular-nums;
+}
+.segment-boards .about {
+  display: block;
+}
+.segment-boards ol {
+  margin: 0 0 10px;
+}
 .junction-callout {
   display: flex;
   flex-direction: column;

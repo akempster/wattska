@@ -136,6 +136,22 @@ Two things look like old data but aren't. A ride without sections is also what a
 and the ghosts handle it themselves. Power curves and career facts are worked out from the FIT file, so when the
 sums change the server does them again (`CURVE_VERSION`, `FACTS_VERSION`).
 
+## Timed climbs and sprints
+
+`World.segments` lists them (NEU-81; `packages/core/src/segments.ts`): a stretch of one road, ridden one way, between
+two lines. Climbs are whole roads less 150 m at each end, to keep clear of the junctions. Sprints are 400 m on the
+flattest, straightest part of a road, both ways.
+
+- **The clock** runs from line to line and keeps going if you stop. Both lines have to be crossed, so joining a road
+  part way, or turning round, isn't timed.
+- **Saved rides** are timed by the server from the FIT file and the courses the ride followed, and the times are kept
+  with the ride (`segments`, `segmentsV`). A stretch ridden off every course isn't recorded in a ride's sections, so it
+  isn't timed there. `GET /api/segments` gives the ten best of each.
+- **During a ride** `LiveSegments` times them on the device by the same rules, against the best from before the ride
+  and any earlier lap. Test rides race your times but aren't kept.
+- **Changing one:** move a line or a road and old times no longer compare. Raise `SEGMENTS_V`, and every saved ride is
+  timed afresh the next time the server starts. Ids are never used again for something else.
+
 ## Riding through junctions
 
 - **The ride's road** is a `Route` that grows: the roads taken so far plus the planned way ahead (the

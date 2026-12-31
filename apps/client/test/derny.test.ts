@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ASK_AGAIN_MS, ASK_AT_MOST_MS, Asking, LOST_MS } from '../src/derny/asking.ts';
+import { arrived, healthLine } from '../src/derny/health.ts';
 import { drawSize, quickStart, sameShape } from '../src/derny/picture.ts';
 
 describe('what the derny draws', () => {
@@ -90,5 +91,26 @@ describe('asking the derny for its picture', () => {
     expect(a.due(100)).toBe(false);
     a.askNow();
     expect(a.due(100)).toBe(true);
+  });
+});
+
+describe("how the derny's picture is arriving", () => {
+  const video = (o: Record<string, unknown>) => ({ type: 'inbound-rtp', kind: 'video', ...o });
+
+  it('says what happened since the last time', () => {
+    const a = arrived([video({ packetsReceived: 1000, packetsLost: 2, framesReceived: 300, framesDecoded: 300, bytesReceived: 1e6, freezeCount: 1, totalFreezesDuration: 0.2, jitterBufferDelay: 3, jitterBufferEmittedCount: 300 })])!;
+    const b = arrived([
+      { type: 'candidate-pair', nominated: true, currentRoundTripTime: 0.0042 },
+      video({ packetsReceived: 5990, packetsLost: 12, framesReceived: 590, framesDecoded: 580, framesDropped: 4, bytesReceived: 13.5e6, freezeCount: 2, totalFreezesDuration: 0.65, keyFramesDecoded: 1, jitterBufferDelay: 5.9, jitterBufferEmittedCount: 590 }),
+    ])!;
+    expect(healthLine(a, b, 5000, 275, 451.6)).toBe(
+      'fps received 58 decoded 56 shown 55, longest wait 452 ms, freezes 1 (450 ms), lost 10 of 5000, dropped 4, key frames 1, 20.0 Mbit/s, held 10 ms, round trip 4 ms',
+    );
+  });
+
+  it('manages with a browser that says little, and with no video', () => {
+    expect(arrived([{ type: 'transport' }])).toBeNull();
+    const a = arrived([video({})])!;
+    expect(healthLine(a, a, 5000, 0, 5000)).toContain('held ? ms, round trip ? ms');
   });
 });
