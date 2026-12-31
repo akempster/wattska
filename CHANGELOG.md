@@ -4,10 +4,11 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ## [Unreleased]
 
-## [0.6.0] - 2026-12-30
+## [0.6.0] - 2026-12-31
 
-Something to race, and a steadier HD picture. What's new, in short:
+Something to race, and a finer, steadier HD picture. What's new, in short:
 - **timed climbs and sprints** in the valley, with a live gap to your best and a top ten for each;
+- a **finer rider and bike** in HD, at Grand Tour quality;
 - **no more jumps** in HD and on the Watch page when an update arrives late;
 - a **record of the HD picture** with each ride, to find out why it breaks up.
 
@@ -16,6 +17,9 @@ After updating the server, choose **Reload app** when the app offers it, and upd
 ### Added
 - **Timed climbs and sprints (NEU-81):** 8 climbs and 4 sprints (each way) in the valley, marked with a faint blue line across the road (chalk, in HD) and a sign at each end. As you ride one you see your time and how far ahead of or behind your best you are, then how you did. The finish screen lists them, and the Career page has your ten best times on each. Rides you've already done count.
 - **A record of the HD picture (NEU-129):** the trace saved with each ride now says, every 5 seconds, how the picture from the derny was arriving. If it breaks up, [docs/derny.md](docs/derny.md#if-the-picture-breaks-up) says how to find out why.
+
+### Changed
+- **A finer rider and bike in HD (NEU-87):** at Grand Tour quality the rider has a smooth body in a creased jersey with pockets and a zip, a vented helmet, glasses, gloves and proper shoes. Hips and shoulders move with each stroke. The bike has shaped tubes, drop bars with levers, disc brakes, gears, two bottles, thin spokes and a chain that runs. Everything from the bike shop shows on it. The other quality levels look as before.
 
 ### Fixed
 - **Jumps in HD and on the Watch page (NEU-129):** when an update from the bike was held up on the way, the rider was pulled back for a moment, then shot forward. They now ride on steadily.

@@ -12,6 +12,7 @@
  */
 import * as THREE from 'three';
 import { riderLook, type RiderLook } from '@wattska/core';
+import { BIKE, bodyAt, R, V } from './skeleton.ts';
 
 export interface Cyclist {
   group: THREE.Group;
@@ -28,13 +29,6 @@ export interface CyclistLook extends Partial<RiderLook> {
   /** See-through, one colour, no small details (ghost riders). */
   ghost?: boolean;
 }
-
-/** Wheel radius (m), a 700c road wheel. */
-const R = 0.34;
-/** Thigh and shin length (m). */
-const LEG = 0.47;
-const UPPER_ARM = 0.3;
-const FOREARM = 0.29;
 
 // Shared unit shapes, stretched per part. Marked shared so teardown leaves them for the next scene.
 const shared = <T extends THREE.BufferGeometry>(g: T): T => {
@@ -95,18 +89,6 @@ function spokes(): THREE.BufferGeometry {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   g.setIndex(idx);
   return g;
-}
-
-const V = (x: number, y: number, z = 0) => new THREE.Vector3(x, y, z);
-
-/** Knee or elbow for a two-bone chain from a to b in the bike's side plane; `bend` +1 bends forward/up, -1 back/down. */
-function joint(a: THREE.Vector3, b: THREE.Vector3, l1: number, l2: number, bend: 1 | -1): THREE.Vector3 {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const d = Math.min(l1 + l2 - 0.005, Math.max(Math.abs(l1 - l2) + 0.005, Math.hypot(dx, dy)));
-  const ang = Math.atan2(dy, dx);
-  const k = Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d))));
-  return V(a.x + Math.cos(ang + bend * k) * l1, a.y + Math.sin(ang + bend * k) * l1, (a.z + b.z) / 2);
 }
 
 export function makeCyclist(given: CyclistLook): Cyclist {
@@ -171,21 +153,7 @@ export function makeCyclist(given: CyclistLook): Cyclist {
   };
 
   // ---- bike
-  // Proportions from a 56 cm race bike (a Trek Emonda's chart): bottom bracket 72 mm below the axles,
-  // rear axle 404 mm behind it and front axle 580 mm ahead (983 mm wheelbase), reach ~390 mm,
-  // a 73.5° head tube 145 mm long, and the fork's axle 40 mm ahead of the steering axis.
-  const bb = V(-0.03, R - 0.072);
-  const rear = V(bb.x - 0.404, R);
-  const front = V(bb.x + 0.579, R);
-  const seatTop = V(-0.2, 0.86);
-  const HEAD = (73.5 * Math.PI) / 180;
-  const headDir = V(-Math.cos(HEAD), Math.sin(HEAD)); // up the head tube
-  // The steering axis passes 40 mm behind the front axle (at right angles to it).
-  const axisAtAxle = front.clone().addScaledVector(V(Math.sin(HEAD), Math.cos(HEAD)), -0.04);
-  const headLow = axisAtAxle.clone().addScaledVector(headDir, 0.37); // fork crown: axle-to-crown 370 mm
-  const headTop = headLow.clone().addScaledVector(headDir, 0.145);
-  // The down tube meets the lower half of the head tube, as on a real frame: 25 mm clear of the tyre.
-  const downTop = headLow.clone().addScaledVector(headDir, 0.065);
+  const { bb, rear, front, seatTop, headLow, headTop, downTop, barX, barY } = BIKE;
   const tube = (a: THREE.Vector3, b: THREE.Vector3, r: number) => limb(frameM, r)(a, b);
   tube(bb, seatTop, 0.02);
   tube(bb, downTop, 0.024);
@@ -201,8 +169,6 @@ export function makeCyclist(given: CyclistLook): Cyclist {
   saddle.scale.set(0.26, 0.035, 0.09);
   saddle.position.set(seatTop.x - 0.02, seatTop.y + 0.035, 0);
   // Stem and bars with drops.
-  const barX = headTop.x + 0.1;
-  const barY = headTop.y + 0.04;
   limb(frameM, 0.016)(headTop, V(barX, barY, 0));
   limb(darkM, 0.014, 0.014, LIMB, false)(V(barX, barY, -0.21), V(barX, barY, 0.21));
   for (const z of [-0.21, 0.21]) {
@@ -275,23 +241,11 @@ export function makeCyclist(given: CyclistLook): Cyclist {
 
   const pose = (crank: number, standing: boolean, distanceM = 0, tuck = 0) => {
     for (const w of wheels) w.rotation.z = -distanceM / R;
-    // Standing: the bike rocks away from the pushing leg, most when that pedal is forward (the left
-    // pedal is forward at crank 0, +z is the rider's right); the body leans less.
-    const rock = standing ? Math.cos(crank) * 0.1 : 0;
+    const { rock, hip, shoulders: shoulderMid, head: headC, arms, legs } = bodyAt(crank, standing, tuck);
     rig.rotation.x = rock;
-    const sway = -rock * 0.75;
-    const t = standing ? 0 : Math.max(0, Math.min(1, tuck));
-
-    // Seated, the shoulders rock a touch with each stroke; tucked, the back goes flat and low.
-    const hip = standing ? V(0.04, 1.08, sway * 1.05) : V(-0.19 - t * 0.03, 0.97 - t * 0.01);
-    const shoulderMid = standing
-      ? V(0.42, 1.38, sway * 1.35)
-      : V(0.27 + t * 0.1, 1.3 - t * 0.14, -Math.cos(crank) * 0.012 * (1 - t));
     pelvis.position.copy(hip);
     torso(hip, shoulderMid);
     band?.(hip.clone().lerp(shoulderMid, 0.52), hip.clone().lerp(shoulderMid, 0.74));
-    const nod = standing ? 0 : Math.sin(crank * 2) * 0.006 * (1 - t);
-    const headC = V(shoulderMid.x + 0.12 + t * 0.03, shoulderMid.y + 0.15 - t * 0.05 + nod, shoulderMid.z);
     neck(V(shoulderMid.x, shoulderMid.y + 0.02, shoulderMid.z), headC);
     head.position.copy(headC);
     helmet.position.set(headC.x - 0.01, headC.y + 0.02, headC.z);
@@ -300,33 +254,18 @@ export function makeCyclist(given: CyclistLook): Cyclist {
 
     for (let s = 0; s < 2; s++) {
       const side = s ? 1 : -1;
-      const sh = V(shoulderMid.x, shoulderMid.y - 0.03, shoulderMid.z + side * 0.17);
-      // On the hoods, or down in the drops when tucked.
-      const hand = V(barX + 0.06 - t * 0.05, barY - 0.03 - t * 0.1, side * 0.21);
-      const el = joint(sh, hand, UPPER_ARM, FOREARM, -1);
-      el.z = (sh.z + hand.z) / 2 + side * 0.04;
+      const { shoulder: sh, elbow: el, hand } = arms[s]!;
       shoulders[s]!.position.copy(sh);
       upperArms[s]!(sh, el);
       elbows[s]!.position.copy(el);
       forearms[s]!(el, hand);
       hands[s]!.position.copy(hand);
 
-      const a = crank + s * Math.PI;
+      const { hip: h, knee, ankle, pedal, toeDown, onFoot } = legs[s]!;
       const z = side * 0.11;
-      const pedal = V(bb.x + Math.cos(a) * 0.17, bb.y + Math.sin(a) * 0.17, z);
       cranks[s]!(V(bb.x, bb.y, z), pedal);
       const pd = pedals[s];
       if (pd) pd.position.set(pedal.x, pedal.y, z + side * 0.02);
-      // Ankling: heel a little down pushing over the top, toes down pulling through the bottom and back.
-      const toeDown = 0.15 - 0.2 * Math.cos(a) - 0.08 * Math.sin(a);
-      const c = Math.cos(toeDown);
-      const sn = Math.sin(toeDown);
-      /** A point on the foot, (fx forward, fy up) from the cleat, tilted with it. */
-      const onFoot = (fx: number, fy: number) => V(pedal.x + fx * c + fy * sn, pedal.y - fx * sn + fy * c, z);
-      const ankle = onFoot(-0.06, 0.075);
-      const h = V(hip.x, hip.y - 0.03, hip.z + z);
-      const knee = joint(h, ankle, LEG, LEG - 0.02, 1);
-      knee.z = z + hip.z * 0.5;
       hips[s]!.position.copy(h);
       thighs[s]!(h, knee);
       knees[s]!.position.copy(knee);

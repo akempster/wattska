@@ -5,15 +5,17 @@
  * knows this file, and only downloads it when the level is chosen.
  */
 import * as THREE from 'three';
-import type { Landmark } from '@wattska/core';
+import type { Landmark, RiderLook } from '@wattska/core';
 import type { TreeSpot } from '../furniture.ts';
 import type { Ground } from '../ground.ts';
 import type { FineBoundaries } from '../hedges.ts';
 import type { SkyLook } from '../sky.ts';
 import { dress, dressHills, glass } from './buildings.ts';
 import { Clouds } from './clouds.ts';
+import { FineCyclist } from './cyclist.ts';
 import { Finish } from './finish.ts';
 import { hedgeHeart, hedgePiece, stoneMaterial } from './hedge.ts';
+import { surroundings } from './kit.ts';
 import { FineGrain, type GrassOptions, Meadow } from './land.ts';
 import { leafSpray } from './leaves.ts';
 import { foliage, sway, Woods } from './woods.ts';
@@ -26,6 +28,9 @@ export class Fine {
   private meadow: Meadow | null = null;
   woods: Woods | null = null;
   private readonly hedgeLeaves = leafSpray(9);
+  private bike: FineCyclist | null = null;
+  /** What paint and metal reflect. */
+  private around: THREE.Texture | null = null;
   /** Pools of light on the road under the ghosts, by colour. */
   private readonly pools = new Map<string, THREE.MeshBasicMaterial>();
   private readonly poolGeo = new THREE.CircleGeometry(1.7, 32).rotateX(-Math.PI / 2);
@@ -69,6 +74,13 @@ export class Fine {
     });
   }
 
+  /** The rider and their bike (the last one is the caller's to dispose of). */
+  rider(look: RiderLook): FineCyclist {
+    this.bike = new FineCyclist(look);
+    this.bike.reflect(this.around);
+    return this.bike;
+  }
+
   sky(l: SkyLook, sun: THREE.Vector3): void {
     this.clouds.look(l, sun);
     this.grain.wet.value = l.rain;
@@ -76,6 +88,10 @@ export class Fine {
     // Lamps are lit as the sun gets low, and a few under heavy cloud.
     glass.uLamps.value = Math.max(0.55 * l.rain, 1.5 * Math.max(0, Math.min(1, (16 - l.sunElevDeg) / 10)));
     this.grain.sky.value.set(l.skyMid).lerp(new THREE.Color(l.horizon), 0.6);
+    const old = this.around;
+    this.around = surroundings(l, sun);
+    this.bike?.reflect(this.around);
+    old?.dispose();
   }
 
   /** Once a frame, before drawing. */
@@ -126,6 +142,7 @@ export class Fine {
     this.hedgeLeaves.dispose();
     this.poolGeo.dispose();
     this.poolMap?.dispose();
+    this.around?.dispose();
     for (const m of this.pools.values()) m.dispose();
   }
 }

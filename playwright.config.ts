@@ -9,7 +9,9 @@ const DATA = SLOT ? `.e2e-data/slot-${SLOT}` : '.e2e-data';
 export default defineConfig({
   testDir: 'e2e',
   outputDir: SLOT ? `test-results/slot-${SLOT}` : 'test-results',
-  timeout: 90_000,
+  // The machines that run the checks are smaller and have no graphics card: a slow answer there isn't a wrong one.
+  timeout: process.env.CI ? 180_000 : 90_000,
+  expect: { timeout: process.env.CI ? 15_000 : 5_000 },
   fullyParallel: false,
   workers: 1,
   reporter: [['list']],

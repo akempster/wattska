@@ -1,4 +1,7 @@
 import { expect, test } from '@playwright/test';
+import { backTo2D } from './view.ts';
+
+test.afterEach(backTo2D);
 
 const PHONES = [[915, 412], [740, 360]] as const;
 
