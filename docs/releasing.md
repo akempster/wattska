@@ -69,7 +69,7 @@ git worktree add ../trainer-<name> -b feature/<name> develop
    ```
    This tags the merge on `main` as `vX.Y.Z`, with the changelog's words. It doesn't push: it prints the command for that.
 5. Open a pull request from `main` into `develop` and merge it the same way, so that later builds count from the new version.
-6. Deploy: on the server, `git pull` on `main`, `npm run docker:build`, `docker compose up -d`.
+6. Pushing the tag publishes the Docker image (see [below](#docker-images)). Once that has finished, [update the server](deploy.md#updates).
 
 **A hotfix** goes the same way, from `main`: `git switch -c hotfix/X.Y.Z main`, fix it, write it in the changelog, then `npm run release -- patch` and carry on from step 3. Merging back into `develop` may need the changelog settled by hand.
 
@@ -79,11 +79,21 @@ git worktree add ../trainer-<name> -b feature/<name> develop
 
 1. **check:** `npm ci`, typecheck, unit tests (`vitest run`) and the client build.
 2. **e2e:** if that passes, the Playwright tests in Playwright's own Chromium (`PW_CHANNEL=chromium`), in four parts at once.
-3. **passed:** green only if both are. This is the one for branch protection to require.
+3. **image:** the Docker image builds, starts and serves the app (`npm run docker:build`, `npm run docker:try`).
+4. **passed:** green only if all of them are. This is the one for branch protection to require.
 
 Before deploying, check the commit's status is green.
 
 `.gitea/workflows/check.yml` runs the first two on a private Gitea server, for the `integration` branch only (see below). It needs Docker, and a runner registered for the repo's owner with the `ubuntu-latest` label. Keep the two files in step.
+
+## Docker images
+
+`.github/workflows/images.yml` publishes to [GitHub's registry](https://github.com/akempster/wattska/pkgs/container/wattska), for amd64 and arm64:
+
+- **Pushing a release's tag** makes `0.7.0`, `0.7` and `latest`. The tag has to be on `main` and match `package.json`. A fix to an older line leaves `latest` alone.
+- **Each merge into `develop`** makes `edge`, once its checks pass.
+
+It uses the repository's own token, so there's no password to keep. The amd64 image is started and tried before anything is published; the arm64 one is made from the same files, but isn't run.
 
 ## From an idea to `develop`
 

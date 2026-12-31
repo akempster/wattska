@@ -4,6 +4,9 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ## [Unreleased]
 
+### Added
+- **Ready-made Docker images (NEU-120):** setting up a server no longer needs Node or a build. `docker compose` downloads the app from GitHub, for ordinary PCs and 64-bit ARM such as a Raspberry Pi 4 or 5. `WATTSKA_IMAGE` in `.env` picks the version. **If you build the image yourself,** add `WATTSKA_IMAGE=wattska:local` to your `.env` before you update, or you'll get the published one.
+
 ### Fixed
 - **Kilometre signs in order (NEU-133):** where you were due to turn round, the signs for the way back stood among those for the way out, so you could pass 22, 21 and 22 km in a row. The way back's signs now go up once you've turned. The same goes for climb flags and timed climb and sprint signs, and for your own out-and-back routes.
 - **No more braking through junctions ([issue 7](https://github.com/akempster/wattska/issues/7)):** in the 3D view and on the map, the rider goes round every junction at close to the speed shown. Before, they slowed down in the corner, to a sixth of their speed at the sharpest one, then shot off. Your distances, times and ghosts are worked out as before. Your choice of road now closes just before the corner begins, at most 90 m before the junction, and after a few sharp corners you ride on a little further before you can turn round.
@@ -12,6 +15,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - **A setup's name stays as you type it:** after **+ New (copy)**, the name went back to the old one if the new setup finished saving while you were still typing.
 
 ### Changed
+- **A smaller Docker image:** it no longer holds the tests, developer scripts and libraries that the server doesn't use.
 - **Better light in HD:** at Grand Tour quality the sun is stronger and shade is darker and cooler, so shadows stand out. Shadows of clouds drift over the fields, light streams past trees when you ride towards the sun, and the haze glows on that side. Clouds no longer jump when the wind changes. Cloudy skies and the other quality levels look as before.
 - **Newer versions of six libraries:** Fastify, MQTT.js, Preact Signals, and three used only for development and tests.
 - **The app is built with Vite 8:** its files are slightly smaller. Nothing you see changes.

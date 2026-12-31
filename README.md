@@ -53,7 +53,13 @@ Open http://localhost:5173, choose **Use simulator** on the **Ride** page, then 
 
 ## Set it up
 
-Browsers only allow Bluetooth on a secure page, so the ride device needs an `https://` address. The setup includes a web server (Caddy) that takes care of it. Start in a copy of this repository on the server, as [above](#try-it-without-a-trainer).
+Browsers only allow Bluetooth on a secure page, so the ride device needs an `https://` address. The setup includes a web server (Caddy) that takes care of it. You only need Docker on the server: the app comes ready-made, for ordinary PCs and for 64-bit ARM, such as a Raspberry Pi 4 or 5 with a 64-bit system. (So far it has only been run on an ordinary PC.)
+
+Get the setup files, which are in this repository:
+```bash
+git clone https://github.com/akempster/wattska.git
+cd wattska
+```
 
 1. **Pick a name** for the server, such as `wattska.home.example.org`, and point it at the server in your router's DNS.
 2. **Make your settings file and a data folder:**
@@ -63,10 +69,8 @@ Browsers only allow Bluetooth on a secure page, so the ride device needs an `htt
    mkdir -p data
    ```
    In `.env`, set `WATTSKA_HOST` to the name you picked.
-3. **Build and start it:**
+3. **Start it:**
    ```bash
-   npm ci
-   npm run docker:build
    docker compose --profile tls up -d --build
    ```
 4. **Trust the certificate.** By default the server makes its own, which you install once on each phone or laptop. If you own a domain, it can get a normal one instead, with nothing to install. [docs/deploy.md](docs/deploy.md#https) covers both.
@@ -102,6 +106,7 @@ Updates, backups, going back a version and using your own reverse proxy are in [
 
 | Setting | What it does |
 |---|---|
+| `WATTSKA_IMAGE` | Which version to run: the newest release, unless you name another |
 | `WATTSKA_HOST` | The name people use to open it |
 | `WATTSKA_DATA` | Where rides and settings are kept. **Back this folder up** |
 | `WATTSKA_TLS` | `internal` for its own certificate, `dns` for a public one |

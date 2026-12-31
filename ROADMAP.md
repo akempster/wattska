@@ -4,7 +4,6 @@ Where Wattska is heading, roughly in order. Plans change, and nothing here has a
 
 ## Now: ready for other people
 
-- A public home for the code, and ready-made Docker images.
 - The Android app in the Play Store.
 
 ## Next: better every day
