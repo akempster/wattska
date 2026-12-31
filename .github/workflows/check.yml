@@ -1,5 +1,5 @@
 # Checks on every push to main, develop, and release and hotfix branches, and on pull requests: typecheck,
-# unit tests and the client build, then the end-to-end tests in a real browser, in four parts at once.
+# unit tests and the client build, then the end-to-end tests in a real browser, in four parts at once, and the Docker image.
 # .gitea/workflows/check.yml runs the same tests on a private Gitea server, which only reads this folder if that one is missing.
 name: Check
 
@@ -68,13 +68,39 @@ jobs:
           path: test-results/
           retention-days: 7
 
+  # The Docker image builds, starts and serves the app.
+  image:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm run docker:build
+      - run: npm run docker:try
+
   # One result that branch protection can ask for, however many parts there are.
   passed:
     if: always()
-    needs: [check, e2e]
+    needs: [check, e2e, image]
     runs-on: ubuntu-latest
     steps:
-      - run: test "$CHECK" = success && test "$E2E" = success
+      - run: test "$CHECK" = success && test "$E2E" = success && test "$IMAGE" = success
         env:
           CHECK: ${{ needs.check.result }}
           E2E: ${{ needs.e2e.result }}
+          IMAGE: ${{ needs.image.result }}
+
+  # What's on develop, once it has passed, as the `edge` image. Never for a pull request.
+  edge:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    needs: passed
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/images.yml

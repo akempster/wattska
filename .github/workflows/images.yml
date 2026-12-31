@@ -1,0 +1,56 @@
+# Publishes the Docker image to GitHub's registry, for ordinary PCs and 64-bit ARM (a Raspberry Pi 4 or 5):
+#   a release's tag (v0.7.0)          ghcr.io/akempster/wattska:0.7.0, :0.7 and :latest
+#   develop, once its checks pass     ghcr.io/akempster/wattska:edge (called from check.yml)
+# Only Docker's own commands and GitHub's own actions, as this can write to the registry.
+name: Images
+
+on:
+  push:
+    tags: ['v[0-9]*']
+  workflow_call:
+
+permissions:
+  contents: read
+  packages: write
+
+# One at a time, so an older build can't finish last and take the tag back.
+concurrency:
+  group: images-${{ github.ref_type }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+      REF_NAME: ${{ github.ref_name }}
+      REF_TYPE: ${{ github.ref_type }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # tags and history, for the version
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Choose the tags
+        run: bash scripts/image-tags.sh >> "$GITHUB_ENV"
+      - name: Build it here and try it
+        if: env.TAGS != ''
+        run: npm run docker:build && npm run docker:try
+      - name: Build it for both kinds of processor and publish
+        if: env.TAGS != ''
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+          docker buildx create --use
+          args=()
+          for t in $TAGS; do args+=(--tag "$IMAGE:$t"); done
+          # build-info.json is still there from the step before.
+          docker buildx build --file docker/Dockerfile --platform linux/amd64,linux/arm64 \
+            --build-arg "WATTSKA_VERSION=$(node scripts/build-info.ts --version)" --build-arg "WATTSKA_REVISION=$GITHUB_SHA" \
+            --provenance=mode=max --sbom=true "${args[@]}" --push .
+          docker buildx imagetools inspect "$IMAGE:${TAGS%% *}"

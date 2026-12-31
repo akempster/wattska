@@ -1,16 +1,11 @@
 # Usage (see docs/deploy.md):
 #   cp .env.example .env                         # then edit; .env is git-ignored
-#   npm run docker:build                         # build the image with its version baked in
 #   docker compose up -d                         # app only, http://<host>:8787
 #   docker compose --profile tls up -d --build   # app + Caddy HTTPS
+# To run your own build of the app: npm run docker:build, and WATTSKA_IMAGE=wattska:local in .env.
 services:
   wattska:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile
-      args:
-        WATTSKA_VERSION: "${WATTSKA_VERSION:-unknown}"
-    image: wattska:local
+    image: "${WATTSKA_IMAGE:-ghcr.io/akempster/wattska:latest}"
     restart: unless-stopped
     user: "${WATTSKA_UID:-1000}:${WATTSKA_GID:-1000}"
     environment:
@@ -35,6 +30,8 @@ services:
     build:
       context: docker
       dockerfile: caddy.Dockerfile
+      # Stock Caddy, unless it needs a DNS provider's module built in.
+      target: "${CADDY_DNS_PROVIDER:+dns}"
       args:
         CADDY_DNS_PROVIDER: "${CADDY_DNS_PROVIDER:-}"
     image: "wattska-caddy:${CADDY_DNS_PROVIDER:-internal}"

@@ -5,7 +5,10 @@
  * worked out here first (build-info.json), then the image is built and tagged
  * with its version as well as wattska:local.
  *
- *   npm run docker:build [-- extra docker compose build args]
+ *   npm run docker:build [-- extra docker build args]
+ *
+ * To run it, set WATTSKA_IMAGE=wattska:local in .env. The published images are made by
+ * .github/workflows/images.yml.
  */
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
@@ -17,11 +20,8 @@ writeFileSync(join(ROOT, 'build-info.json'), `${JSON.stringify(info, null, 2)}\n
 console.log(`Building wattska ${info.version}`);
 if (info.dirty) console.warn('warning: uncommitted changes; this build is marked .dirty');
 
-const run = (cmd: string, args: string[], env: NodeJS.ProcessEnv = process.env) =>
-  execFileSync(cmd, args, { cwd: ROOT, stdio: 'inherit', env });
-
-run('docker', ['compose', 'build', ...process.argv.slice(2), 'wattska'], { ...process.env, WATTSKA_VERSION: info.version });
 // Docker tags allow [A-Za-z0-9_.-]; semver build metadata uses "+".
 const tag = info.version.replace(/\+/g, '-');
-run('docker', ['tag', 'wattska:local', `wattska:${tag}`]);
+const args = [`WATTSKA_VERSION=${info.version}`, `WATTSKA_REVISION=${info.commit ?? ''}`].flatMap((a) => ['--build-arg', a]);
+execFileSync('docker', ['build', '--file', 'docker/Dockerfile', ...args, '--tag', 'wattska:local', '--tag', `wattska:${tag}`, ...process.argv.slice(2), '.'], { cwd: ROOT, stdio: 'inherit' });
 console.log(`Tagged wattska:${tag} and wattska:local`);

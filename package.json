@@ -22,6 +22,7 @@
     "e2e": "playwright test",
     "build-info": "node scripts/build-info.ts",
     "docker:build": "node scripts/docker-build.ts",
+    "docker:try": "bash scripts/docker-try.sh",
     "licences": "node scripts/licences.ts",
     "release": "node scripts/release.ts"
   },
