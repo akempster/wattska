@@ -5,6 +5,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ## [Unreleased]
 
 ### Fixed
+- **Kilometre signs in order (NEU-133):** where you were due to turn round, the signs for the way back stood among those for the way out, so you could pass 22, 21 and 22 km in a row. The way back's signs now go up once you've turned. The same goes for climb flags and timed climb and sprint signs, and for your own out-and-back routes.
 - **No more braking through junctions ([issue 7](https://github.com/akempster/wattska/issues/7)):** in the 3D view and on the map, the rider goes round every junction at close to the speed shown. Before, they slowed down in the corner, to a sixth of their speed at the sharpest one, then shot off. Your distances, times and ghosts are worked out as before. Your choice of road now closes just before the corner begins, at most 90 m before the junction, and after a few sharp corners you ride on a little further before you can turn round.
 
 ### Changed
