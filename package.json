@@ -27,7 +27,7 @@
   },
   "devDependencies": {
     "@garmin/fitsdk": "^21.223.0",
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^24.0.0",
     "typescript": "~5.9.3",
     "vitest": "^4.0.0"
