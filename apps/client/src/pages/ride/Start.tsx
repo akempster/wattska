@@ -435,12 +435,13 @@ function FreeRideStart({ world: w, from, turn }: { world: World; from: { value: 
   const shops = worldShops(w);
   const here = p?.world === w.id && roadOpen(p.leg.road) ? p : null;
   const on = shops.some((s) => s.id === from.value && shopReachable(s)) ? from.value : here ? 'last' : (shops[0]?.id ?? 'last');
+  // onClick, not onChange: the one shown ticked may only be standing in until the last place is known, and picking it changes nothing.
   return (
     <fieldset class="ghosts">
       <legend>Start from</legend>
       {here && p && (
         <label class="check">
-          <input type="radio" name="free-start" checked={on === 'last'} onChange={() => (from.value = 'last')} />
+          <input type="radio" name="free-start" checked={on === 'last'} onClick={() => (from.value = 'last')} />
           <span>
             Where you stopped{' '}
             <span class="hint">
@@ -451,7 +452,7 @@ function FreeRideStart({ world: w, from, turn }: { world: World; from: { value: 
       )}
       {shops.map((s) => (
         <label key={s.id} class="check">
-          <input type="radio" name="free-start" checked={on === s.id} disabled={!shopReachable(s)} onChange={() => (from.value = s.id)} />
+          <input type="radio" name="free-start" checked={on === s.id} disabled={!shopReachable(s)} onClick={() => (from.value = s.id)} />
           <span>
             {shopReachable(s) ? '' : '🔒 '}
             {s.name}{' '}
