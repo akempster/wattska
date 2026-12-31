@@ -6,6 +6,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ### Fixed
 - **No more braking through junctions ([issue 7](https://github.com/akempster/wattska/issues/7)):** in the 3D view and on the map, the rider goes round every junction at close to the speed shown. Before, they slowed down in the corner, to a sixth of their speed at the sharpest one, then shot off. Your distances, times and ghosts are worked out as before. Your choice of road now closes just before the corner begins, at most 90 m before the junction, and after a few sharp corners you ride on a little further before you can turn round.
+- **Gels at every junction (NEU-135):** the Gels a ride earns as you go are now paid at every junction you pass. Before, you only got them when you left a course, turned round or finished a lap, so a long stretch on one course paid nothing until the ride was saved. What a ride earns in all is the same.
 
 ### Changed
 - **Newer versions of six libraries:** Fastify, MQTT.js, Preact Signals, and three used only for development and tests.

@@ -145,15 +145,15 @@ export interface GelAward {
 
 /**
  * Earning during a ride, so Gels can be seen and spent before it's saved. A first time round a
- * course is credited as soon as it's done; the little every ride earns is credited at the end of
- * each lap and each stretch of a course (leaving it at a junction, or turning round). The server
+ * course is credited as soon as it's done; the little every ride earns is credited at every
+ * junction passed (on a course or not), on turning round, and at the end of each lap. The server
  * works out the same from the saved ride, which only ever comes to as much or a little more.
  */
 export class RideEarner {
   private readonly world: World | null;
   private readonly done: Set<string>;
   private readonly size: Map<string, number>;
-  private closed = 0;
+  private leg = 0;
   private laps = 0;
   private rideCredited = 0;
   /** Credited so far on this ride. */
@@ -166,17 +166,17 @@ export class RideEarner {
     this.size = new Map(world?.courses.map((c) => [c.id, courseSize(world, c).lengthM]));
   }
 
-  /** Call as the ride goes (a few times a second is plenty). `laps`: laps finished. Returns what's newly credited, if anything. */
-  update(p: { sections: readonly CourseSection[]; distanceM: number; ascentM: number; laps: number }): GelAward | null {
+  /** Call as the ride goes (a few times a second is plenty). `leg`: which road of the ride they're on (WorldNav.legAt); `laps`: laps finished. Returns what's newly credited, if anything. */
+  update(p: { sections: readonly CourseSection[]; distanceM: number; ascentM: number; leg: number; laps: number }): GelAward | null {
     const firsts: RideEarning['firsts'] = [];
     for (const c of this.world?.courses ?? []) {
       if (this.done.has(c.id) || !roundOnce(p.sections, p.distanceM, c.id, this.size.get(c.id)!)) continue;
       this.done.add(c.id);
       firsts.push({ course: c.id, name: c.name, amount: firstReward(this.world!, c) });
     }
-    const closed = p.sections.filter((s) => s.toM < p.distanceM - 1).length;
-    const checkpoint = firsts.length > 0 || closed > this.closed || p.laps > this.laps;
-    this.closed = Math.max(this.closed, closed);
+    // Any other road: turning straight back again goes to the one before.
+    const checkpoint = firsts.length > 0 || p.leg !== this.leg || p.laps > this.laps;
+    this.leg = p.leg;
     this.laps = Math.max(this.laps, p.laps);
     if (!checkpoint) return null;
     // Rounded down, so the ride never shows more than it will be paid when saved.

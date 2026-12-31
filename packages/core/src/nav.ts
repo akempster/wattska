@@ -306,7 +306,8 @@ export class WorldNav {
   }
 
   /** Index of the leg under ride distance d. */
-  private legAt(d: number): number {
+  /** Which leg of the ride d is on: it goes up at each junction passed, and on turning round. */
+  legAt(d: number): number {
     for (let i = this.legs.length - 1; i >= 0; i--) if (this.legs[i]!.startD <= d) return i;
     return 0;
   }

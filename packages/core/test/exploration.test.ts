@@ -126,7 +126,7 @@ describe('earning', () => {
     expect(each[1]!.firsts).toEqual([]);
     const v = explorationView([w], newExploration(0), [oldLap], [{ ...oldLap, routeId: old.id }]);
     expect(v.done).toEqual([old.id, START_COURSE]);
-    expect(new RideEarner(w, v.done).update({ sections: lap('c', START_COURSE, 30).sections, distanceM: lengthOf(START_COURSE), ascentM: 0, laps: 1 })?.firsts ?? []).toEqual([]);
+    expect(new RideEarner(w, v.done).update({ sections: lap('c', START_COURSE, 30).sections, distanceM: lengthOf(START_COURSE), ascentM: 0, leg: 0, laps: 1 })?.firsts ?? []).toEqual([]);
     // Its roads still count as ridden, inside the village too.
     expect(Object.keys(v.ridden.roads)).toEqual(expect.arrayContaining(['old-drove-end', 'old-drove', 'beech-hill', 'willow-lane', 'willow-lane-end']));
   });
@@ -139,7 +139,7 @@ describe('earning', () => {
 
 describe('earning during a ride', () => {
   const len = lengthOf(START_COURSE);
-  const at = (d: number, laps = 0, ascentM = d / 50) => ({ sections: [{ courseId: START_COURSE, fromM: 0, toM: d, courseFromM: 0 }], distanceM: d, ascentM, laps });
+  const at = (d: number, laps = 0, ascentM = d / 50, leg = 0) => ({ sections: [{ courseId: START_COURSE, fromM: 0, toM: d, courseFromM: 0 }], distanceM: d, ascentM, leg, laps });
 
   it('pays a first time round as the lap ends, and the little every ride earns at each lap', () => {
     const e = new RideEarner(w, []);
@@ -160,13 +160,34 @@ describe('earning during a ride', () => {
     expect(saved.total - e.total).toBeLessThanOrEqual(1);
   });
 
-  it('pays nothing again for a course already done, and credits a stretch when it ends', () => {
+  it('pays nothing again for a course already done, and credits the ride at a junction', () => {
     const e = new RideEarner(w, [START_COURSE, `${START_COURSE}-reverse`]);
-    expect(e.update(at(len))).toBeNull(); // no lap, no stretch ended: nothing yet
-    // Off the course at a junction: that stretch is over.
-    const off = { ...at(len + 300), sections: [{ courseId: START_COURSE, fromM: 0, toM: len, courseFromM: 0 }] };
-    expect(e.update(off)).toMatchObject({ firsts: [] });
+    expect(e.update(at(len))).toBeNull(); // no lap, no junction: nothing yet
+    expect(e.update(at(len + 300, 0, len / 50, 1))).toMatchObject({ firsts: [] });
     expect(e.total).toBeGreaterThan(0);
+  });
+
+  it('pays at every junction of a ride that stays on one course, and comes to what the saved ride earns', () => {
+    const course = w.courses.find((c) => c.id === 'valley-grand-2-reverse')!;
+    const nav = new WorldNav(w, course);
+    const all = w.courses.map((c) => c.id);
+    const e = new RideEarner(w, all);
+    const paid: number[] = [];
+    const upTo = lengthOf(course.id) * 0.95;
+    const now = (d: number) => ({ sections: nav.sections(d), distanceM: d, ascentM: d / 100, leg: nav.legAt(d), laps: 0 });
+    for (let d = 0; d < upTo; d += 50) {
+      nav.update(d);
+      if (e.update(now(d))) paid.push(d);
+    }
+    // One course all the way, so one section, and still paid within a step or two of each junction.
+    expect(nav.sections(upTo).filter((s) => s.courseId === course.id)).toHaveLength(1);
+    const junctions = nav.legList.map((l) => l.startD).filter((d) => d > 1000 && d < upTo);
+    expect(junctions.length).toBeGreaterThan(5);
+    for (const j of junctions.filter((d, i) => d - (junctions[i - 1] ?? 0) > 1000)) expect(paid.some((d) => d >= j && d <= j + 50), `at ${Math.round(j)} m`).toBe(true);
+    // Never more than the saved ride is paid, and short only by the last stretch.
+    const saved = earnings([w], [{ id: 'r', startedAt: 1, distanceM: upTo, ascentM: upTo / 100 }], 0)[0]!;
+    expect(e.total).toBeLessThanOrEqual(saved.total);
+    expect(saved.total - e.total).toBeLessThanOrEqual(Math.ceil(((upTo - junctions.at(-1)!) / 1000) * 2.4) + 1);
   });
 
   it('lets Gels earned on the ride buy a road on it, picked by tapping', () => {
