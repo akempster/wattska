@@ -1,6 +1,6 @@
 # Checks on every push to main, develop, and release and hotfix branches, and on pull requests: typecheck,
 # unit tests and the client build, then the end-to-end tests in a real browser, in four parts at once.
-# .gitea/workflows/check.yml does the same on Gitea, which only reads this folder if that one is missing.
+# .gitea/workflows/check.yml runs the same tests on a private Gitea server, which only reads this folder if that one is missing.
 name: Check
 
 on:
