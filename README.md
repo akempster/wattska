@@ -34,7 +34,7 @@ The same stretch of road in each. You can switch during a ride.
 | | |
 |---|---|
 | **Trainer** | A Bluetooth smart trainer that supports FTMS, as most recent ones do. The Tacx Neo range can also use Tacx's own FE-C protocol. **Tested on:** Tacx Neo 2T. Others should work, but nobody has tried them yet |
-| **Something to ride with** | A phone, tablet or laptop with Bluetooth and Chrome or Edge. Safari and Firefox can't use Bluetooth devices, so iPhones and iPads can only [watch](#optional-extras) |
+| **Something to ride with** | A phone, tablet or laptop with Bluetooth and Chrome or Edge. Safari and Firefox can't use Bluetooth devices, so iPhones and iPads can only [watch](#optional-extras). There's also an [Android app](https://github.com/akempster/wattska-android) for phones where Chrome's Bluetooth falls short, such as Android 17 with a Tacx Neo |
 | **Somewhere to run it** | A computer or home server with Docker |
 | **Sensors, if you like** | A Bluetooth heart-rate strap and a cadence sensor |
 
@@ -70,7 +70,7 @@ Browsers only allow Bluetooth on a secure page, so the ride device needs an `htt
    docker compose --profile tls up -d --build
    ```
 4. **Trust the certificate.** By default the server makes its own, which you install once on each phone or laptop. If you own a domain, it can get a normal one instead, with nothing to install. [docs/deploy.md](docs/deploy.md#https) covers both.
-5. **Open** `https://<your name>` on the device you ride with, and make your account with the code that `docker compose logs wattska` shows. In Chrome, use ⋮ → **Add to home screen** to install it as an app.
+5. **Open** `https://<your name>` on the device you ride with, and make your account with the code that `docker compose logs wattska` shows. In Chrome, use ⋮ → **Add to home screen** to install it as an app. If the trainer connects there but sends nothing, use the [Android app](https://github.com/akempster/wattska-android#get-the-app) instead.
 
 Updates, backups, going back a version and using your own reverse proxy are in [docs/deploy.md](docs/deploy.md).
 
@@ -125,7 +125,7 @@ Every setting is explained in [`.env.example`](.env.example).
 | Pairing isn't offered | Open the `https://` address, in Chrome or Edge |
 | The trainer isn't listed, or won't connect | Close Zwift, Tacx Training and Garmin Connect on every device, turn Bluetooth off and on, and pedal to wake the trainer |
 | It connects, but hills don't change anything | On a Tacx, **Disconnect** and use **Pair (Tacx FE-C)**. Check that Difficulty isn't 0% |
-| A Tacx Neo connects on Android but sends nothing | A known fault in Chrome on Android 17. See [the Android app](docs/deploy.md#android-app) |
+| A Tacx Neo connects on Android but sends nothing | A known fault in Chrome on Android 17. Use [the Android app](https://github.com/akempster/wattska-android#get-the-app) |
 | Certificate warnings, or the name isn't found | [Troubleshooting](docs/deploy.md#troubleshooting) |
 
 When reporting a problem, include **Settings → About this version → Copy details for a bug report**. A trace recorded on the **Devices** page helps with trainer problems, but it can contain device names, so look through it before posting it in public. [Open an issue](https://github.com/akempster/wattska/issues/new/choose), or see [SECURITY.md](SECURITY.md) for a security problem.
