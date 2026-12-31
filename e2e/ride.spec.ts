@@ -134,7 +134,9 @@ test('a free ride from a bike shop: stop, go in, change helmet, ride on', async 
   await page.getByRole('button', { name: 'Go to start line' }).click();
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const shop = page.getByRole('dialog', { name: 'Village Cycles' });
-  await page.waitForTimeout(3000);
+  // The shop only opens to someone who has been moving: wait for that, as a slow machine may take a while to get going.
+  const speed = () => page.evaluate(() => Number(/SPEED\s+([\d.]+)/i.exec(document.body.innerText)?.[1] ?? 0));
+  await expect.poll(speed).toBeGreaterThan(6);
   await expect(shop).toBeHidden(); // setting off doesn't open it
   await page.getByRole('button', { name: 'Pause' }).click();
   await expect(shop).toBeVisible();
