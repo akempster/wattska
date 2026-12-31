@@ -1,7 +1,7 @@
 # Native Android shell
 
 Status: built 2026-12-08; first hardware check passed the same day (see step 4). The shell app is its own repo,
-`neutron/android` (build, install and server settings are in its README).
+[wattska-android](https://github.com/akempster/wattska-android) (build, install and server settings are in its README).
 The adapter is `packages/devices/src/bluetooth.ts` here.
 
 ## As built (2026-12-08)
@@ -20,16 +20,16 @@ The adapter is `packages/devices/src/bluetooth.ts` here.
 - **Lazy plugin.** The plugin's JavaScript is a separate chunk, loaded only inside the app.
 - **Traces and bug reports** say which path was used: trace header `shell: native | browser`, and a *Bluetooth* line
   in Settings → About.
-- **Shell.** Capacitor 8.6, app id `uk.neutron.trainer`. The server URL is set at build time (`WATTSKA_SHELL_URL`,
-  for example `https://wattska.home.example.org`; https only) and can be changed in the app: long-press the icon →
-  *Change server*. The same dialog offers *Retry* when the server can't be reached. `allowNavigation` and the bridge
+- **Shell.** Capacitor 8.6, app id `app.wattska` (`uk.neutron.trainer` until 31 Dec 2026). The app asks for the server URL
+  when it's first opened (https only), unless one was built in with `WATTSKA_SHELL_URL`. It can be changed in the app:
+  long-press the icon → *Change server*. The same dialog offers *Retry* when the server can't be reached. `allowNavigation` and the bridge
   are limited to that host. The app also trusts user-installed CAs, so the internal-CA deploy option works.
 - **Not done yet:** the plugin version in the trace header, and the rest of the hardware run (step 4).
 
 ## Spike result (2026-12-08)
 
 A bare Capacitor 8 app with `@capacitor-community/bluetooth-le` 8.4.0 ran on the Pixel 6a (Android 17, WebView Chrome
-158). Its code is the first commits of the `neutron/android` repo.
+158). Its code is the first commits of the wattska-android repo.
 
 - **Neo:** FE-C notifications on in 41 ms, and data arrived continuously: pages 0x19, 0x10 and 0x47, about 4 a second.
 - **Click:** connected, both channels on, the "RideOn" handshake worked and button data came in. It also worked after
@@ -116,7 +116,7 @@ which is an improvement on Web Bluetooth's ids, which change per origin. Saved s
      `ble.test.ts`).
    - Switch the three `requestDevice` calls over.
    - Trace header records `shell: native | browser` and the plugin version.
-3. **Shell app: done** (2026-12-08), in its own repo `neutron/android` rather than an `apps/android` workspace.
+3. **Shell app: done** (2026-12-08), in its own repo rather than an `apps/android` workspace.
    - `capacitor.config.ts` reads `WATTSKA_SHELL_URL` and sets `allowNavigation`; the URL can also be changed in the app.
    - Icon and name from the PWA manifest.
    - `npm run apk` builds a debug APK; `npm run apk:release` signs with a key kept outside the repo.

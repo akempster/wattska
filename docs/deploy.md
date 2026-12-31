@@ -170,16 +170,13 @@ If the server already runs a reverse proxy (Caddy, Traefik, nginx) with its own 
 
 Since an Android 17 update (December 2026), Chrome and Brave on Android can't run the Tacx Neo's FE-C connection.
 The Android app gets around that: it opens this server's client in a WebView and does Bluetooth through Android's own
-API. It lives in its own repo, `neutron/android`; its README has the
-details.
+API. It has [its own repository](https://github.com/akempster/wattska-android), and its README has the details.
 
 - **Nothing to deploy for it.** The app loads the client from this server, so client changes reach it with a normal
   [update](#updates). Only native changes need a new APK.
-- **Build** on a PC with JDK 21 and the Android SDK, in a checkout of that repo: `npm install`, then `npm run apk`.
-  For a server other than the default, set `WATTSKA_SHELL_URL=https://<WATTSKA_HOST>` when building, or change it in
-  the app later.
-- **Install:** `adb install -r build/wattska-<version>-debug.apk` with USB debugging on, or copy the APK to the phone
-  and open it. Allow *Nearby devices* when the app first asks.
+- **Install:** download the APK on the phone from the [latest release](https://github.com/akempster/wattska-android/releases/latest) and open it. When the app
+  starts, enter this server's address (`https://<WATTSKA_HOST>`). Allow *Nearby devices* when it asks.
+- **Or build it yourself:** see [its README](https://github.com/akempster/wattska-android#build).
 - **Change the server:** long-press the app icon → *Change server*. The same dialog appears with *Retry* if the server
   can't be reached.
 - Both certificate options work. For (b), install the root certificate on the phone first, as for Chrome.

@@ -4,6 +4,9 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ## [Unreleased]
 
+### Changed
+- **The Android app has a home of its own (NEU-121):** its [code and downloads](https://github.com/akempster/wattska-android) are on GitHub. It asks for your server's address when you first open it. It also has a new id, so it installs beside the old Neutron or Wattska app instead of updating it. Before you remove the old app, open it once and check that your rides are on the **Rides** page. Then pair your trainer and sensors again in the new one.
+
 ## [0.6.0] - 2026-12-31
 
 Something to race, and a finer, steadier HD picture. What's new, in short:
