@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import {
   coursesAlong,
-  elevationAt,
   exits,
   findClimbs,
+  groundAt,
   legEnds,
   pathPose,
   type Route,
@@ -411,7 +411,7 @@ export function furniture(route: Route, path: RoutePath, chalk = false): THREE.O
     const p = pathPose(route, path, d);
     const rx = -Math.sin(p.heading);
     const rz = Math.cos(p.heading);
-    return { x: p.x + rx * side, z: p.z + rz * side, y: elevationAt(route, d), heading: p.heading };
+    return { x: p.x + rx * side, z: p.z + rz * side, y: groundAt(route, d), heading: p.heading };
   };
   for (let km = 1; km * 1000 < route.lengthM; km++) {
     const p = at(km * 1000, ROAD_W / 2 + 1.2);
@@ -452,7 +452,7 @@ export function furniture(route: Route, path: RoutePath, chalk = false): THREE.O
     const line = acrossRoad(chalk);
     line.position.set(c.x, c.y + LIFT + 0.02, c.z);
     // Lying on the slope, or one edge would sink into the road.
-    line.rotation.set(0, -c.heading, Math.atan((elevationAt(route, l.d + 5) - elevationAt(route, Math.max(0, l.d - 5))) / 10), 'YZX');
+    line.rotation.set(0, -c.heading, Math.atan((groundAt(route, l.d + 5) - groundAt(route, Math.max(0, l.d - 5))) / 10), 'YZX');
     const p = at(l.d, ROAD_W / 2 + 1.2);
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 3, 0.12), postMat);
     post.position.set(p.x, p.y + 1.5, p.z);

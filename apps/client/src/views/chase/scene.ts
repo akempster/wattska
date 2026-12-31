@@ -8,8 +8,8 @@ import { Barriers } from './barriers.ts';
 import { Mist } from './mist.ts';
 import {
   riderLook,
-  elevationAt,
   gradeAt,
+  groundAt,
   type ExploredGrid,
   pathPose,
   routePath,
@@ -692,8 +692,8 @@ export class ChaseScene {
     p.heading += yaw;
     const rx = -Math.sin(p.heading);
     const rz = Math.cos(p.heading);
-    const grade = gradeAt(this.route, d, 8, 0) * Math.cos(yaw);
-    c.group.position.set(p.x + rx * side, elevationAt(this.route, d) + LIFT, p.z + rz * side);
+    const grade = ((groundAt(this.route, d + 4) - groundAt(this.route, d - 4)) / 8) * Math.cos(yaw);
+    c.group.position.set(p.x + rx * side, groundAt(this.route, d) + LIFT, p.z + rz * side);
     c.group.rotation.set(lean, -p.heading - steer, Math.atan(grade));
     return p;
   }
@@ -803,12 +803,12 @@ export class ChaseScene {
     const fz = Math.sin(p.heading);
     const want = new THREE.Vector3(pos.x - fx * 5.5, pos.y + 2.1, pos.z - fz * 5.5);
     const ground = this.ground.height(want.x, want.z).h;
-    want.y = Math.max(want.y, ground + 1.5, elevationAt(this.route, f.d - 5.5) + 1.6);
+    want.y = Math.max(want.y, ground + 1.5, groundAt(this.route, f.d - 5.5) + 1.6);
     const ahead = pathPose(this.route, this.path, f.d + 12);
     // About to turn round: the road ahead is already behind the rider, so look straight on.
     const look = turning || Math.cos(ahead.heading - p.heading) < -0.8
       ? new THREE.Vector3(pos.x + fx * 12, pos.y + 1.3, pos.z + fz * 12)
-      : new THREE.Vector3(ahead.x, elevationAt(this.route, f.d + 12) + 1.3, ahead.z);
+      : new THREE.Vector3(ahead.x, groundAt(this.route, f.d + 12) + 1.3, ahead.z);
     if (!this.camPos || this.camPos.distanceTo(want) > 60) {
       this.camPos = want.clone();
       this.camLook.copy(look);

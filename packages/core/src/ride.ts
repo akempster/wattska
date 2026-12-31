@@ -15,7 +15,7 @@ import { WorldNav, type CourseSection, type TurnRound, type WorldPlace } from '.
 import { addDifficulty, type DifficultyStep } from './difficulty.ts';
 import { GearEstimator } from './gears.ts';
 import type { GhostState, RideSnapshot } from './snapshot.ts';
-import { CORNER_R, courseRoute } from './world.ts';
+import { courseRoute } from './world.ts';
 import { computeStats, type RideStats } from './stats.ts';
 import { guessFtp, stepTarget, workoutAt, workoutDuration, type Workout } from './workout.ts';
 
@@ -417,13 +417,11 @@ export class RideEngine {
     if (!t || Math.abs(t.turn) < 0.35) return null;
     const inside = t.turn < 0 ? LANES[0]! : LANES[LANES.length - 1]!;
     const outside = t.turn < 0 ? LANES[LANES.length - 1]! : LANES[0]!;
-    // Road the rounded corner takes up on each side (see CORNER_R in world.ts).
-    const cut = Math.min(80, CORNER_R * Math.tan(Math.abs(t.turn) / 2));
-    const rel = this.distanceM - t.atD;
-    if (rel < -cut - 120) return null;
-    if (rel < -cut - 5) return outside;
-    if (rel < cut * 0.3) return inside;
-    if (rel < cut + 40) return outside;
+    const d = this.distanceM;
+    if (d < t.fromD - 120) return null;
+    if (d < t.fromD - 5) return outside;
+    if (d < t.fromD + (t.toD - t.fromD) * 0.65) return inside;
+    if (d < t.toD + 40) return outside;
     return null;
   }
 

@@ -10,6 +10,7 @@
 import type { Segment } from './segments.ts';
 import { seededRandom } from './path.ts';
 import type { Route, RoutePoint, RouteTurn } from './route.ts';
+import { SHOP_DOOR_FROM_END_M } from './shops.ts';
 
 export interface WorldNode {
   id: string;
@@ -737,41 +738,98 @@ export function junctionCurves(world: World): JunctionCurve[] {
   return out;
 }
 
+/** Through a junction the rider is drawn at no less than this share of the speed they're riding. */
+const TURN_RATE = 0.9;
+/** The plan never turns the rider back closer to the end of a road than this (m), bar a shop's lane. */
+const SETTLED_BY_M = 45;
+
 /**
- * A leg's path on the ground, with the corners at its ends rounded: half of the
- * curve into it, its own road between the corners, half of the curve out.
+ * A corner as it's ridden. Going round it is shorter than the road to the junction and out again, which
+ * is what the ride counts: 7 m at most junctions, 130 m where two roads nearly double back. Drawn over the
+ * corner alone, the rider would brake hard and then shoot off. So they go round at close to their own
+ * speed, come out ahead of their place on the road, and give that back bit by bit along it.
+ * Nothing moves before the corner, so the way on can still be changed until they reach it.
  */
-function legPath(l: LegLine, before: Corner | null, after: Corner | null): { x: number[]; z: number[]; o: number[] } {
-  const x: number[] = [];
-  const z: number[] = [];
-  /** Distance along the leg's own road that each point stands for (for its height). */
-  const o: number[] = [];
-  const add = (p: { x: number; z: number }, along: number) => {
-    x.push(p.x);
-    z.push(p.z);
-    o.push(along);
-  };
-  if (before) for (let q = CORNER_STEPS / 2; q < CORNER_STEPS; q++) add(onCorner(before, q / CORNER_STEPS), (2 * (q / CORNER_STEPS) - 1) * before.cut);
-  const from = before?.cut ?? 0;
-  const to = l.lengthM - (after?.cut ?? 0);
-  add(pointAt(l, from), from);
-  for (let i = 0; i < l.s.length; i++) if (l.s[i]! > from && l.s[i]! < to) add(l.pts[i]!, l.s[i]!);
-  add(pointAt(l, to), to);
-  if (after) for (let q = 1; q <= CORNER_STEPS / 2; q++) add(onCorner(after, q / CORNER_STEPS), l.lengthM - after.cut + 2 * (q / CORNER_STEPS) * after.cut);
-  return { x, z, o };
+interface Turn extends Corner {
+  /** Length of the curve (m), and how far round each step of it is. */
+  arcM: number;
+  round: number[];
+  /** Metres along the road out where the rider is back in their place. */
+  doneM: number;
+  /** Metres drawn for each metre ridden, from the start of the curve to there. */
+  rate: number;
 }
+
+const turnsOf = new WeakMap<World, Map<string, Turn | null>>();
+
+/** The corner from one leg onto the next, or null if it's (nearly) straight on. */
+function turnOnto(world: World, from: Leg, to: Leg): Turn | null {
+  let known = turnsOf.get(world);
+  if (!known) turnsOf.set(world, (known = new Map()));
+  const key = `${from.road}:${from.reverse}>${to.road}:${to.reverse}`;
+  const had = known.get(key);
+  if (had !== undefined) return had;
+  const c = cornerOf(legLine(world, from), legLine(world, to));
+  if (!c) {
+    known.set(key, null);
+    return null;
+  }
+  const round = [0];
+  for (let q = 1, a = onCorner(c, 0); q <= CORNER_STEPS; q++) {
+    const b = onCorner(c, q / CORNER_STEPS);
+    round.push(round[q - 1]! + Math.hypot(b.x - a.x, b.z - a.z));
+    a = b;
+  }
+  const arcM = round[CORNER_STEPS]!;
+  const easy = (c.cut * (1 + TURN_RATE) - arcM) / (1 - TURN_RATE);
+  const doneM = Math.max(c.cut, Math.min(easy, settledBy(world, to)));
+  const turn: Turn = { ...c, arcM, round, doneM, rate: (arcM + doneM - c.cut) / (c.cut + doneM) };
+  known.set(key, turn);
+  return turn;
+}
+
+/** How far before the end of a leg the longest corner off it begins (m): from there the way on is settled. */
+export function longestCut(world: World, leg: Leg, onto: readonly Leg[] = exits(world, legEnds(world, leg).to)): number {
+  let cut = 0;
+  for (const o of onto) if (o.road !== leg.road) cut = Math.max(cut, cornerOf(legLine(world, leg), legLine(world, o))?.cut ?? 0);
+  return cut;
+}
+
+/** How far along a leg the rider must be back in their place: at a shop's door, or before the next corner whichever way it goes. */
+function settledBy(world: World, leg: Leg): number {
+  const r = roadById(world, leg.road);
+  return r.shop && !leg.reverse ? r.lengthM - SHOP_DOOR_FROM_END_M : r.lengthM - Math.max(SETTLED_BY_M, longestCut(world, leg));
+}
+
+/** Where the rider is on a corner: the ride metres from the junction (before it: negative) at its start and end, as drawn. */
+export function turnSpan(world: World, from: Leg, to: Leg): { fromM: number; toM: number } | null {
+  const t = turnOnto(world, from, to);
+  return t && { fromM: -t.cut, toM: -t.cut + t.arcM / t.rate };
+}
+
+/** How far ahead of their place the rider is drawn, `alongM` down a leg they turned onto from another (m). */
+export function aheadBy(world: World, from: Leg, to: Leg, alongM: number): number {
+  const t = turnOnto(world, from, to);
+  return t && alongM < t.doneM ? Math.max(0, t.cut + t.rate * (alongM + t.cut) - t.arcM - alongM) : 0;
+}
+
+/** Whether a rider drawn `aheadM` ahead of their place, `alongM` down a leg, has room to turn round and get back in it without a rush. */
+export const roomToTurn = (world: World, leg: Leg, alongM: number, aheadM: number): boolean => {
+  const back = { road: leg.road, reverse: !leg.reverse };
+  return aheadM <= 0.35 * (settledBy(world, back) - (roadById(world, leg.road).lengthM - alongM));
+};
 
 /**
  * Lay legs end to end as one Route, resampled every 10 m, with ground
  * positions on each point so 3D views draw it where the roads are.
  *
  * Where one leg turns into the next the corner is rounded (radius CORNER_R).
- * Each leg keeps its own length: a point on the route sits where that far
- * along the road would be, and through a curve the distance is spread along
- * it. So distances along the route (junctions, course sections) are the same
- * as without the curves, and a curve added later (the next leg chosen or
- * planned) changes only the road near it, not where the rider already is. Heights are the
- * road's where each point stands, so the road drawn and ridden agree.
+ * Each leg keeps its own length, so distances along the route (junctions, course
+ * sections) are the same as without the curves. A point on the route sits where
+ * that far along the road would be, except round a corner and a little after it
+ * (see Turn). A curve added later (the next leg chosen or planned) changes only the
+ * road from there on, not where the rider already is. `ele` is the road's own height
+ * at that distance, which the trainer follows; `y` is the ground's where the point is drawn.
  * A loop's start/finish isn't rounded, so it starts under the arch.
  * Legs may be ridden in part (fromM, toM): from where a ride began, or to where it turned round.
  */
@@ -779,8 +837,7 @@ export function legsRoute(world: World, legs: Leg[], id: string, name: string, l
   const lines = legs.map((l) => legLine(world, l));
   const n = lines.length;
   // corners[i]: from leg i into leg i + 1.
-  const corners = lines.map((l, i) => (i + 1 < n && legs[i]!.toM == null ? cornerOf(l, lines[i + 1]!) : null));
-  const paths = lines.map((l, i) => legPath(l, i > 0 ? corners[i - 1]! : null, corners[i]!));
+  const corners = legs.map((l, i) => (i + 1 < n && l.toM == null ? turnOnto(world, l, legs[i + 1]!) : null));
   const starts: number[] = [];
   let total = 0;
   const begins = legs.map((l) => l.fromM ?? 0);
@@ -788,22 +845,48 @@ export function legsRoute(world: World, legs: Leg[], id: string, name: string, l
     starts.push(total);
     total += (legs[k]!.toM ?? l.lengthM) - begins[k]!;
   });
-  let i = 0;
-  let j = 0;
-  const at = (d: number): RoutePoint => {
-    while (i < n - 1 && starts[i + 1]! <= d) {
-      i++;
-      j = 0;
+  /** How far ahead of their place the rider is drawn as a leg begins (behind: negative), after turning round while still ahead, and the metres it takes to lose it. */
+  const lead: { byM: number; overM: number }[] = [];
+  type Spot = { x: number; z: number; ele: number };
+  /** Round a corner and on along the road out, s ride metres past the junction. */
+  const onTurn = (c: Turn, k: number, s: number): Spot & { along?: number } => {
+    const gone = c.rate * (s + c.cut);
+    if (gone >= c.arcM) {
+      const along = c.cut + gone - c.arcM;
+      return { ...pointAt(lines[k + 1]!, along), along };
     }
+    let q = 1;
+    while (c.round[q]! < gone) q++;
+    const f = (q - 1 + (gone - c.round[q - 1]!) / Math.max(1e-9, c.round[q]! - c.round[q - 1]!)) / CORNER_STEPS;
+    // Heights as junctionCurves has them, so the rider is on the road drawn.
+    const ele = f < 0.5 ? pointAt(lines[k]!, lines[k]!.lengthM - c.cut + 2 * f * c.cut).ele : pointAt(lines[k + 1]!, (2 * f - 1) * c.cut).ele;
+    return { ...onCorner(c, f), ele };
+  };
+  /** Where the rider is drawn, s metres along leg k's road; `along` is how far down that road it is. */
+  const spot = (k: number, s: number): Spot & { along?: number } => {
+    const l = lines[k]!;
+    const next = corners[k];
+    if (next && s > l.lengthM - next.cut) return onTurn(next, k, s - l.lengthM);
+    const last = k > 0 ? corners[k - 1] : null;
+    if (last && s < last.doneM) return onTurn(last, k - 1, s);
+    const { byM, overM } = lead[k]!;
+    const along = s + (byM ? byM * Math.max(0, 1 - (s - begins[k]!) / overM) : 0);
+    return { ...pointAt(l, along), along };
+  };
+  legs.forEach((leg, k) => {
+    const before = k > 0 ? legs[k - 1]!.toM : null;
+    const byM = before == null ? 0 : before - (spot(k - 1, before).along ?? before);
+    lead.push({ byM, overM: Math.max(1, Math.min(Math.abs(byM) / (1 - TURN_RATE), settledBy(world, leg) - begins[k]!)) });
+  });
+  let i = 0;
+  const at = (d: number): RoutePoint => {
+    while (i < n - 1 && starts[i + 1]! <= d) i++;
     const l = lines[i]!;
     const s = Math.min(legs[i]!.toM ?? l.lengthM, begins[i]! + d - starts[i]!);
-    const p = paths[i]!;
-    // Placed by distance along the road (o), not stretched over the whole leg: a corner
-    // only bends the road near it, so adding the next leg doesn't move the rider.
-    while (j < p.o.length - 2 && p.o[j + 1]! < s) j++;
-    const f = Math.max(0, Math.min(1, (s - p.o[j]!) / Math.max(1e-9, p.o[j + 1]! - p.o[j]!)));
-    const along = p.o[j]! + (p.o[j + 1]! - p.o[j]!) * f;
-    return { d, ele: +pointAt(l, along).ele.toFixed(2), x: p.x[j]! + (p.x[j + 1]! - p.x[j]!) * f, z: p.z[j]! + (p.z[j + 1]! - p.z[j]!) * f };
+    const p = spot(i, s);
+    const ele = +pointAt(l, s).ele.toFixed(2);
+    const y = +p.ele.toFixed(2);
+    return { d, ele, x: p.x, z: p.z, ...(y !== ele ? { y } : {}) };
   };
   // A loop's last point is its first again: leave it off so the route wraps.
   const count = loop ? Math.max(2, Math.round(total / SPACING)) : Math.max(2, Math.floor(total / SPACING) + 1);
@@ -814,11 +897,10 @@ export function legsRoute(world: World, legs: Leg[], id: string, name: string, l
   legs.forEach((leg, k) => {
     if (leg.toM == null) return;
     i = k;
-    j = 0;
     const d = starts[k]! + leg.toM - begins[k]!;
     const before = at(d - 1);
     const p = at(d - 1e-6);
-    turns.push({ d, ele: p.ele, x: p.x!, z: p.z!, heading: Math.atan2(p.z! - before.z!, p.x! - before.x!) });
+    turns.push({ d, ele: p.ele, ...(p.y != null ? { y: p.y } : {}), x: p.x!, z: p.z!, heading: Math.atan2(p.z! - before.z!, p.x! - before.x!) });
   });
   return {
     id,
