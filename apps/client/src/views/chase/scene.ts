@@ -48,8 +48,7 @@ import {
   disposeTree,
   furniture,
   junctions,
-  POST_AHEAD_M,
-  POST_BEHIND_M,
+  postShows,
   textSprite,
   type Trees,
   trees,
@@ -759,11 +758,10 @@ export class ChaseScene {
     const pos = this.rider.group.position;
     this.mist?.rideTo(f.d, (d) => pathPose(this.route, this.path, d));
 
-    if (this.route.world)
-      for (const o of this.furniture.children) {
-        const ahead = (o.userData.atD as number | undefined ?? f.d) - f.d;
-        o.visible = ahead < POST_AHEAD_M && ahead > -POST_BEHIND_M;
-      }
+    for (const o of this.furniture.children) {
+      const atD = o.userData.atD as number | undefined;
+      if (atD != null) o.visible = postShows(this.route, atD, f.d);
+    }
 
     const seen = new Set<string>();
     f.ghosts.forEach((g, i) => {

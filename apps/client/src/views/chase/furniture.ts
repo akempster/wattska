@@ -10,6 +10,7 @@ import {
   type Route,
   type RoutePath,
   seededRandom,
+  turnsAround,
   type World,
 } from '@wattska/core';
 import { rising, shadeByHeight } from './shade.ts';
@@ -399,11 +400,27 @@ function chalkTexture(): THREE.Texture {
   return t;
 }
 
-/** Roadside furniture: km boards, a start/finish arch, flags at climb summits. */
 /** Posts and flags show from this far ahead (m): less than a lap of a ring road, so the next lap's don't show on this one. */
 export const POST_AHEAD_M = 1200;
 export const POST_BEHIND_M = 100;
 
+/**
+ * Whether a post or flag `atD` along the ride shows from d. Never one from the other side of where the rider
+ * turns round: that's the same road, so the way back's would stand among the way out's, out of order.
+ */
+export function postShows(route: Route, atD: number, d: number): boolean {
+  if (route.turnsBackAtM != null) {
+    // Out and back along one road, over and over: all of this way's.
+    const back = (x: number) => ((x % route.lengthM) + route.lengthM) % route.lengthM >= route.turnsBackAtM!;
+    return back(atD) === back(d);
+  }
+  if (!route.world) return true;
+  if (atD - d >= POST_AHEAD_M || d - atD >= POST_BEHIND_M) return false;
+  const { last, next } = turnsAround(route, d);
+  return (!last || atD >= last.d) && (!next || atD <= next.d);
+}
+
+/** Roadside furniture: km boards, a start/finish arch, flags at climb summits. */
 export function furniture(route: Route, path: RoutePath, chalk = false): THREE.Object3D {
   const group = new THREE.Group();
   const postMat = new THREE.MeshLambertMaterial({ color: '#dddddd' });
