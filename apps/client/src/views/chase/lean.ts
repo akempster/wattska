@@ -10,7 +10,7 @@ export const MAX_LEAN = 0.6;
 /** Bends are measured over this much road either side (m): road points are 10 m apart, so less would twitch. */
 const HALF_M = 6;
 /** More turn than this across that stretch isn't a bend: it's where the rider turned round. */
-const NOT_A_BEND = 1.2;
+const NOT_A_BEND = 2;
 /** Most of the sideways push taken from moving across the road (m/s²). */
 const MAX_ACROSS = 1.2;
 /** How quickly the lean follows (1/s); the road is read that much further ahead to make up for it. */

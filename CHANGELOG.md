@@ -4,6 +4,9 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ## [Unreleased]
 
+### Fixed
+- **No more braking through junctions ([issue 7](https://github.com/akempster/wattska/issues/7)):** in the 3D view and on the map, the rider goes round every junction at close to the speed shown. Before, they slowed down in the corner, to a sixth of their speed at the sharpest one, then shot off. Your distances, times and ghosts are worked out as before. Your choice of road now closes just before the corner begins, at most 90 m before the junction, and after a few sharp corners you ride on a little further before you can turn round.
+
 ## [0.6.1] - 2026-12-31
 
 The Android app now has its own place on GitHub, and the instructions point to it. Nothing else has changed, so there's no need to update your server for this.

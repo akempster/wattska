@@ -18,7 +18,7 @@ function worstPokeThrough(route: Route): { m: number; at: number } {
     const h = Math.atan2(path.z[b]! - path.z[a]!, path.x[b]! - path.x[a]!);
     const rx = -Math.sin(h);
     const rz = Math.cos(h);
-    const road = route.points[i]!.ele + LIFT;
+    const road = (route.points[i]!.y ?? route.points[i]!.ele) + LIFT;
     for (const off of [-ROAD_W / 2, -1.2, 0, 1.2, ROAD_W / 2]) {
       const y = below(path.x[i]! + rx * off, path.z[i]! + rz * off);
       if (y !== null && y - road > worst.m) worst = { m: y - road, at: route.points[i]!.d };

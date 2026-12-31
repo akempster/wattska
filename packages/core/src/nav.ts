@@ -20,7 +20,7 @@ import { placeOnCutRoad } from './olddata.ts';
 import type { Route } from './route.ts';
 import { SHOP_NOTICE_M, SHOP_STOP_M, shopAlong, worldShops, type Shop, type ShopAhead } from './shops.ts';
 import { segmentsAlong } from './segments.ts';
-import { courseDirection, coursesAlong, exits, freeRideId, homeWorld, legEnds, legLength, legToward, legHeading, legsRoute, worldById, type Course, type Leg, type World } from './world.ts';
+import { courseDirection, coursesAlong, exits, freeRideId, homeWorld, legEnds, legLength, legToward, legHeading, legsRoute, longestCut, aheadBy, roomToTurn, turnSpan, worldById, type Course, type Leg, type World } from './world.ts';
 
 /** Where a free ride stopped, so the next one can carry on from there. */
 export interface WorldPlace {
@@ -36,8 +36,11 @@ export interface WorldPlace {
   rideId?: string;
 }
 
-/** A place this close to the end of its road is moved back, so the junction's choice is still ahead. */
+/** A place this close to the end of its road, or to the corner off it, is moved back, so the junction's choice is still ahead. */
 const PLACE_END_M = 30;
+const PLACE_CORNER_M = 20;
+/** The way on is settled this far before its corner (m): a step of the ride road, so the rider isn't on it. */
+const SETTLE_M = 10;
 
 /** Check and tidy a stored or received place. Null if it isn't one, or its world or road isn't known here. */
 export function normalisePlace(raw: unknown): WorldPlace | null {
@@ -53,7 +56,7 @@ export function normalisePlace(raw: unknown): WorldPlace | null {
     v: 2,
     world: w.id,
     leg,
-    alongM: Math.round(Math.max(0, Math.min(alongM, legLength(w, leg) - PLACE_END_M))),
+    alongM: Math.round(Math.max(0, Math.min(alongM, legLength(w, leg) - Math.max(PLACE_END_M, longestCut(w, leg) + PLACE_CORNER_M)))),
     at: Math.max(0, p.at),
     ...(typeof p.rideId === 'string' && p.rideId.length <= 100 ? { rideId: p.rideId } : {}),
   };
@@ -287,16 +290,17 @@ export class WorldNav {
     return this.legs;
   }
 
-  /** The nearest place within `withinM` of d where the ride road turns from one road onto another, and how sharply (radians, negative left). */
-  turnNear(d: number, withinM: number): { atD: number; turn: number } | null {
-    let best: { atD: number; turn: number } | null = null;
+  /** The nearest place within `withinM` of d where the ride road turns from one road onto another, how sharply (radians, negative left), and the ride distances its corner starts and ends at. */
+  turnNear(d: number, withinM: number): { atD: number; turn: number; fromD: number; toD: number } | null {
+    let best: { atD: number; turn: number; fromD: number; toD: number } | null = null;
     for (let i = 1; i < this.legs.length; i++) {
       if (this.legs[i - 1]!.toM != null) continue; // turned round, not onto another road
       const atD = this.legs[i]!.startD;
       if (Math.abs(atD - d) > withinM || (best && Math.abs(best.atD - d) <= Math.abs(atD - d))) continue;
       let turn = legHeading(this.world, this.legs[i]!) - legHeading(this.world, this.legs[i - 1]!, true);
       turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-      best = { atD, turn };
+      const span = turnSpan(this.world, this.legs[i - 1]!, this.legs[i]!);
+      best = { atD, turn, fromD: atD + (span?.fromM ?? 0), toD: atD + (span?.toM ?? 0) };
     }
     return best;
   }
@@ -477,7 +481,7 @@ export class WorldNav {
     return this.world.roads.filter((r) => !a.isOpen(r.id) && !this.onRoad(this.legs, r.id)).map((r) => r.id);
   }
 
-  /** The next junction ahead of d, if within the notice distance and it has a real choice. */
+  /** The next junction ahead of d, if within the notice distance, it has a real choice and the rider hasn't reached its corner. */
   junction(d: number): Junction | null {
     const k = this.legAt(d);
     const leg = this.legs[k]!;
@@ -485,6 +489,9 @@ export class WorldNav {
     if (atD - d > JUNCTION_NOTICE_M) return null;
     const options = this.options(leg, this.cameIn(leg, this.legs.slice(0, k + 1)));
     if (options.length < 2) return null;
+    // Where the first of the corners begins the way on is settled: another would put the rider somewhere else.
+    const ways = options.filter((o) => !o.turnBack && !(o.locked && !o.locked.afford)).map((o) => o.leg);
+    if (d > atD - longestCut(this.world, leg, ways) - SETTLE_M) return null;
     const next = this.legs[k + 1] ?? this.defaultNext(leg, this.legs).leg;
     const choice = Math.max(0, options.findIndex((o) => sameLeg(o.leg, next)));
     const node = legEnds(this.world, leg).to;
@@ -544,7 +551,10 @@ export class WorldNav {
     if (k > 0 && this.legs[k - 1]!.toM != null && ridden < 1) return 'ok'; // not moved since: turn back again
     if (ridden < TURN_APART_M && (k === 0 || this.legs[k - 1]!.toM != null)) return 'soon';
     const along = l.beginM + ridden;
-    return along < TURN_CLEAR_M || legLength(this.world, l) - along < TURN_CLEAR_M ? 'junction' : 'ok';
+    if (along < TURN_CLEAR_M || legLength(this.world, l) - along < TURN_CLEAR_M) return 'junction';
+    // Just after a sharp corner the rider is drawn ahead of their place, and needs room to get back in it.
+    const from = k > 0 && this.legs[k - 1]!.toM == null ? this.legs[k - 1]! : null;
+    return from && !roomToTurn(this.world, l, along, aheadBy(this.world, from, l, along)) ? 'junction' : 'ok';
   }
 
   /** Leaving a shop: turn round at its door, so the rider sets off facing back up the lane. */

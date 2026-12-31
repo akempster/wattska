@@ -15,6 +15,8 @@ export interface RoutePoint {
   /** Ground position (m, x east, z south) on routes laid out in a world. */
   x?: number;
   z?: number;
+  /** Height of the ground there (m), where that isn't `ele`: just after a junction (see legsRoute). */
+  y?: number;
 }
 
 export interface Route {
@@ -48,6 +50,7 @@ export interface Route {
 export interface RouteTurn {
   d: number;
   ele: number;
+  y?: number;
   x: number;
   z: number;
   /** Direction of travel on the way in (radians); on the way out it is the opposite. */
@@ -104,20 +107,27 @@ function sampleIndex(route: Route, d: number): [number, number, number] {
   return [i, i + 1, x - i];
 }
 
-export function elevationAt(route: Route, d: number): number {
+type Height = (p: { ele: number; y?: number }) => number;
+
+function heightAlong(route: Route, d: number, of: Height): number {
   if (route.turns?.length) {
     // Between a turn and the road point next to it, not across the turn.
     const { last, next } = turnsAround(route, d);
     const k = Math.floor(d / route.spacingM);
     const a = last && last.d > k * route.spacingM ? last : route.points[k];
     const b = next && next.d < (k + 1) * route.spacingM ? next : route.points[k + 1];
-    if (a && b && (a === last || b === next)) return a.ele + (b.ele - a.ele) * Math.max(0, Math.min(1, (d - a.d) / Math.max(1e-6, b.d - a.d)));
+    if (a && b && (a === last || b === next)) return of(a) + (of(b) - of(a)) * Math.max(0, Math.min(1, (d - a.d) / Math.max(1e-6, b.d - a.d)));
   }
   const [i, j, f] = sampleIndex(route, d);
-  const a = route.points[i]!.ele;
-  const b = route.points[j]!.ele;
+  const a = of(route.points[i]!);
+  const b = of(route.points[j]!);
   return a + (b - a) * f;
 }
+
+export const elevationAt = (route: Route, d: number): number => heightAlong(route, d, (p) => p.ele);
+
+/** Height of the ground where the rider is drawn at distance d: `elevationAt`, but for just after a junction. For 3D views only. */
+export const groundAt = (route: Route, d: number): number => heightAlong(route, d, (p) => p.y ?? p.ele);
 
 export function positionAt(route: Route, d: number): { lat: number; lon: number } | null {
   if (!route.geo) return null;

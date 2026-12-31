@@ -159,8 +159,17 @@ flattest, straightest part of a road, both ways.
   up; nothing jumps.
 - **At a junction:** from 400 m out, a callout shows the ways on ("← Climb to the pass · ↑ Valley loop ·
   → River road") with your choice highlighted. Left/Right change the choice there instead of the lane,
-  and the rider drifts to that side. The default is to stay on your course. Passing the node commits it,
-  and the way ahead is re-planned.
+  and the rider drifts to that side. The default is to stay on your course. The choice closes 10 m before the
+  first of the corners begins (12 to 90 m before the node), because from there each way on puts the rider
+  somewhere else. Passing the node commits it, and the way ahead is re-planned.
+- **Round a corner:** the rounded corner is shorter than the road to the node and out again, which is what the
+  ride counts: 7 m at most junctions, 130 m where two roads nearly double back. Distances stay as they are, so
+  saved sections and ghosts still fit. The rider is drawn round the corner at close to their own speed, comes out
+  ahead of their place on the road, and loses that over the road after it, at about nine tenths of their speed
+  (`turnOnto` in `world.ts`). They're back in place by a shop's door and before the next corner. `elevationAt` is the
+  road's own height at that distance, for the trainer and the profile; `groundAt` is the ground's where the rider is drawn, for 3D.
+  Turning round has to wait a little longer after the sharpest corners. `corners.test.ts` tries every way through
+  every junction.
 - **On or off course:** you're on a course while the roads you take match its legs in order. Leaving it
   ends that section. Joining any course's legs in the same direction starts a section on that course,
   from that point of it. Off course, straight on is the default at each junction.
