@@ -16,6 +16,7 @@ import { FineCyclist } from './cyclist.ts';
 import { Finish } from './finish.ts';
 import { hedgeHeart, hedgePiece, stoneMaterial } from './hedge.ts';
 import { surroundings } from './kit.ts';
+import { driftClouds, lightLand, lightsOut, sunnier } from './light.ts';
 import { FineGrain, type GrassOptions, Meadow } from './land.ts';
 import { leafSpray } from './leaves.ts';
 import { foliage, sway, Woods } from './woods.ts';
@@ -37,6 +38,8 @@ export class Fine {
   private readonly pools = new Map<string, THREE.MeshBasicMaterial>();
   private readonly poolGeo = new THREE.CircleGeometry(1.7, 32).rotateX(-Math.PI / 2);
   private poolMap: THREE.Texture | null = null;
+  private blown = 0;
+  private lastT = 0;
 
   /** Trees in place of the other levels' (their standing places, and the world's planted ones). */
   plant(spots: TreeSpot[], landmarks: Landmark[], g: Ground): Woods {
@@ -83,7 +86,12 @@ export class Fine {
     return this.bike;
   }
 
+  /** The look as this level lights it. */
+  readonly light = sunnier;
+
   sky(l: SkyLook, sun: THREE.Vector3): void {
+    lightLand(l, sun, this.grain.noise);
+    this.finish.sky(l, sun);
     this.clouds.look(l, sun);
     this.grain.wet.value = l.rain;
     glass.uSkyAt.value.set(l.skyMid);
@@ -102,7 +110,11 @@ export class Fine {
     sway.uSway.value = wind;
     this.woods?.see(cam.x, cam.z);
     this.meadow?.update(cam.x, cam.z);
-    this.clouds.update(cam, t, wind);
+    // Added up as it goes: a change of wind then changes how fast the clouds move, not where they are.
+    this.blown += Math.max(0, t - this.lastT) * Math.min(1.5, wind);
+    this.lastT = t;
+    this.clouds.update(cam, this.blown);
+    driftClouds(this.blown);
   }
 
   /** Make a ghost rider shine, and light up the road under it. */
@@ -137,6 +149,7 @@ export class Fine {
   }
 
   dispose(): void {
+    lightsOut(this.grain.noise);
     this.woods?.dispose();
     this.meadow?.dispose();
     this.clouds.dispose();

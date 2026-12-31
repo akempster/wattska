@@ -642,6 +642,7 @@ export class ChaseScene {
 
   /** Time of day and weather: sun, light, sky, haze, the far hills' colouring, and rain. */
   private applySky(l: SkyLook, hills = true): void {
+    if (this.fine) l = this.fine.light(l);
     this.look = l;
     sunDirection(l.sunElevDeg, l.sunAzDeg, this.sunDir);
     this.sun.color.set(l.sunColour);
