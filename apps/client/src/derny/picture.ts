@@ -23,6 +23,15 @@ export function drawSize(s: Size): Size {
 /** Whether these are the same shape, give or take a rounded pixel: the canvas may have more or fewer pixels than asked for. */
 export const sameShape = (a: Size, b: Size): boolean => Math.abs((a.w / a.h) / (b.w / b.h) - 1) < 0.02;
 
+/**
+ * The angle of view (degrees, top to bottom) that leaves `fovDeg` in sight once a video is cropped to fill a box
+ * of another shape. Both shapes are width / height.
+ */
+export function fovThroughBox(fovDeg: number, video: number, box: number): number {
+  const left = Math.min(1, video / box); // how much of its height is still seen
+  return (Math.atan(Math.tan((fovDeg * Math.PI) / 360) / left) * 360) / Math.PI;
+}
+
 /** Video starts blurred while the sender feels out the network. A home network is quick, so start (and stay) high. Kbit/s. */
 export function quickStart(sdp: string, startKbps: number, leastKbps: number): string {
   const h264 = new Set([...sdp.matchAll(/^a=rtpmap:(\d+) H264\//gm)].map((m) => m[1]!));

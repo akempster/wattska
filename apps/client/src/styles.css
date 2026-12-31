@@ -1529,6 +1529,23 @@ fieldset.ghosts input.watts {
   min-height: 0;
   display: block;
 }
+.turntable.theirs {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #12171e;
+}
+.turntable.theirs > video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.turntable.theirs > .hint {
+  position: absolute;
+  inset: auto 0 45%;
+}
 .shop-stock {
   overflow-y: auto;
   padding: 8px 14px 20px;
@@ -1770,6 +1787,12 @@ fieldset.ghosts input.watts {
 .derny-page > .draws .chase-strip,
 .derny-page > .draws .chase-q {
   display: none;
+}
+.derny-page > .draws > .shop-table {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 .derny-page > .says {
   position: absolute;
