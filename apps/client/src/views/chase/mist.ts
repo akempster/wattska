@@ -23,9 +23,12 @@ const uniforms = {
   uMistOn: { value: 0 },
 };
 
+/** What the fine level adds to every material (empty for the others). */
+export const moreUniforms: Record<string, THREE.IUniform> = {};
+
 /** Give a material's shader the mist's values, and the shadows'. Needed only where a material sets its own onBeforeCompile. */
 export function addMist(sh: { uniforms: Record<string, THREE.IUniform> }): void {
-  Object.assign(sh.uniforms, uniforms, shadowUniforms);
+  Object.assign(sh.uniforms, uniforms, shadowUniforms, moreUniforms);
 }
 THREE.Material.prototype.onBeforeCompile = addMist;
 

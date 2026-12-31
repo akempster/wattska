@@ -91,6 +91,9 @@ export function foliage(map: THREE.Texture, o: { from?: number; fadeIn?: number;
 		// Sun coming through the leaves.
 		vec3 l = directionalLights[ 0 ].direction;
 		float through = pow( max( dot( - geometryViewDir, l ), 0.0 ), 3.0 ) * 0.5 + 0.1;
+		#ifdef USE_FOG
+		through *= pastClouds(); // see light.ts
+		#endif
 		reflectedLight.directDiffuse += directionalLights[ 0 ].color * BRDF_Lambert( material.diffuseColor * vec3( 1.15, 1.1, 0.5 ) ) * through;
 	}
 	#endif`,

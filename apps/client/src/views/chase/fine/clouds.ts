@@ -78,9 +78,10 @@ void main() {
     (u.uSun!.value as THREE.Vector3).copy(sun);
   }
 
-  update(at: THREE.Vector3, t: number, wind: number): void {
+  /** `blown`: how long the wind has blown, counted in seconds of a plain breeze. */
+  update(at: THREE.Vector3, blown: number): void {
     this.dome.position.copy(at);
-    (this.dome.material.uniforms.uAt!.value as THREE.Vector2).set(-WIND_DIR.x, -WIND_DIR.z).multiplyScalar(t * 0.012 * Math.min(1.5, wind));
+    (this.dome.material.uniforms.uAt!.value as THREE.Vector2).set(-WIND_DIR.x, -WIND_DIR.z).multiplyScalar(blown * 0.012);
   }
 
   dispose(): void {

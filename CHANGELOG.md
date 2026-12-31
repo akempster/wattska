@@ -11,6 +11,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - **A free ride starts from the bike shop you pick:** if you picked the shop that was already ticked before the app had found where you last stopped, the ride started from there instead.
 
 ### Changed
+- **Better light in HD:** at Grand Tour quality the sun is stronger and shade is darker and cooler, so shadows stand out. Shadows of clouds drift over the fields, light streams past trees when you ride towards the sun, and the haze glows on that side. Clouds no longer jump when the wind changes. Cloudy skies and the other quality levels look as before.
 - **Newer versions of six libraries:** Fastify, MQTT.js, Preact Signals, and three used only for development and tests.
 - **The app is built with Vite 8:** its files are slightly smaller. Nothing you see changes.
 - **The 3D view uses three.js 0.188** (it was 0.181), with our soft shadows carried over by hand. It looks the same and is as quick to draw.
