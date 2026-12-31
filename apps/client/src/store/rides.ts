@@ -76,11 +76,11 @@ let rideAccess: RoadAccess | null = null;
 let earner: RideEarner | null = null;
 let earnCheckedAt = 0;
 
-/** Credit Gels earned on the ride so far: at the end of a lap or a stretch of a course, and a first time round at once. */
+/** Credit Gels earned on the ride so far: at each junction and the end of a lap, and a first time round at once. */
 function earnOnRide(eng: RideEngine, real: number): void {
   if (!earner || !eng.nav || eng.test || eng.state === 'ready' || real - earnCheckedAt < 1000) return;
   earnCheckedAt = real;
-  const a = earner.update({ sections: eng.nav.sections(eng.distanceM), distanceM: eng.distanceM, ascentM: eng.ascentM, laps: eng.lapsDone });
+  const a = earner.update({ sections: eng.nav.sections(eng.distanceM), distanceM: eng.distanceM, ascentM: eng.ascentM, leg: eng.nav.legAt(eng.distanceM), laps: eng.lapsDone });
   if (!a) return;
   rideAccess?.earn(a.total);
   rideGels.value = { earned: rideGels.value.earned + a.total, award: { ...a, at: Date.now() } };
