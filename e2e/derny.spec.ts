@@ -111,7 +111,7 @@ test('in a bike shop the other computer draws the turntable too, and this one ta
   await page.goto('/#ride');
   await page.getByRole('button', { name: 'Use simulator' }).click();
   await page.getByRole('combobox').first().selectOption('free-neutron-valley');
-  await page.getByLabel('Village Cycles').check();
+  await page.getByLabel('Village Cycles').click();
   await page.getByRole('button', { name: 'Go to start line' }).click();
   const to3d = page.getByRole('button', { name: '3D', exact: true });
   if (await to3d.count()) await to3d.click();

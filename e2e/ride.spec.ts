@@ -124,13 +124,27 @@ test('a free ride carries on from where the last one stopped', async ({ page, re
   expect(place.at).toBeGreaterThan(at);
 });
 
+test('a bike shop picked before the last place is known stays picked', async ({ page, request }) => {
+  const last = { world: 'neutron-valley', leg: { road: 'willow-lane', reverse: false }, alongM: 2300, at: Date.now() };
+  expect((await request.put('/api/world-state', { data: last })).ok()).toBe(true);
+  let answer = () => {};
+  const held = new Promise<void>((go) => (answer = go));
+  await page.route('**/api/world-state', async (r) => (await held, await r.continue()));
+  await page.goto('/#ride');
+  await page.getByRole('combobox').first().selectOption('free-neutron-valley');
+  await page.getByLabel('Village Cycles').click();
+  answer();
+  await expect(page.getByLabel('Where you stopped')).toBeVisible();
+  await expect(page.getByLabel('Village Cycles')).toBeChecked();
+});
+
 test('a free ride from a bike shop: stop, go in, change helmet, ride on', async ({ page, request }) => {
   const { profile } = await (await request.get('/api/profile')).json();
   await request.put('/api/profile', { data: { ...profile, look: undefined } });
   await page.goto('/#ride');
   await page.getByRole('button', { name: 'Use simulator' }).click();
   await page.getByRole('combobox').first().selectOption('free-neutron-valley');
-  await page.getByLabel('Village Cycles').check();
+  await page.getByLabel('Village Cycles').click();
   await page.getByRole('button', { name: 'Go to start line' }).click();
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const shop = page.getByRole('dialog', { name: 'Village Cycles' });

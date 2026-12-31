@@ -17,7 +17,7 @@ test('locked roads: one course to start with, barred ways at junctions, and a se
   // From the village shop, the way into Mill lane is shut... but the simulator may open it, for free, for this ride.
   await route.selectOption('free-neutron-valley');
   await expect(page.getByLabel('Harbour Wheels')).toBeDisabled();
-  await page.getByLabel('Village Cycles').check();
+  await page.getByLabel('Village Cycles').click();
   await go.click();
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const ways = page.locator('.junction-callout');
@@ -68,7 +68,7 @@ test("a road bought with the ride's own Gels waits for the ride, even if the app
   await page.goto('/#ride');
   await page.getByRole('button', { name: 'Use simulator' }).click();
   await page.getByRole('combobox').first().selectOption('free-neutron-valley');
-  await page.getByLabel('Village Cycles').check();
+  await page.getByLabel('Village Cycles').click();
   await page.getByRole('button', { name: 'Go to start line' }).click();
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const on = page.locator('.junction-callout .way.on');
