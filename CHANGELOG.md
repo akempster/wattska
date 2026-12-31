@@ -9,6 +9,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ### Changed
 - **Newer versions of six libraries:** Fastify, MQTT.js, Preact Signals, and three used only for development and tests.
+- **The app is built with Vite 8:** its files are slightly smaller. Nothing you see changes.
 
 ## [0.6.1] - 2026-12-31
 
