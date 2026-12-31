@@ -59,7 +59,13 @@ test('a heart-rate cap on a ramp test: warned first, off for one test if you say
   const rideTest = async () => {
     await page.getByRole('button', { name: 'Go to start line' }).click();
     await page.getByRole('button', { name: 'Start', exact: true }).click();
-    await page.waitForTimeout(12_000);
+    // Long enough to count, and over the cap: how soon the heart rate gets there depends on the computer.
+    const ridden = () =>
+      page.evaluate(async (at) => {
+        const s = ((await import(at)) as typeof import('../apps/client/src/store.ts')).snap.value;
+        return !!s && s.movingMs > 10_000 && (s.heartRateBpm ?? 0) > 85;
+      }, '/src/store.ts');
+    await expect.poll(ridden, { timeout: 60_000 }).toBe(true);
   };
   const end = async () => {
     await page.getByRole('button', { name: 'End' }).click();

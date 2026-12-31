@@ -26,8 +26,8 @@ test('locked roads: one course to start with, barred ways at junctions, and a se
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
   await expect(ways.locator('.way.on')).toContainText('Unlocks for');
-  await page.getByRole('button', { name: '10×' }).click();
-  await expect(page.getByText('Mill lane unlocked')).toBeVisible({ timeout: 20_000 });
+  // Looked for from before the click: it's only up for a few seconds.
+  await Promise.all([expect(page.getByText('Mill lane unlocked')).toBeVisible({ timeout: 45_000 }), page.getByRole('button', { name: '10×' }).click()]);
   const { unlocked, spent } = await (await request.get('/api/exploration')).json();
   expect({ unlocked, spent }).toEqual({ unlocked: [], spent: 0 });
   await page.getByRole('button', { name: 'End' }).click();
