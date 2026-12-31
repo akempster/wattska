@@ -81,3 +81,5 @@ A computer that draws the 3D view for other screens ([derny.md](derny.md)). The 
 | `POST /api/derny/signal` | `{from, to, data}`. A screen's always go to the derny. `204`, `400` if it isn't a signal, `404` if nobody's there |
 
 The `data` (`Say` in `apps/client/src/derny/signal.ts`): a screen asks with its size in pixels, the derny offers, the screen answers. When the picture changes size (a phone is turned) it offers again. The offer and the answer carry all their addresses, so nothing follows them.
+
+In a bike shop, a screen sends `{shop: {look, shape}, m}`, again whenever the look changes, and `{shop: null, m}` on leaving. The derny swaps that screen's video over to a turntable, or back to the road, and says `{shown: m}`. Other screens keep the road. Without that answer the screen says it again, then draws the shop itself, or asks for a new video if it's the road that hasn't come back.

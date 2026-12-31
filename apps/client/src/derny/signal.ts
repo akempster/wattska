@@ -1,12 +1,25 @@
 /** What a screen and the derny say to each other, through the server, to set the video up. */
+import type { RiderLook } from '@wattska/core';
 import { riderUrl } from '../api.ts';
 import type { Size } from './picture.ts';
 
+/** In a bike shop: what the rider has on, and the shape (width / height) of the box it's shown in. */
+export interface ShopAsk {
+  look: RiderLook;
+  shape: number;
+}
+
 /**
+ * In a bike shop a screen asks for the rider on a turntable in place of the road (`shop`), again whenever
+ * the look changes, and with null for the road back. `m` numbers those: the derny says `shown` once that
+ * is what the video has, and an older one arriving late is ignored.
+ *
  * `n` numbers a screen's requests, so a late answer to an old one is ignored. One request can bring
  * more than one offer (a new one when the picture changes size): `k` numbers those, and comes back with the answer.
  */
 export type Say =
+  | { shop: ShopAsk | null; m: number }
+  | { shown: number }
   | { ask: Size; n: number }
   | { size: Size }
   | { bye: true }

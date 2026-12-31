@@ -6,6 +6,8 @@
 import { signal, useSignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import { atShop, DEFAULT_JERSEY_COLOUR, lookItem, LOOKS, riderLook, type LookItem, type LookSlot, type RiderLook, type RideSnapshot } from '@wattska/core';
+import { useFollow } from '../derny/DernyView.tsx';
+import type { Follow } from '../derny/follow.ts';
 import { careerLevel, leaveShop, log, profile, profileIsDefault, refreshLevel, rideLevel, saveProfile } from '../store.ts';
 import type { Turntable as TurntableScene } from './chase/turntable.ts';
 
@@ -35,6 +37,66 @@ export function useShopDoor(s: RideSnapshot | null): void {
     }
   }, [here, moving]);
   useEffect(() => () => void (shopOpen.value = false), []);
+}
+
+/** Wait this long for the derny's turntable, or for it to catch up with a new look, before drawing it here (ms). */
+const PATIENCE_MS = 4000;
+
+/** The rider on a turntable: drawn by the derny while its picture is coming, else here. */
+function Preview({ look }: { look: RiderLook }) {
+  const follow = useFollow();
+  /** Only if its picture was already coming: nobody is kept waiting for one to start. */
+  const ask = useSignal(!!follow?.coming);
+  useEffect(() => {
+    if (!follow || !ask.value) return;
+    const id = setInterval(() => {
+      if (!follow.coming || follow.shopOwedMs > PATIENCE_MS) ask.value = false;
+    }, 250);
+    return () => {
+      clearInterval(id);
+      follow.shop(null);
+    };
+  }, [follow, ask.value]);
+  return follow && ask.value ? <TheirTable follow={follow} look={look} /> : <Turntable look={look} />;
+}
+
+function TheirTable({ follow, look }: { follow: Follow; look: RiderLook }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const key = JSON.stringify(look);
+  /** The shape of the box, to the nearest twentieth: enough for the rider to fill it. */
+  const shape = useSignal(0);
+  useEffect(() => {
+    const v = ref.current!;
+    const measure = () => void (shape.value = Math.round((v.clientWidth / Math.max(1, v.clientHeight)) * 20) / 20);
+    const sized = new ResizeObserver(measure);
+    sized.observe(v);
+    measure();
+    // The road's own video is out of sight behind the shop, where a browser may stop showing it frames.
+    let gone = false;
+    v.requestVideoFrameCallback(function onFrame() {
+      if (gone) return;
+      follow.frame();
+      v.requestVideoFrameCallback(onFrame);
+    });
+    const stop = follow.stream.subscribe((s) => {
+      v.srcObject = s;
+      if (s) void v.play().catch(() => {});
+    });
+    return () => {
+      gone = true;
+      sized.disconnect();
+      stop();
+    };
+  }, [follow]);
+  useEffect(() => {
+    if (shape.value) follow.shop({ look, shape: shape.value });
+  }, [follow, key, shape.value]);
+  return (
+    <div class="turntable theirs">
+      <video ref={ref} muted playsInline autoPlay disablePictureInPicture style={{ opacity: follow.inShop.value ? 1 : 0 }} />
+      {!follow.inShop.value && <p class="hint">Getting the picture…</p>}
+    </div>
+  );
 }
 
 function Turntable({ look }: { look: RiderLook }) {
@@ -104,7 +166,7 @@ export function ShopScreen({ name }: { name: string }) {
       </header>
       <div class="shop-body">
         <div class="shop-look">
-          <Turntable look={shown} />
+          <Preview look={shown} />
           <p class="hint" role="status">
             {t ? `Trying on: ${t.item.name} (${LOOKS.find((s) => s.id === t.slot)!.name.toLowerCase()}). Unlocks at level ${t.item.level}.` : 'Looks only: nothing here changes your speed.'}
           </p>

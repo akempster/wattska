@@ -57,6 +57,8 @@ WantedBy=graphical-session.target
 
 The `#derny` page follows the [live ride](protocol.md#live-relay) as the Watch page does, draws it on a canvas, and offers that to each screen over WebRTC. The server passes on the few messages that set it up ([protocol.md](protocol.md#derny)). The picture is never larger than 1920×1080's worth of pixels: above that, even a fast graphics card's encoder falls below 60 fps.
 
+While you're in a bike shop it draws you on the turntable as well, and sends that to your screen in place of the road.
+
 ## If the picture breaks up
 
 While you ride in HD, the bike's screen notes how the picture is arriving every 5 seconds, in the trace that's saved with the ride (under **Devices → Trace recorder**, on unless you turned it off). Look for the `hd` lines: frames received, decoded and shown, the longest wait for one, freezes, packets lost, and the time to the other computer and back.

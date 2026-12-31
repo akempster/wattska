@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ASK_AGAIN_MS, ASK_AT_MOST_MS, Asking, LOST_MS } from '../src/derny/asking.ts';
 import { arrived, healthLine } from '../src/derny/health.ts';
-import { drawSize, quickStart, sameShape } from '../src/derny/picture.ts';
+import { drawSize, fovThroughBox, quickStart, sameShape } from '../src/derny/picture.ts';
 
 describe('what the derny draws', () => {
   it("is the screen's shape and size, up to 1080p's worth of pixels", () => {
@@ -27,6 +27,13 @@ describe('what the derny draws', () => {
     expect(sameShape({ w: 966, h: 2148 }, { w: 966, h: 2148 })).toBe(true);
     expect(sameShape({ w: 483, h: 1074 }, { w: 966, h: 2148 })).toBe(true);
     expect(sameShape({ w: 966, h: 2148 }, { w: 2148, h: 966 })).toBe(false);
+  });
+
+  it('widens the view by as much as a differently shaped box crops off', () => {
+    expect(fovThroughBox(30, 2, 1.2)).toBeCloseTo(30); // sides cut off: the height is all there
+    // A tall phone's video in a wide box: a third of its height is seen, and that third is the 30 degrees.
+    const all = fovThroughBox(30, 0.5, 1.5);
+    expect(Math.tan((all * Math.PI) / 360) / 3).toBeCloseTo(Math.tan((30 * Math.PI) / 360));
   });
 
   it('starts at a high rate for H.264 only', () => {

@@ -3,7 +3,7 @@ import { signal } from '@preact/signals';
 import { Asking } from './asking.ts';
 import { type Arrived, arrived } from './health.ts';
 import type { Size } from './picture.ts';
-import { gathered, type Say, Wire } from './signal.ts';
+import { gathered, type Say, type ShopAsk, Wire } from './signal.ts';
 
 const KEY = 'neutron.derny';
 /** Whether this device wants the derny's picture for its 3D view (kept on the device). */
@@ -17,6 +17,10 @@ export function setWantsDerny(on: boolean): void {
 /** Whether there's one to ask. Known while a screen is following (`Follow`). */
 export const dernyHere = signal(false);
 
+/** Say what's wanted in the shop again if there's no word this long after (ms), and give up on the road coming back after this. */
+const SAY_AGAIN_MS = 1000;
+const ROAD_BACK_MS = 3000;
+
 export class Follow {
   /** The picture, once it's coming. */
   readonly stream = signal<MediaStream | null>(null);
@@ -26,6 +30,14 @@ export class Follow {
   private readonly asking = new Asking();
   private wanted: (() => Size) | null = null;
   private readonly timer: ReturnType<typeof setInterval>;
+  /** The video has the bike shop's turntable, not the road. */
+  readonly inShop = signal(false);
+  private shopWanted: ShopAsk | null = null;
+  private m = 0;
+  /** The last of those the derny has done; when the latest was first asked for, and last said. */
+  private shown = 0;
+  private shopSince = 0;
+  private shopSaid = 0;
 
   constructor() {
     this.wire = new Wire('screen', {
@@ -47,6 +59,25 @@ export class Follow {
     this.wanted = size;
     if (size) this.check();
     else this.letGo();
+  }
+
+  /** In a bike shop: have the derny send the rider on a turntable, or (null) the road again. */
+  shop(ask: ShopAsk | null): void {
+    if (!ask && !this.shopWanted) return;
+    this.shopWanted = ask;
+    this.m++;
+    this.shopSince = performance.now();
+    this.sayShop();
+  }
+
+  /** How long the derny has owed the look asked for (ms), 0 if it's up to date. */
+  get shopOwedMs(): number {
+    return this.shown === this.m ? 0 : performance.now() - this.shopSince;
+  }
+
+  private sayShop(): void {
+    this.shopSaid = performance.now();
+    this.wire.say({ shop: this.shopWanted, m: this.m });
   }
 
   /** The screen changed shape. */
@@ -74,12 +105,29 @@ export class Follow {
 
   private check(): void {
     const now = performance.now();
+    if (this.pc && this.shown !== this.m && now - this.shopSaid >= SAY_AGAIN_MS) {
+      // Without the road back, start over: a new video always begins with what's wanted now.
+      if (!this.shopWanted && this.inShop.peek() && now - this.shopSince >= ROAD_BACK_MS) this.letGo();
+      else this.sayShop();
+    }
     if (!this.wanted || !dernyHere.peek() || !this.asking.due(now)) return;
     this.asking.asked(now);
     this.wire.say({ ask: this.wanted(), n: ++this.n });
+    // It may be a derny that hasn't heard about the shop.
+    if (this.shopWanted) {
+      this.shown = 0;
+      this.shopSince = now;
+      this.sayShop();
+    }
   }
 
   private async hear(say: Say): Promise<void> {
+    if ('shown' in say) {
+      if (say.shown !== this.m) return;
+      this.shown = say.shown;
+      this.inShop.value = !!this.shopWanted;
+      return;
+    }
     if (!('offer' in say) || say.n !== this.n || !this.wanted) return;
     this.asking.heard(performance.now());
     this.pc?.close();
@@ -105,6 +153,8 @@ export class Follow {
     this.pc?.close();
     this.pc = null;
     this.stream.value = null;
+    this.inShop.value = false;
+    if (!this.shopWanted) this.shown = this.m;
     this.asking.reset();
   }
 

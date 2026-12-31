@@ -148,7 +148,8 @@ export function DernyView({
 
   return (
     <div ref={box} class="profile-canvas chase-view derny-view">
-      <video ref={video} muted playsInline autoPlay disablePictureInPicture />
+      {/* Just after leaving a bike shop it's still the turntable. */}
+      <video ref={video} muted playsInline autoPlay disablePictureInPicture style={{ opacity: follow.inShop.value ? 0 : 1 }} />
       {ours ? (
         <ChaseView route={route} source={source} standing={standing} look={look} note={dernyHere.value ? 'No HD picture yet' : 'HD computer is away'} />
       ) : (

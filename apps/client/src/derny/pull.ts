@@ -1,7 +1,7 @@
 /** The derny's side: sends the picture it draws to each screen that asks. */
 import { signal } from '@preact/signals';
 import { drawSize, quickStart, sameShape, type Size } from './picture.ts';
-import { gathered, type Say, Wire } from './signal.ts';
+import { gathered, type Say, type ShopAsk, Wire } from './signal.ts';
 
 /** Bits a second for each screen, at most: plenty for a home network and a clean picture at 1080p60. */
 const MOST_BPS = 30_000_000;
@@ -10,12 +10,25 @@ const MOST_BPS = 30_000_000;
 const SETTLE_MS = 250;
 const REDRAW_MS = 3000;
 
+/** A canvas as video. */
+function film(canvas: HTMLCanvasElement): MediaStreamTrack {
+  const track = canvas.captureStream(60).getVideoTracks()[0]!;
+  track.contentHint = 'motion'; // smooth matters more than sharp
+  return track;
+}
+
 interface Follower {
   /** The request it answers, and which offer this is. */
   n: number;
   k: number;
   pc: RTCPeerConnection;
   sender: RTCRtpSender;
+}
+
+/** A screen in a bike shop. */
+export interface Shopping {
+  ask: ShopAsk;
+  m: number;
 }
 
 export interface Sending {
@@ -37,6 +50,11 @@ export class Pull {
   private readonly followers = new Map<string, Follower>();
   /** Asked before there was a picture to send. */
   private readonly waiting = new Map<string, number>();
+  /** Screens in a bike shop, by id: each is sent its own picture in place of the road. */
+  readonly shops = signal<ReadonlyMap<string, Shopping>>(new Map());
+  private readonly tables = new Map<string, { canvas: HTMLCanvasElement; track: MediaStreamTrack; m: number }>();
+  /** The last thing each screen said about a shop, so an older one coming late is ignored. */
+  private readonly lastShop = new Map<string, number>();
   private canvas: HTMLCanvasElement | null = null;
   private track: MediaStreamTrack | null = null;
   private offers = 0;
@@ -51,7 +69,7 @@ export class Pull {
       // One without a picture yet has nothing else to notice it by. One with may only have lost the
       // server for a moment: its video carries on, and stops by itself if the screen is really gone.
       gone: (from) => {
-        if (this.followers.get(from)?.pc.connectionState !== 'connected') this.drop(from);
+        if (this.followers.get(from)?.pc.connectionState !== 'connected') this.leave(from);
       },
       relieved: () => {
         this.relieved.value = true;
@@ -65,14 +83,59 @@ export class Pull {
     this.canvas = canvas;
     this.capture();
     if (!this.track || this.settling != null) return;
-    for (const f of this.followers.values()) void f.sender.replaceTrack(this.track);
+    for (const [id, f] of this.followers) void f.sender.replaceTrack(this.trackFor(id));
     this.sendWaiting();
+  }
+
+  /** What a screen is sent: the road, or its turntable once that's drawn. */
+  private trackFor(id: string): MediaStreamTrack | null {
+    return this.tables.get(id)?.track ?? this.track;
+  }
+
+  /** A screen's turntable has been drawn with what it asked for. */
+  tableDrawn(id: string, canvas: HTMLCanvasElement, m: number): void {
+    if (this.shops.peek().get(id)?.m !== m) return;
+    const t = this.tables.get(id);
+    if (t?.canvas === canvas) t.m = m;
+    else {
+      t?.track.stop();
+      this.tables.set(id, { canvas, track: film(canvas), m });
+    }
+    void this.swap(id, m);
+  }
+
+  /** Change over to what a screen should have now, and tell it. While the size is changing, or before it has a video, sending that does it. */
+  private async swap(id: string, m: number): Promise<void> {
+    const f = this.followers.get(id);
+    if (!f || this.settling != null) return;
+    const track = this.trackFor(id);
+    if (f.sender.track !== track) await f.sender.replaceTrack(track).catch(() => {});
+    if (this.followers.get(id) === f) this.wire.say({ shown: m }, id);
+  }
+
+  private shop(id: string, ask: ShopAsk | null, m: number): void {
+    if (m < (this.lastShop.get(id) ?? 0)) return;
+    this.lastShop.set(id, m);
+    if (!ask) {
+      this.closeShop(id);
+      return void this.swap(id, m);
+    }
+    if (this.shops.peek().get(id)?.m !== m) this.shops.value = new Map(this.shops.peek()).set(id, { ask, m });
+    else if (this.tables.get(id)?.m === m) void this.swap(id, m); // it didn't hear
+  }
+
+  private closeShop(id: string): void {
+    this.tables.get(id)?.track.stop();
+    this.tables.delete(id);
+    if (!this.shops.peek().has(id)) return;
+    const left = new Map(this.shops.peek());
+    left.delete(id);
+    this.shops.value = left;
   }
 
   private capture(): void {
     this.track?.stop();
-    this.track = this.canvas?.captureStream(60).getVideoTracks()[0] ?? null;
-    if (this.track) this.track.contentHint = 'motion'; // smooth matters more than sharp
+    this.track = this.canvas && film(this.canvas);
   }
 
   private sendWaiting(): void {
@@ -90,7 +153,8 @@ export class Pull {
     else if ('answer' in say) {
       const f = this.followers.get(from);
       if (f?.pc.signalingState === 'have-local-offer' && (say.k ?? f.k) === f.k) void f.pc.setRemoteDescription({ type: 'answer', sdp: quickStart(say.answer, 15_000, 3_000) }).catch(() => this.drop(from));
-    } else if ('bye' in say) this.drop(from);
+    } else if ('shop' in say) this.shop(from, say.shop, say.m);
+    else if ('bye' in say) this.leave(from);
     this.count();
   }
 
@@ -110,10 +174,14 @@ export class Pull {
   private settle(until: number, ms: number): void {
     clearTimeout(this.settling);
     this.settling = setTimeout(() => {
-      const c = this.canvas;
-      if (c && !sameShape({ w: c.width, h: c.height }, this.size.peek()) && performance.now() < until) return this.settle(until, 50);
+      const c = [this.canvas, ...[...this.tables.values()].map((t) => t.canvas)];
+      if (c.some((x) => x && !sameShape({ w: x.width, h: x.height }, this.size.peek())) && performance.now() < until) return this.settle(until, 50);
       this.settling = undefined;
       this.capture(); // anew, so it doesn't begin with a frame of the old size
+      for (const t of this.tables.values()) {
+        t.track.stop();
+        t.track = film(t.canvas);
+      }
       for (const [id, f] of this.followers) if (!this.waiting.has(id)) this.waiting.set(id, f.n);
       if (this.track) this.sendWaiting();
     }, ms);
@@ -123,7 +191,7 @@ export class Pull {
     this.drop(id);
     const pc = new RTCPeerConnection();
     const { sender } = (() => {
-      const t = pc.addTransceiver(this.track!, { direction: 'sendonly', sendEncodings: [{ maxBitrate: MOST_BPS, maxFramerate: 60 }] });
+      const t = pc.addTransceiver(this.trackFor(id)!, { direction: 'sendonly', sendEncodings: [{ maxBitrate: MOST_BPS, maxFramerate: 60 }] });
       // H.264 first: graphics cards make it and phones play it without using the processor.
       const all = RTCRtpReceiver.getCapabilities('video')?.codecs ?? [];
       const h264 = all.filter((c) => c.mimeType === 'video/H264');
@@ -135,15 +203,26 @@ export class Pull {
     this.count();
     // A screen that goes away without a word is noticed here.
     pc.onconnectionstatechange = () => {
-      if ((pc.connectionState === 'failed' || pc.connectionState === 'closed') && this.followers.get(id)?.pc === pc) this.drop(id);
+      if ((pc.connectionState === 'failed' || pc.connectionState === 'closed') && this.followers.get(id)?.pc === pc) this.leave(id);
     };
     try {
       await pc.setLocalDescription();
       const offer = await gathered(pc);
-      if (this.followers.get(id)?.pc === pc) this.wire.say({ offer, n, k }, id);
+      if (this.followers.get(id)?.pc !== pc) return;
+      this.wire.say({ offer, n, k }, id);
+      // What it asked for in a shop may have come before there was a video to put it in.
+      const m = this.lastShop.get(id);
+      if (m != null && (this.tables.get(id)?.m ?? (this.shops.peek().has(id) ? null : m)) === m) void this.swap(id, m);
     } catch {
       if (this.followers.get(id)?.pc === pc) this.drop(id);
     }
+  }
+
+  /** A screen has gone for good. */
+  private leave(id: string): void {
+    this.closeShop(id);
+    this.lastShop.delete(id);
+    this.drop(id);
   }
 
   private drop(id: string): void {
@@ -178,7 +257,7 @@ export class Pull {
     clearTimeout(this.settling);
     this.settling = undefined;
     this.wire.close();
-    for (const id of [...this.followers.keys()]) this.drop(id);
+    for (const id of [...this.followers.keys(), ...this.shops.peek().keys()]) this.leave(id);
     this.track?.stop();
     this.track = null;
     this.canvas = null;

@@ -103,3 +103,58 @@ test('a screen that leaves before it gets a picture is not waited for', async ({
   await expect(derny.locator('.says')).toHaveText(/Ready/);
   await other.close();
 });
+
+test('in a bike shop the other computer draws the turntable too, and this one takes over if it goes', async ({ page, browser, request }) => {
+  // The shop only sells to someone who has set themselves up.
+  const { profile } = await (await request.get('/api/profile')).json();
+  await request.put('/api/profile', { data: { ...profile, look: undefined } });
+  await page.goto('/#ride');
+  await page.getByRole('button', { name: 'Use simulator' }).click();
+  await page.getByRole('combobox').first().selectOption('free-neutron-valley');
+  await page.getByLabel('Village Cycles').check();
+  await page.getByRole('button', { name: 'Go to start line' }).click();
+  const to3d = page.getByRole('button', { name: '3D', exact: true });
+  if (await to3d.count()) await to3d.click();
+  const other = await browser.newContext({ viewport: { width: 640, height: 360 } });
+  const derny = await other.newPage();
+  await derny.goto('/#derny/low');
+  await page.getByRole('button', { name: 'HD', exact: true }).click();
+  await expect(page.locator('.chase-q')).toHaveText(/^HD \d+×\d+/, { timeout: FIRST_PICTURE_MS });
+
+  const enter = page.getByRole('button', { name: /Village Cycles/ });
+  const shop = page.getByRole('dialog', { name: 'Village Cycles' });
+  const theirs = shop.locator('video');
+  await enter.click();
+  await expect(theirs).toHaveCSS('opacity', '1', { timeout: 45_000 });
+  await expect(derny.locator('.shop-table')).toHaveCount(1);
+  await expect(shop.locator('canvas')).toHaveCount(0); // nothing drawn here
+  // Trying something on: the video turns the colour of the helmet, without a new one being set up.
+  const track = () => theirs.evaluate((v: HTMLVideoElement) => (v.srcObject as MediaStream | null)?.getTracks()[0]?.id);
+  const gold = () =>
+    theirs.evaluate((v: HTMLVideoElement) => {
+      const c = document.createElement('canvas');
+      c.width = 320;
+      c.height = Math.round((320 * v.videoHeight) / v.videoWidth);
+      const ctx = c.getContext('2d')!;
+      ctx.drawImage(v, 0, 0, c.width, c.height);
+      const { data } = ctx.getImageData(0, 0, c.width, Math.round(c.height * 0.4));
+      let n = 0;
+      for (let i = 0; i < data.length; i += 4) if (data[i]! > 120 && data[i]! > data[i + 2]! * 1.7 && data[i + 1]! > data[i + 2]! * 1.3) n++;
+      return n;
+    });
+  const [before, plain] = [await track(), await gold()];
+  await shop.getByRole('group', { name: 'Helmet' }).getByRole('button', { name: 'Gold' }).click();
+  await expect.poll(gold, { timeout: 45_000 }).toBeGreaterThan(plain + 15);
+  expect(await track()).toBe(before);
+
+  // Back out, the road is back.
+  await shop.getByRole('button', { name: 'Back to the road' }).click();
+  await expect(derny.locator('.shop-table')).toHaveCount(0);
+  await expect(page.locator('.derny-view > video')).toHaveCSS('opacity', '1');
+  await expect(page.locator('.chase-q')).toHaveText(/^HD \d+×\d+/);
+
+  await enter.click();
+  await expect(theirs).toHaveCSS('opacity', '1', { timeout: 45_000 });
+  await other.close();
+  await expect(shop.locator('canvas.turntable')).toBeVisible({ timeout: 45_000 });
+});

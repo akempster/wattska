@@ -20,6 +20,8 @@ import { FineGrain, type GrassOptions, Meadow } from './land.ts';
 import { leafSpray } from './leaves.ts';
 import { foliage, sway, Woods } from './woods.ts';
 
+export { Studio } from './studio.ts';
+
 export class Fine {
   readonly grain = new FineGrain();
   /** Goes in the backdrop. */
